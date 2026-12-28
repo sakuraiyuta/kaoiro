@@ -29,7 +29,7 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
     :ok
   end
 
-  defp join_sheet(id \\ @id, version \\ "v1") do
+  defp join_sheet(id \\ @id, version \\ "v1", registered? \\ true) do
     params = %{
       "persona_id" => "default",
       "inter_agent_delivery_ack" => "dispatch-v1",
@@ -45,7 +45,7 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
       |> socket(nil, %{})
       |> subscribe_and_join(WrapperChannel, "wrapper:" <> id, params)
 
-    if version == "v1",
+    if registered? and version == "v1",
       do: assert(caps["state_sheet"] == "v1"),
       else: refute(Map.has_key?(caps, "state_sheet"))
 
@@ -97,6 +97,14 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
     InterAgentReplyBasis.register(@id, s.channel_pid, false, false, false)
     error(s, @write, report(), "agent_leaving")
     assert {:ok, %{rows: []}} = StateSheets.read({:room, "lobby"})
+  end
+
+  test "a full registry prevents the v1 echo and both sheet commands" do
+    for n <- 1..1000, do: :ok = InterAgentReplyBasis.register("full.#{n}", self(), false)
+    assert :unreported = InterAgentReplyBasis.register(@id, self(), false)
+    s = join_sheet(@id, "v1", false)
+    error(s, @read, @own, "sheet_unavailable")
+    error(s, @write, report(), "sheet_unavailable")
   end
 
   test "own row only, no public copy, omission preserves the course while [] clears it" do
@@ -235,22 +243,31 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
     assert %{"revision" => 0} = ok(s, @read)
   end
 
-  test "a timed out write may commit but its late reply is discarded" do
+  test "a write times out before the wrapper and late messages cannot finish the next read" do
     s = join_sheet()
 
-    ref =
-      pause(fn _ ->
+    {ref, next} =
+      pause(fn owner ->
+        started = System.monotonic_time(:millisecond)
         ref = call(s, @write, report())
+        {id, ^owner, :write, _, _} = :sys.get_state(s.channel_pid).assigns.sheet_request
 
         assert_reply ref,
                      :error,
                      %{reason: "sheet_change_unconfirmed"},
                      9_000 + TestTimeouts.store_step()
 
-        ref
+        assert System.monotonic_time(:millisecond) - started < 10_000
+
+        next = call(s, @read, @own)
+        send(s.channel_pid, {:sheet_timeout, id})
+        send(s.channel_pid, {[:alias | id], {:ok, %{revision: 99}}})
+        send(s.channel_pid, {:DOWN, id, :process, owner, :noproc})
+        error(s, @read, %{}, "sheet_busy")
+        {ref, next}
       end)
 
-    assert %{"revision" => 1} = ok(s, @read)
+    assert_reply next, :ok, %{"revision" => 1, "row" => %{"reached" => @secret}}
     refute_receive %Phoenix.Socket.Reply{ref: ^ref}, 0
   end
 
@@ -330,14 +347,19 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
 
     log =
       capture_log(fn ->
-        pause(fn owner ->
-          ref = call(s, @read, @own)
-          error(s, @read, %{}, "sheet_busy")
-          {:messages, messages} = Process.info(owner, :messages)
-          [{:"$gen_call", from, _}] = messages
-          GenServer.reply(from, {:ok, @secret})
-          assert_reply ref, :error, %{reason: "sheet_unavailable"}
-        end)
+        for {event, params, reason} <- [
+              {@read, @own, "sheet_unavailable"},
+              {@write, report(), "sheet_change_unconfirmed"}
+            ] do
+          pause(fn owner ->
+            ref = call(s, event, params)
+            error(s, @read, %{}, "sheet_busy")
+            {:messages, messages} = Process.info(owner, :messages)
+            [{:"$gen_call", from, _}] = messages
+            GenServer.reply(from, {:ok, @secret})
+            assert_reply ref, :error, %{reason: ^reason}
+          end)
+        end
 
         # Force a dispatch exception after accepting a request containing text.
         :sys.replace_state(s.channel_pid, fn socket ->
@@ -348,7 +370,7 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
         assert Process.alive?(s.channel_pid)
       end)
 
-    assert length(Regex.scan(~r/state_sheets channel event failed/, log)) == 2
+    assert length(Regex.scan(~r/state_sheets channel event failed/, log)) == 3
     refute log =~ @secret
     refute log =~ @id
   end

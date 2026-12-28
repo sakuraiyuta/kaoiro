@@ -155,21 +155,30 @@ defmodule KaoiroServer.StateSheetsTest do
     assert {:ok, _} = StateSheets.agent(b, report(@gap))
     id = open()
     assert {:ok, %{target: ^id, rows: []}} = StateSheets.read(@lobby)
-    assert {:error, :stale_target} = StateSheets.agent(b, report(@gap))
+
+    assert {:error, :stale_target, %{target: ^id, revision: 0}} =
+             StateSheets.agent(b, report(@gap))
+
     assert {:error, :matter_open} = StateSheets.read({:closed, id})
     assert {:error, :unknown_matter} = StateSheets.read({:closed, Rooms.new_id()})
     assert {:ok, %{revision: 1}} = StateSheets.agent(b, report(id))
     {:ok, %{room_id: room}} = Rooms.create("Elsewhere")
     {:ok, _} = Rooms.change({:move, @author, room})
-    assert {:error, :stale_target} = StateSheets.agent(b, report(id, 1))
+
+    assert StateSheets.agent(b, report(id, 1)) ==
+             {:error, :stale_target, %{target: "none:room:" <> room, revision: 0}}
+
     assert {:ok, %{rows: [row]}} = StateSheets.read(@lobby)
     {:ok, _} = Rooms.change({:move, @author, "lobby"})
     assert {:ok, %{row: ^row}} = StateSheets.agent(b, :own)
     close_matter(id)
     assert {:ok, %{rows: [^row]}} = StateSheets.read({:closed, id})
-    assert {:error, :stale_target} = StateSheets.agent(b, report(id, 1))
     assert {:ok, %{rows: [], target: gap}} = StateSheets.read(@lobby)
     assert gap == "none:closed:" <> id
+
+    assert {:error, :stale_target, %{target: ^gap, revision: 0}} =
+             StateSheets.agent(b, report(id, 1))
+
     assert {:ok, %{revision: 1}} = StateSheets.agent(b, report(gap))
   end
 
@@ -180,7 +189,10 @@ defmodule KaoiroServer.StateSheetsTest do
     assert {:ok, _} = StateSheets.agent(b, report(id))
     {:ok, _} = Rooms.change({:delete, room})
     assert {:ok, %{rows: [row]}} = StateSheets.read({:room, room})
-    assert {:error, :stale_target} = StateSheets.agent(b, report(id, 1))
+
+    assert {:error, :stale_target, %{target: @gap, revision: 0}} =
+             StateSheets.agent(b, report(id, 1))
+
     close_matter(id)
     assert {:error, :unknown_room} = StateSheets.read({:room, room})
     assert {:ok, %{room_id: ^room, rows: [^row]}} = StateSheets.read({:closed, id})
@@ -212,7 +224,7 @@ defmodule KaoiroServer.StateSheetsTest do
     first = :gen_server.send_request(StateSheets, req)
     second = :gen_server.send_request(StateSheets, req)
     assert {:ok, %{revision: 1}} = receive_result(first)
-    assert {:error, :stale_revision} = receive_result(second)
+    assert {:error, :stale_revision, %{target: @gap, revision: 1}} = receive_result(second)
   end
 
   for op <- [:sync, :rename] do
@@ -244,7 +256,8 @@ defmodule KaoiroServer.StateSheetsTest do
         refute_received {:state_sheet_changed, _, _, _}
       end
 
-      assert {:error, :stale_target} = receive_result(late)
+      assert receive_result(late) ==
+               {:error, :stale_target, %{target: "none:closed:" <> id, revision: 0}}
     end
   end
 

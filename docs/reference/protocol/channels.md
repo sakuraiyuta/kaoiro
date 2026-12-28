@@ -269,8 +269,10 @@ it is `none:closed:<last_closed_matter_id>` or, before any closure,
 A snapshot with `unavailable: true` invalidates the matching request
 (`room_id`, `request_id`), the affected sheet (`room_id`, `target`), or
 all live sheets (neither pair) on owner loss or absence at join. Frames
-over 7,998,976 bytes also report unavailability. On `state_sheet_reset`
-(version only), clear live views and request new baselines.
+over 7,998,976 bytes also report unavailability. An owner restart or a
+failure to process a sheet notice triggers `state_sheet_reset` (version
+only). Clear live views and request new baselines. A failed read reports
+`unavailable` for that request without another reset.
 
 ### Wrapper state sheets
 
@@ -296,6 +298,20 @@ join (`sheet_busy`). An absent owner returns `sheet_unavailable`. On
 owner loss after dispatch or a nine-second timeout a read is unavailable
 and a write returns `sheet_change_unconfirmed`. It may still commit.
 Read back the row before deciding what to do.
+
+- `agent_leaving`: the server cannot confirm the current join. If the
+  registration process alone restarts, this persists until the wrapper
+  reconnects.
+- `agent_revoked`: access was revoked. Stop and contact the operator.
+- `sheet_busy` or `check_expired`: another request is pending, the set of
+  rows to save changed, or the final checks took too long. This request
+  made no change. Refresh the target and revision before trying again.
+- `sheet_full`: the sheet already has 128 authors. Only existing authors
+  can replace rows while it is full.
+- `revision_exhausted`: the next revision would exceed the safe integer
+  limit. Stop reporting to this target and notify the operator.
+- `sheet_not_saved`: saving failed before file replacement. The previous
+  state stands. Have the operator check storage before trying again.
 
 ## Connected clients
 
