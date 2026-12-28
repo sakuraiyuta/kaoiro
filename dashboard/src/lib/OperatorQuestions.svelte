@@ -22,11 +22,12 @@
   // Any of these after a send says that the operator has moved on.
   const INPUT = ["keydown", "mousedown", "pointerdown", "touchstart", "wheel"];
 
-  // What became of a send is said below its button, or else by the head of the
-  // card: its state after a move to another section, and the line under it
-  // that the question was rewritten. Show it, moving no further than needed.
+  // What became of a send is said by a line that answers it (`data-says` names
+  // the send), else by the line that the question was rewritten, else by the
+  // head of the card, as after a move to another section. Show the first of
+  // these, moving no further than needed.
   async function sendAndShow(button: HTMLElement, id: string,
-    line: string, send: () => Promise<void>) {
+    kind: "answer" | "ask", send: () => Promise<void>) {
     const list = button.closest("article")!.parentElement!;
     let movedOn = false;
     const note = () => { movedOn = true; };
@@ -34,8 +35,10 @@
       await tick();
       const card = [...list.querySelectorAll<HTMLElement>(":scope > article")]
         .find(a => a.dataset.question === id);
-      const said = card?.querySelector(`:scope > ${line}`);
-      (said?.textContent ? said : card?.querySelector(":scope > .summary"))
+      const said = [kind, "rewritten"]
+        .map(says => card?.querySelector(`:scope > [data-says="${says}"]`))
+        .find(Boolean);
+      (said ?? card?.querySelector(":scope > .summary"))
         ?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
     };
     for (const type of INPUT) window.addEventListener(type, note, true);
@@ -97,6 +100,7 @@
       {@const askBusy = busy || item.askNotice === "sending" ||
         item.askNotice === "unknown"}
       {@const askField = item.expanded && item.askOpen && questions.canAsk(q)}
+      {@const rewritten = q.state === "open" && (item.rewritten || item.held)}
       <article class="operator-question" data-question={q.id}>
         <button class="summary" aria-expanded={item.expanded}
           onclick={() => item.expanded = !item.expanded}>
@@ -118,8 +122,9 @@
             <strong>{t[q.state]}</strong>
           {/if}
         </button>
-        <p role="status" class="rewritten">{q.state === "open" &&
-          (item.rewritten || item.held) ? t.rewritten : ""}</p>
+        <p role="status" class="rewritten"
+          data-says={rewritten ? "rewritten" : undefined}
+        >{rewritten ? t.rewritten : ""}</p>
         {#if item.expanded}
           {@render field(t.decision, c.decision)}
           {@render field(t.background, c.background)}
@@ -184,8 +189,7 @@
             <small>{t.note}</small>
             <button class="answer" disabled={held ||
               !answerable(q, item.option, item.order, item.comment)}
-              onclick={e => void sendAndShow(e.currentTarget, q.id,
-                ".answer + [role=status]",
+              onclick={e => void sendAndShow(e.currentTarget, q.id, "answer",
                 () => questions.answer(item, send))}>{t.send}</button>
           {:else if q.answer}
             {#if q.answer.order}
@@ -214,7 +218,9 @@
             <textarea id="ask-{q.id}" rows="3" readonly value={item.askText}></textarea>
           {/if}
         {/if}
-        <p role="status">{item.notice ? t[item.notice]
+        <p role="status" data-says={item.notice ? "answer"
+          : !askField && item.askNotice ? "ask" : undefined}
+        >{item.notice ? t[item.notice]
           : !askField && item.askNotice ? t[item.askNotice] : ""}</p>
         {#if item.expanded && questions.canAskBack && q.state === "open" && !asked}
           {#if (q.exchanges?.length ?? 0) >= ASK_BACK_LIMIT}
@@ -228,10 +234,10 @@
                 disabled={askBusy} oninput={() => item.askSent = undefined}></textarea>
               <button type="button" class="ask-send"
                 disabled={askBusy || held || !item.askText.trim()}
-                onclick={e => void sendAndShow(e.currentTarget, q.id,
-                  ".ask-send + [role=status]",
+                onclick={e => void sendAndShow(e.currentTarget, q.id, "ask",
                   () => questions.askBack(item, askBack))}>{t.askSend}</button>
-              <p role="status">{item.askNotice ? t[item.askNotice] : ""}</p>
+              <p role="status" data-says={item.askNotice ? "ask" : undefined}
+              >{item.askNotice ? t[item.askNotice] : ""}</p>
             {/if}
           {/if}
         {/if}

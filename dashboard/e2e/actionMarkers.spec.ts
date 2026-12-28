@@ -36,7 +36,7 @@ async function openDashboard(
           ...(operator ? { operator_questions: "v1" } : {}),
           ...(exchanges ? { operator_question_exchanges: "v1" } : {}) },
       }]));
-      if (answer.hold && event === "answer_operator_question") held.push(reply);
+      if (answer.hold && event.endsWith("_operator_question")) held.push(reply);
       else reply();
       if (event === "instruction") sent.push(payload);
       if (event === "answer_operator_question") answered.push(payload);
@@ -58,11 +58,16 @@ async function openDashboard(
     send: (event: string, data: object) => send(event, data) };
 }
 
+// The lower edge of what the drawer shows: inside its border.
+const innerBottom = (drawer: Element) =>
+  drawer.getBoundingClientRect().top + drawer.clientTop + drawer.clientHeight;
+
 // Opens the first of `count` questions and puts the lower edge of its Send
 // button on the lower edge of the drawer, so that what is below the button is
 // out of view whatever the fonts of the machine are. `toLowerEdge` does the
-// same for another button.
-async function readyToSend(page: Page, count: number) {
+// same for another button. `css` styles the page before anything is placed.
+async function readyToSend(page: Page, count: number,
+  { css = "", matter }: { css?: string; matter?: object } = {}) {
   const dashboard = await openDashboard(page, true, "idle", true);
   await expect(page.locator(".marker-toggle")).toBeVisible();
   const rows = Array.from({ length: count }, (_, n) => ({
@@ -75,18 +80,20 @@ async function readyToSend(page: Page, count: number) {
       options: [{ label: "Matte", description: "Less glare" },
         { label: "Glossy", description: "Vivid colours" }],
     },
-    answer: null, delivery: null, withdraw_reason: null,
+    answer: null, delivery: null, withdraw_reason: null, matter,
   }));
+  if (css) await page.addStyleTag({ content: css });
   dashboard.send("operator_questions_snapshot", { questions: rows });
   await page.locator(".marker-toggle").click();
   const drawer = page.locator(".marker-drawer");
   await drawer.locator(".summary").first().click();
   await drawer.getByRole("radio").first().check();
   const toLowerEdge = async (selector: string) => {
-    await drawer.evaluate((d, selector) => {
+    const inner = await drawer.evaluate(innerBottom);
+    await drawer.evaluate((d, { selector, inner }) => {
       const button = d.querySelector(selector)!.getBoundingClientRect();
-      d.scrollTop += Math.ceil(button.bottom - d.getBoundingClientRect().bottom);
-    }, selector);
+      d.scrollTop += Math.ceil(button.bottom - inner);
+    }, { selector, inner });
     // All but a fraction of a pixel: the offset snaps to whole pixels.
     await expect(drawer.locator(selector)).toBeInViewport({ ratio: 0.99 });
     await expect(drawer.locator(`${selector} + [role=status]`))
@@ -98,91 +105,162 @@ async function readyToSend(page: Page, count: number) {
   return { ...dashboard, rows, drawer, notice, scrollTop, toLowerEdge };
 }
 
-for (const width of [390, 1440]) {
-  test(`a refused answer shows its notice at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    const { answer, drawer, notice } = await readyToSend(page, 1);
+// Both ways of cutting lines must be caught, whatever the machine has.
+for (const font of ["serif", "monospace"]) test.describe(`in ${font}`, () => {
+  const css = `.marker-drawer, .marker-drawer * { font-family: ${font} !important; }`;
+
+  for (const width of [390, 1440]) {
+    test(`a refused answer shows its notice at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const { answer, drawer, notice } = await readyToSend(page, 1, { css });
+      answer.reason = "questions_unavailable";
+      await drawer.locator(".answer").click();
+      await expect(notice).toContainText("Question records");
+      await expect(notice).toBeInViewport({ ratio: 1 });
+      // No further than needed: the notice ends at the lower edge, give or take
+      // the scroll margin and the snapping to whole pixels.
+      const inner = await drawer.evaluate(innerBottom);
+      const end = (await notice.boundingBox())!;
+      expect(Math.abs(inner - end.y - end.height)).toBeLessThan(3);
+    });
+
+    test(`a saved answer stays in view at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      // Enough open questions that the answered one moves below the drawer.
+      const { answer, drawer, rows } = await readyToSend(page, 20, { css });
+      answer.question = { ...rows[0], state: "answered", delivery: "kept",
+        answer: { option: 1, comment: null } };
+      await drawer.locator(".answer").click();
+      const saved = drawer.locator(".summary")
+        .filter({ hasText: "Held for the agent" });
+      await expect(saved).toBeInViewport({ ratio: 1 });
+      await expect(saved).not.toBeFocused();
+    });
+  }
+
+  test("a send refused for a rewritten question shows that line", async ({ page }) => {
+    // A low drawer and large text: the head and the line do not both fit.
+    await page.setViewportSize({ width: 390, height: 560 });
+    const { answer, drawer } = await readyToSend(page, 1, {
+      css: `${css} html { font-size: 32px; }`,
+      matter: { id: "m", title: "W".repeat(64) },
+    });
+    await expect(drawer.locator(".rewritten")).not.toBeInViewport();
+    answer.reason = "stale_revision";
+    await drawer.locator(".answer").click();
+    await expect(drawer.locator(".rewritten")).toBeInViewport({ ratio: 1 });
+    await expect(drawer.locator(".summary")).not.toBeInViewport({ ratio: 1 });
+  });
+
+  // Another operator answered first: the card moves to the answered ones and has
+  // no button any more, and what it says about this send is at its end.
+  for (const first of ["reply", "change"]) {
+    test(`an answer that came second says so in view, ${first} first`,
+      async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 900 });
+        const { answer, held, send, drawer, rows } =
+          await readyToSend(page, 3, { css });
+        const other = { ...rows[0], state: "answered", delivery: "kept",
+          answer: { option: 2, comment: null } };
+        answer.hold = true;
+        answer.reason = "question_final";
+        answer.question = other;
+        await drawer.locator(".answer").click();
+        if (first === "change") {
+          send("operator_question_changed", { removed: [], question: other });
+          await expect(drawer.locator(".answer")).toHaveCount(0);
+        }
+        held[0]!();
+        await expect(drawer.getByText("Your answer was not saved."))
+          .toBeInViewport({ ratio: 1 });
+      });
+  }
+
+  test("a question back that came second says so in view", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    const { answer, drawer, rows, toLowerEdge } =
+      await readyToSend(page, 3, { css });
+    await drawer.locator(".ask-toggle").click();
+    await drawer.locator("textarea[id^=ask-]").fill("Which size?");
+    await toLowerEdge(".ask-send");
+    answer.reason = "question_final";
+    answer.question = { ...rows[0], state: "answered", delivery: "kept",
+      answer: { option: 2, comment: null } };
+    await drawer.locator(".ask-send").click();
+    await expect(drawer.getByText("Your question back was not sent."))
+      .toBeInViewport({ ratio: 1 });
+  });
+
+  test("a question asked back shows what became of it", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    const { answer, drawer, rows, notice, toLowerEdge } =
+      await readyToSend(page, 20, { css });
+    // A refused answer leaves its line on the card.
     answer.reason = "questions_unavailable";
     await drawer.locator(".answer").click();
     await expect(notice).toContainText("Question records");
-    await expect(notice).toBeInViewport({ ratio: 1 });
-    // No further than needed: the notice ends at the lower edge, give or take
-    // the scroll margin and the snapping to whole pixels.
-    expect(await drawer.evaluate(d => Math.abs(d.getBoundingClientRect().bottom -
-      d.querySelector(".answer + [role=status]")!.getBoundingClientRect().bottom),
-    )).toBeLessThan(3);
+    await drawer.locator(".ask-toggle").click();
+    await drawer.locator("textarea[id^=ask-]").fill("Which size?");
+    await toLowerEdge(".ask-send");
+    await drawer.locator(".ask-send").click();
+    await expect(drawer.locator(".ask-send + [role=status]"))
+      .toBeInViewport({ ratio: 1 });
+    delete answer.reason;
+    answer.question = { ...rows[0], exchanges: [
+      { text: "Which size?", reply: null, delivery: "kept" }] };
+    await toLowerEdge(".ask-send");
+    await drawer.locator(".ask-send").click();
+    await expect(drawer.locator(".summary")
+      .filter({ hasText: "Held for the agent" })).toBeInViewport({ ratio: 1 });
   });
 
-  test(`a saved answer stays in view at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    // Enough open questions that the answered one moves below the drawer.
-    const { answer, drawer, rows } = await readyToSend(page, 20);
-    answer.question = { ...rows[0], state: "answered", delivery: "kept",
-      answer: { option: 1, comment: null } };
+  test("a line taller than the drawer is shown from its start", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 600 });
+    const { answer, drawer, toLowerEdge } =
+      await readyToSend(page, 1, { css: `${css} html { font-size: 40px; }` });
+    await drawer.locator(".ask-toggle").click();
+    await drawer.locator("textarea[id^=ask-]").fill("Which size?");
+    await toLowerEdge(".ask-send");
+    answer.reason = "ask_back_unsupported";
+    await drawer.locator(".ask-send").click();
+    const line = drawer.locator(".ask-send + [role=status]");
+    await expect(line).toContainText("You cannot ask back now.");
+    const height = await drawer.evaluate(d => d.clientHeight);
+    expect((await line.boundingBox())!.height).toBeGreaterThan(height);
+    const top = await drawer.evaluate(d =>
+      d.getBoundingClientRect().top + d.clientTop);
+    expect(Math.abs((await line.boundingBox())!.y - top)).toBeLessThan(3);
+  });
+
+  test("a change that arrives does not move the drawer", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const { send, drawer, rows, scrollTop } = await readyToSend(page, 3, { css });
+    const before = await scrollTop();
+    send("operator_question_changed", { removed: [], question: {
+      ...rows[2], state: "answered", delivery: "kept",
+      answer: { option: 1, comment: null },
+    } });
+    await expect(drawer.locator(".summary")
+      .filter({ hasText: "Held for the agent" })).toHaveCount(1);
+    expect(await scrollTop()).toBe(before);
+  });
+
+  test("a late reply leaves an operator who moved on", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const { answer, held, drawer, notice, scrollTop } = await readyToSend(page, 1, { css });
+    answer.hold = true;
+    answer.reason = "questions_unavailable";
     await drawer.locator(".answer").click();
-    const saved = drawer.locator(".summary")
-      .filter({ hasText: "Held for the agent" });
-    await expect(saved).toBeInViewport({ ratio: 1 });
-    await expect(saved).not.toBeFocused();
+    // The wait for the reply is shown at once.
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    const before = await scrollTop();
+    await drawer.hover();
+    await page.mouse.wheel(0, -400);
+    await expect.poll(scrollTop).toBe(before - 400);
+    held[0]!();
+    await expect(notice).toContainText("Question records");
+    expect(await scrollTop()).toBe(before - 400);
   });
-}
-
-test("a send refused for a rewritten question shows that line", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const { answer, drawer } = await readyToSend(page, 1);
-  await expect(drawer.locator(".rewritten")).not.toBeInViewport();
-  answer.reason = "stale_revision";
-  await drawer.locator(".answer").click();
-  await expect(drawer.locator(".rewritten")).toBeInViewport({ ratio: 1 });
-});
-
-test("a question asked back shows what became of it", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 900 });
-  const { answer, drawer, rows, toLowerEdge } = await readyToSend(page, 20);
-  await drawer.locator(".ask-toggle").click();
-  await drawer.locator("textarea[id^=ask-]").fill("Which size?");
-  await toLowerEdge(".ask-send");
-  answer.reason = "questions_unavailable";
-  await drawer.locator(".ask-send").click();
-  await expect(drawer.locator(".ask-send + [role=status]"))
-    .toBeInViewport({ ratio: 1 });
-  delete answer.reason;
-  answer.question = { ...rows[0], exchanges: [
-    { text: "Which size?", reply: null, delivery: "kept" }] };
-  await toLowerEdge(".ask-send");
-  await drawer.locator(".ask-send").click();
-  await expect(drawer.locator(".summary")
-    .filter({ hasText: "Held for the agent" })).toBeInViewport({ ratio: 1 });
-});
-
-test("a change that arrives does not move the drawer", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const { send, drawer, rows, scrollTop } = await readyToSend(page, 3);
-  const before = await scrollTop();
-  send("operator_question_changed", { removed: [], question: {
-    ...rows[2], state: "answered", delivery: "kept",
-    answer: { option: 1, comment: null },
-  } });
-  await expect(drawer.locator(".summary")
-    .filter({ hasText: "Held for the agent" })).toHaveCount(1);
-  expect(await scrollTop()).toBe(before);
-});
-
-test("a late reply leaves an operator who moved on", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const { answer, held, drawer, notice, scrollTop } = await readyToSend(page, 1);
-  answer.hold = true;
-  answer.reason = "questions_unavailable";
-  await drawer.locator(".answer").click();
-  // The wait for the reply is shown at once.
-  await expect(notice).toBeInViewport({ ratio: 1 });
-  const before = await scrollTop();
-  await drawer.hover();
-  await page.mouse.wheel(0, -400);
-  await expect.poll(scrollTop).toBe(before - 400);
-  held[0]!();
-  await expect(notice).toContainText("Question records");
-  expect(await scrollTop()).toBe(before - 400);
 });
 
 for (const width of [390, 1440]) for (const locale of ["ja", "en"]) {
