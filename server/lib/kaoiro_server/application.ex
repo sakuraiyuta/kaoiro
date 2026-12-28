@@ -124,7 +124,10 @@ defmodule KaoiroServer.Application do
       # Rooms and room memberships (issue #537). ConversationStates reads it
       # on every record and saves through it on a move or delete, so it
       # starts first; it calls no other store.
-      KaoiroServer.Rooms,
+      {KaoiroServer.Rooms,
+       announce: fn payload ->
+         KaoiroServerWeb.Endpoint.broadcast("agents:lobby", "rooms_snapshot", payload)
+       end},
       {KaoiroServer.Matters,
        announce: fn payload ->
          KaoiroServerWeb.Endpoint.local_broadcast("agents:lobby", "matters_snapshot", payload)

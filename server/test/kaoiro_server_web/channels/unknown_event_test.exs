@@ -21,7 +21,7 @@ defmodule KaoiroServerWeb.UnknownEventTest do
         permission_decision preview_room_delete preview_room_move question_response
         refresh_engine_catalog refresh_models rename_agent rename_room rename_user
         restart restore resume_session revoke_wrapper_token session_reset
-        set_delivery_policy set_effort set_model set_permission set_permission_mode
+        set_delivery_policy set_effort set_model set_permission set_permission_mode set_room_representative
         set_status_line_retention spawn status_line_history stop work_control
         work_yield_status),
     runner: ~w(catalog_result heartbeat register session_reset_result sessions

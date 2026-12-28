@@ -201,6 +201,30 @@ stored membership untouched; changing it is a move, with its preview.
 In every reading surface an absent `room`, or a membership missing from an
 incomplete snapshot, means unknown. A client must not show it as the lobby.
 
+### Representatives
+
+Operators and admins can choose one member for display in each room,
+including the lobby. Send `set_room_representative` with version "0",
+the room ID and a known agent ID (live or in the directory). Only an
+explicit null clears the choice. A disconnect leaves it in place. A saved
+departure, room deletion or purge clears it without transferring it.
+There is no automatic appointment or new authority.
+
+The last successful save wins. Each `rooms_snapshot` carries the stored
+`representative_agent_id` on operator and admin room rows even when
+the identity can no longer be verified. It can still be replaced or
+cleared. Null means none. Missing means unknown (older server, unreadable
+primary at startup, or insufficient frame space after memberships and
+creation times). Never infer a membership from the choice. The server
+publishes in save order and on store restart. After a missed push, rejoin
+or wait for the next snapshot. A saved change stands even if the caller
+loses the role before the reply and receives `forbidden`.
+
+Rejections include `invalid_payload` (extra key or omitted agent ID),
+`payload_too_large` (over 131,072 external bytes), `missing_room_id`,
+`missing_agent_id`, `invalid_agent_id`, `unknown_agent`, `unknown_room`,
+`room_mismatch`, `forbidden` and the storage errors below.
+
 ### Room cleanup
 
 Before preview and again before confirmation, the dashboard requests the
@@ -250,8 +274,8 @@ before the sync failed is what the next server start reads.
 ### After `room_change_unconfirmed`
 
 Rejoin the channel to receive a fresh `rooms_snapshot`, and read
-`list_conversations` again. If a timed-out save completes later, no room
-change broadcast is sent and the dashboard remains stale until it rejoins.
+`list_conversations` again. A late save still publishes the rooms.
+A failed broadcast is logged and does not change the result.
 When the save inside the server timed out and completed later, the membership
 has changed but the conversations it split are still open. The same-room rule already refuses
 every further message on them. Close such a conversation with the operator's

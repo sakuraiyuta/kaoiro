@@ -98,7 +98,7 @@ Viewers receive:
 - `question_request` (rewrite as synthetic `state_change(waiting_question)`, removing the questions)
 - `session_boundary` (payload trimmed to `{mode}`, no `ext`)
 - `delivery_policy_changed` (only for an agent in the viewer's own role-filtered snapshot)
-- `rooms_snapshot` (projected per role: every room's name without creation times, memberships only for the agents in the viewer's own snapshot)
+- `rooms_snapshot` (projected per role: every room's name without creation times or representative IDs, memberships only for the agents in the viewer's own snapshot)
 - `open_conversations_snapshot` (participants, turns, tokens and start time of the open conversations whose participants are all agents this viewer may see, the set `rooms_snapshot` is built from before its size limit; see [enforcement boundaries](enforcement-boundaries.md#constraints))
 
 All others (`log` / `result` / `inter_agent_message` / `runner_sessions` /
@@ -165,7 +165,7 @@ Call `require_operator(socket)` first, both directly and inside
 - `clear_history` / `delete_agent` / `revoke_wrapper_token`
 - `attach_open` / `attach_chunk` / `attach_close`
 - `set_status_line_retention` / `clear_status_line`
-- `create_room` / `rename_room` / `delete_room` / `move_agent` /
+- `create_room` / `rename_room` / `set_room_representative` / `delete_room` / `move_agent` /
   `preview_room_move` / `preview_room_delete`
 - `work_control` / `work_yield_status`
 - `get_delivery_policy` / `set_delivery_policy`

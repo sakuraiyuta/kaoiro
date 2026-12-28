@@ -157,6 +157,7 @@ defmodule KaoiroServer.Rooms do
     state = %{
       name: name,
       path: Keyword.get(opts, :path) || default_path(),
+      announce: Keyword.get(opts, :announce, fn _ -> :ok end),
       sync_fun: Keyword.get(opts, :sync_fun, &:dets.sync/1),
       between_writes: Keyword.get(opts, :between_writes, fn _ -> :ok end),
       stored?: false,
@@ -167,18 +168,30 @@ defmodule KaoiroServer.Rooms do
       members: %{}
     }
 
-    case open(state) do
-      :ok ->
-        {:ok, load(%{state | stored?: true})}
+    state =
+      case open(state) do
+        :ok ->
+          load(%{state | stored?: true})
 
-      {:error, reason} ->
-        Logger.warning(
-          "rooms: the store cannot be opened (#{brief(reason)}); " <>
-            "every agent is in the lobby until a room change is saved"
-        )
+        {:error, reason} ->
+          Logger.warning(
+            "rooms: the store cannot be opened (#{brief(reason)}); " <>
+              "every agent is in the lobby until a room change is saved"
+          )
 
-        {:ok, state}
-    end
+          state
+      end
+
+    publish(state, :startup)
+    {:ok, state}
+  end
+
+  # The Endpoint can still be starting at boot. A lost push never
+  # changes a committed result, including after a caller timed out.
+  defp publish(state, phase) do
+    :ok = state.announce.(view(state))
+  catch
+    _, _ -> if phase == :save, do: Logger.warning("rooms: announcement failed")
   end
 
   @impl true
@@ -217,8 +230,12 @@ defmodule KaoiroServer.Rooms do
           end
 
         case persist(state, command, change) do
-          {:ok, state} -> {:reply, {:ok, change}, state}
-          {:error, state} -> {:reply, {:error, :rooms_unavailable}, state}
+          {:ok, state} ->
+            publish(state, :save)
+            {:reply, {:ok, change}, state}
+
+          {:error, state} ->
+            {:reply, {:error, :rooms_unavailable}, state}
         end
     end
   end

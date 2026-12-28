@@ -273,7 +273,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
                    status_line_history_too_large
                    session_lifecycle_unavailable
                    missing_room_id unknown_room lobby_protected invalid_room_name
-                   rooms_unavailable room_change_unconfirmed
+                   rooms_unavailable room_change_unconfirmed room_mismatch
                    cleanup_targets_unavailable clients_unavailable
                    unknown_matter invalid_title invalid_goal goal_too_large matter_closed
                    matter_already_open too_many_open_matters matters_unavailable
@@ -432,7 +432,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
     # Issue #537. Supplementary like the frame above. Skipped when the rooms
     # cannot be read: a client must not fill a missing snapshot with the lobby.
     with {:ok, rooms} <- Rooms.snapshot() do
-      push_versioned(socket, "rooms_snapshot", rooms_snapshot_payload(role, rooms))
+      push_rooms(socket, rooms)
     end
 
     # Reply-log history, host set, and the identity ledger are operator-only;
@@ -690,12 +690,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
   end
 
   def handle_out("rooms_snapshot", rooms, socket) do
-    push_versioned(
-      socket,
-      "rooms_snapshot",
-      rooms_snapshot_payload(socket.assigns[:role], rooms)
-    )
-
+    push_rooms(socket, rooms)
     {:noreply, socket}
   end
 
@@ -1786,9 +1781,25 @@ defmodule KaoiroServerWeb.AgentsChannel do
     with :ok <- require_operator(socket, payload, event),
          {:ok, name} <- fetch_room_name(payload),
          {:ok, saved} <- save_room(event, payload, name) do
-      KaoiroServerWeb.Endpoint.broadcast("agents:lobby", "rooms_snapshot", saved)
       {:reply, {:ok, %{"room" => Rooms.wire(saved, saved.room_id)}}, socket}
     else
+      {:error, reason} -> {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
+    end
+  end
+
+  def handle_in("set_room_representative" = event, payload, socket) do
+    with :ok <- require_operator(socket, payload, event),
+         :ok <- check_relay_size(payload),
+         true <-
+           Map.has_key?(payload, "agent_id") and
+             Map.keys(payload) -- ~w(version room_id agent_id) == [],
+         {:ok, room} <- fetch_room_id(payload),
+         {:ok, agent} <- representative(payload),
+         {:ok, _} <- Rooms.nominate(room, agent),
+         :ok <- require_operator_role(socket) do
+      {:reply, {:ok, %{"room_id" => room, "representative_agent_id" => agent}}, socket}
+    else
+      false -> {:reply, {:error, %{reason: safe_reason(:invalid_payload)}}, socket}
       {:error, reason} -> {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
     end
   end
@@ -2579,6 +2590,15 @@ defmodule KaoiroServerWeb.AgentsChannel do
     bounded_reply_list_payload("events", events, "events_incomplete")
   end
 
+  defp representative(%{"agent_id" => nil}), do: {:ok, nil}
+  defp representative(payload), do: fetch_restorable_agent_id(payload)
+
+  defp push_rooms(socket, rooms) do
+    role = socket.assigns[:role]
+    payload = rooms_snapshot_payload(role, rooms)
+    if current_role(socket) == role, do: push_versioned(socket, "rooms_snapshot", payload)
+  end
+
   # Every room, and the room of every agent this role may see: for an
   # operator the live and the directory-only agents, for a viewer the agents
   # in its own grid. Memberships are cut to the frame budget like the other
@@ -2609,13 +2629,24 @@ defmodule KaoiroServerWeb.AgentsChannel do
           Map.put(room, "created_at_ms", rooms.created_at_ms[room["id"]])
         end)
 
-      with_times("rooms_snapshot", base, "rooms", rows)
+      timed = with_times("rooms_snapshot", base, "rooms", rows)
+
+      if rooms.primary_ready? do
+        choices =
+          Enum.map(timed["rooms"], fn room ->
+            Map.put(room, "representative_agent_id", rooms.representatives[room["id"]])
+          end)
+
+        with_times("rooms_snapshot", timed, "rooms", choices)
+      else
+        timed
+      end
     else
       base
     end
   end
 
-  # Optional sort keys must not displace an existing row or membership.
+  # Optional fields must not displace an existing row or membership.
   defp with_times(event, base, key, rows) do
     enriched = Map.put(base, key, rows)
     if TransportLimits.snapshot_frame_fits?(event, enriched), do: enriched, else: base
@@ -2713,10 +2744,8 @@ defmodule KaoiroServerWeb.AgentsChannel do
     command = {:move, agent_id, room_id}
 
     with {:ok, change} <- ConversationStates.apply_room_change(command) do
-      # A saved membership reaches no dashboard on its own: a client updates
-      # its copy from `rooms_snapshot` only. A failed notice is logged and the
-      # launch continues, because the membership is saved and a stale copy is
-      # repaired by rejoining.
+      # Rooms already published the membership. A failed agent notice
+      # cannot undo it or prevent launch.
       with {:error, reason} <- announce_room_change(change) do
         Logger.warning("spawn: the room of #{agent_id} was not announced (#{reason})")
       end
@@ -2776,7 +2805,6 @@ defmodule KaoiroServerWeb.AgentsChannel do
       )
     end
 
-    KaoiroServerWeb.Endpoint.broadcast("agents:lobby", "rooms_snapshot", change)
     :ok
   rescue
     error ->

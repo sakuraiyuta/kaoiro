@@ -109,6 +109,7 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
 
   test "own row only, no public copy, omission preserves the course while [] clears it" do
     s = join_sheet()
+    {:ok, _} = Rooms.nominate("lobby", "offline.choice")
     assert ok(s, @read, @own) == %{"target" => @gap, "revision" => 0, "row" => nil}
 
     assert ok(s, @write, report(0, %{"next" => "Check", "course" => [@step]})) == %{
@@ -119,6 +120,7 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
     assert %{"revision" => 2} = ok(s, @write, report(1))
     assert %{"row" => row} = ok(s, @read, @own)
     assert %{"agent_id" => @id, "revision" => 2, "reached" => @secret, "course" => [@step]} = row
+    refute Jason.encode!(row) =~ "offline.choice"
     refute Map.has_key?(row, "next")
     refute Map.has_key?(row, "text")
     assert %{"row" => nil, "revision" => 0} = ok(join_sheet("sheet.beta"), @read, @own)
