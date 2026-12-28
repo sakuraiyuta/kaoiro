@@ -733,7 +733,7 @@ defmodule KaoiroServerWeb.WorkSimplificationTest do
     assert_reply ref, :error, %{
       reason: "work_capacity",
       send_not_attempted: true,
-      details: %{capacity: %{limit: "work_links_per_work", maximum: 32}}
+      details: %{capacity: %{limit: "work_links_per_work", scope: "work", maximum: 32}}
     }
 
     assert WorkStore.all()[work.work_id] == before
@@ -941,7 +941,146 @@ defmodule KaoiroServerWeb.WorkSimplificationTest do
     assert conversation in links
   end
 
-  test "basic operations refuse a thirty-third link without a revision or receipt" do
+  test "terminal operations at the link cap deliver without attaching a new link" do
+    for {op, state} <- [{"complete", "completed"}, {"cancel", "cancelled"}] do
+      from = "director-" <> op
+      to = "assignee-" <> op
+      director = peer(from, @aware)
+      assignee = peer(to, @aware)
+      work = grant(from, to)
+      id = work.work_id
+
+      for _ <- 1..32 do
+        conversation = send_work(director, to, work)
+        assert {:ok, _} = ConversationStates.close_by_operator(conversation)
+        assert %{status: :closed} = ConversationStates.get(conversation)
+      end
+
+      before = WorkStore.all()[id]
+      %{links: links} = before
+      assert length(links) == 32
+      revision = before.revision + 1
+      operation_id = opid()
+      operation = %{"op" => op, "work_id" => id, "operation_id" => operation_id}
+      extra = %{"work_control" => operation, "in_reply_to" => 0}
+
+      {ref, conversation} = message(director, from, to, nil, extra)
+
+      assert_reply(ref, :ok, %{
+        "work_control_result" => %{outcome: "applied", operation_id: ^operation_id},
+        "work" => %{work_id: ^id, state: ^state, revision: ^revision}
+      })
+
+      assert_push("envelope", %{
+        "payload" => %{
+          "conversation_id" => ^conversation,
+          "work_control_result" => %{op: ^op, operation_id: ^operation_id},
+          "work" => %{work_id: ^id, state: ^state, revision: ^revision}
+        }
+      })
+
+      :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, WorkStore)
+      {:ok, _} = Supervisor.restart_child(KaoiroServer.Supervisor, WorkStore)
+      assert %{links: ^links, state: ^state, revision: ^revision} = WorkStore.all()[id]
+
+      assert {:ok, %{delivery: %{status: "recorded", conversation_id: ^conversation}}} =
+               WorkStore.op_result(agent(from), operation_id)
+
+      issued = DeliveryStates.get(to).issued_seq
+      {retry, _} = message(director, from, to, nil, extra)
+
+      assert_reply(retry, :error, %{
+        reason: "work_operation_deduplicated",
+        send_not_attempted: true,
+        details: %{delivery: "recorded"}
+      })
+
+      assert DeliveryStates.get(to).issued_seq == issued
+
+      {reply, ^conversation} =
+        message(assignee, to, from, nil, %{
+          "conversation_id" => conversation,
+          "new_conversation" => false,
+          "turn_number" => 2,
+          "in_reply_to" => 1,
+          "body" => "Terminal acknowledgement"
+        })
+
+      assert_reply(reply, :ok, ack)
+      refute Map.has_key?(ack, "work")
+      assert_push("envelope", %{"payload" => %{"body" => "Terminal acknowledgement"}})
+
+      {assign, ^conversation} =
+        message(director, from, to, nil, %{
+          "conversation_id" => conversation,
+          "new_conversation" => false,
+          "turn_number" => 3,
+          "in_reply_to" => 2,
+          "work_control" => %{
+            "op" => "assign",
+            "title" => "Next work",
+            "operation_id" => opid()
+          }
+        })
+
+      assert_reply(assign, :ok, %{"work" => %{work_id: next_id}})
+      assert next_id != id
+      assert WorkStore.all()[next_id].links == [conversation]
+      assert WorkStore.all()[id].links == links
+    end
+  end
+
+  test "terminal operations still attach the thirty-second link" do
+    for {op, state} <- [{"complete", "completed"}, {"cancel", "cancelled"}] do
+      work = grant()
+
+      for _ <- 1..31 do
+        assert {:ok, _} =
+                 WorkStore.link(agent("director"), work.work_id, %{
+                   recipient: "assignee",
+                   conversation_id: cid(),
+                   new_conversation?: true
+                 })
+      end
+
+      before = WorkStore.all()[work.work_id]
+      conversation = cid()
+
+      assert {:ok, %{work: %{state: ^state}}} =
+               WorkStore.apply(
+                 agent("director"),
+                 %{"op" => op, "work_id" => work.work_id, "operation_id" => opid()},
+                 %{recipient: "assignee", conversation_id: conversation, new_conversation?: true}
+               )
+
+      assert WorkStore.all()[work.work_id].links == [conversation | before.links]
+    end
+  end
+
+  test "other operations refuse a thirty-third link without a receipt or mutation" do
+    for op <- ~w(accept_assignment decline) do
+      # Ordinary work_id sends can only add links to active work.
+      work = nominate()
+      before = %{work | links: work.links ++ Enum.map(1..31, fn _ -> cid() end)}
+      :sys.replace_state(WorkStore, fn state -> put_in(state, [:works, work.work_id], before) end)
+      operation_id = opid()
+
+      assert {:error,
+              {:work_capacity, %{limit: "work_links_per_work", scope: "work", maximum: 32}}} =
+               WorkStore.apply(
+                 agent("assignee"),
+                 %{"op" => op, "work_id" => work.work_id, "operation_id" => operation_id},
+                 %{recipient: "director", conversation_id: cid(), new_conversation?: true}
+               )
+
+      assert WorkStore.all()[work.work_id] == before
+
+      assert {:error, :unknown_operation} =
+               WorkStore.op_result(agent("assignee"), operation_id)
+    end
+  end
+
+  test "terminal operations at the cap still enforce carriage and actor" do
     work = grant()
 
     for _ <- 1..32 do
@@ -954,21 +1093,42 @@ defmodule KaoiroServerWeb.WorkSimplificationTest do
     end
 
     before = WorkStore.all()[work.work_id]
-    operation_id = opid()
-    operation = %{"op" => "complete", "work_id" => work.work_id, "operation_id" => operation_id}
-    context = %{recipient: "assignee", conversation_id: cid(), new_conversation?: true}
 
-    assert {:error, {:work_capacity, %{limit: "work_links_per_work"}}} =
-             WorkStore.apply(agent("director"), operation, context)
+    for op <- ~w(complete cancel),
+        {from, to, new?, reason} <- [
+          {"assignee", "director", true, :work_not_authorized},
+          {"stranger", "director", true, :work_not_authorized},
+          {"director", "stranger", true, :work_carriage_invalid},
+          {"director", "assignee", false, :work_carriage_invalid}
+        ] do
+      assert {:error, ^reason} =
+               WorkStore.apply(
+                 agent(from),
+                 %{"op" => op, "work_id" => work.work_id, "operation_id" => opid()},
+                 %{recipient: to, conversation_id: cid(), new_conversation?: new?}
+               )
 
-    assert WorkStore.all()[work.work_id] == before
-    assert {:error, :unknown_operation} = WorkStore.op_result(agent("director"), operation_id)
+      assert WorkStore.all()[work.work_id] == before
+    end
+  end
 
-    assert {:ok, %{work: %{state: "completed"}}} =
-             WorkStore.apply(agent("director"), operation, %{
-               context
-               | conversation_id: hd(before.links)
-             })
+  test "mutual done in an unlinked completion ends waits on earlier links" do
+    director = peer("director", @aware)
+    assignee = peer("assignee", @aware)
+    work = grant()
+    quiet = send_work(director, "assignee", work)
+
+    for _ <- 1..31 do
+      conversation = send_work(director, "assignee", work)
+      assert {:ok, _} = ConversationStates.close_by_operator(conversation)
+    end
+
+    final = complete_work(director, work)
+    refute final in WorkStore.all()[work.work_id].links
+    confirm_work(assignee, final)
+    assert %{status: :closed, reason: :both_done} = ConversationStates.get(final)
+    assert %{status: :open} = ConversationStates.get(quiet)
+    assert {[], 0} = ConversationStates.claim_unreachable_targets("director", 50)
   end
 
   test "work events reach an operator and never a viewer" do

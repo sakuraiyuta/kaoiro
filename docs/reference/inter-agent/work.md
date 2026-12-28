@@ -34,9 +34,13 @@ To find work you direct, call `work_status()` without a `work_id` and select
 records whose `director` is you; the list also includes work assigned to you.
 Call `send_to_agent` with `work_control.op` set to `complete` for active work
 or `cancel` for non-terminal work, its `work_id`, and the assignee as recipient.
-If necessary, start a new conversation with that assignee; the operation links
-it to the work. Check the returned outcome, then list again to confirm it is no
-longer non-terminal. Close the conversation with mutual `done` as described below.
+If necessary, start a new conversation with that assignee. The operation links
+it to the work when the work has room for another link. At the 32-link cap,
+`complete` and `cancel` can use a new conversation without adding a link.
+The message carries the operation result, and the assignee can reply without
+`work_id`. The unlinked conversation can carry a later `assign` for a new work.
+Check the returned outcome, then list again to confirm the work is terminal.
+Close the conversation with mutual `done` as described below.
 
 `revision` is a server-maintained state version. The server ignores supplied
 `expected_revision`, `basis_revision`, and `subject_hash`; completion does not
@@ -108,6 +112,9 @@ the assignee's next message answers the director's completion proposal and
 closes that conversation by mutual done. A prior done, an intervening
 record (including an internal notice), a separate completion, or an
 operator close does not qualify.
+
+This handshake also applies to a completion sent without a new link when the
+work has reached its link cap.
 
 Only earlier open conversations with the same pair and a link established
 by an admitted work message in the current conversation instance qualify.

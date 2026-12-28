@@ -73,9 +73,12 @@ defmodule KaoiroServer.WorkReducer do
          :ok <- actor(work, principal, name),
          :ok <- state_precondition(work, name, state),
          :ok <- receipt_capacity(works, work, principal, config),
-         :ok <- link_capacity(work, context),
+         {:ok, link?} <- operation_link(work, context, name),
          {:ok, next_works, result_work, extras} <- apply_op(works, work, principal, op, config) do
-      {next_works, result_work} = maybe_link_new_conversation(next_works, result_work, context)
+      {next_works, result_work} =
+        if link?,
+          do: maybe_link_new_conversation(next_works, result_work, context),
+          else: {next_works, result_work}
 
       result = %{
         op: name,
@@ -212,6 +215,14 @@ defmodule KaoiroServer.WorkReducer do
   end
 
   defp link_capacity(_work, _context), do: :ok
+
+  defp operation_link(work, context, name) do
+    case link_capacity(work, context) do
+      :ok -> {:ok, true}
+      {:error, _} when name in ~w(complete cancel) -> {:ok, false}
+      error -> error
+    end
+  end
 
   defp state_precondition(_work, name, state) when name in ~w(accept_assignment decline) do
     if state == "nominated", do: :ok, else: {:error, :work_state_conflict}
