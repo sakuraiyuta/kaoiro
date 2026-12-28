@@ -281,10 +281,14 @@ Operator and admin joins also advertise `panels: "v1"`. Live snapshots
 and closed replies include `panels`, a list of rows or the literal
 `"unavailable"` if just that file cannot be read. Each panel row has
 `agent_id`, UTC `reported_at`, independent `revision`, `title`, `surface` and
-`text`. Show panels even if the report list is empty. A `panel_changed`
-push follows the same ordering, removal and replacement rules as
-`state_sheet_changed`, for panels alone. With `unavailable: true` instead
-of `row` and `removed`, invalidate just those panels until a new baseline.
+`text`. Show panels even if the report list is empty. If the report file
+is corrupt, sheet reads cannot show even intact panels, though panel
+writes can still succeed.
+
+A `panel_changed` push follows the same ordering, removal and replacement
+rules as `state_sheet_changed`, for panels alone. With `unavailable: true`
+instead of `row` and `removed`, invalidate just those panels until a new
+baseline.
 Reset both lists together on sheet reset, logout or loss of access.
 
 Check the [v1 catalog and examples](../../adr/0093-read-only-panels.md)
