@@ -1137,8 +1137,10 @@ avoid a second handover.
    - For a counter-question, change only that exchange. Leave the
      question open in place and leave the row's delivery fields alone.
    - If pruning removed the last row with exchanges, set `format` to 1.
-     Preserve the file owner and mode 0600. Before starting the server,
-     recount both kinds of `kept` inputs and match them to those still due.
+
+   Always preserve the file owner and mode 0600. Before starting the server,
+   recount both kinds of `kept` inputs and match them to those still due.
+
 4. Start the server and check the row count in the
    `operator questions: ready rows=` log before reconnecting wrappers.
    On `unavailable at start`, stop the server and check the reason below.

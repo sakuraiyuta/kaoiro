@@ -73,8 +73,9 @@ character gives `invalid_answer` on an answer and `invalid_payload` on a
 counter-question. Render all text as untrusted Markdown.
 
 Other reasons are `forbidden`, `unknown_question`, `stale_revision`,
-`invalid_answer`, `invalid_payload` (with `fields`), `question_too_large`,
-`agent_revoked`, `questions_unavailable` and `question_not_saved`.
+`revision_unsupported`, `invalid_answer`, `invalid_payload` (with `fields`),
+`question_too_large`, `agent_revoked`, `questions_unavailable` and
+`question_not_saved`.
 
 ## Rows
 
