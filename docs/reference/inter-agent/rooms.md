@@ -218,11 +218,14 @@ when the conversation targets stay the same.
 Rooms and memberships are one record in the DETS store `rooms`
 (`KAOIRO_ROOMS_PATH`, [server configuration](../configuration/server.md)).
 A separate record in that store maps surviving non-lobby IDs to creation
-times to keep the primary record readable by older versions. Write times
-first on creation and last on deletion, then sync once. A rename, move
-or purge writes only the primary record unless the store had to reopen
-the file after a failure. In that case it restores times first. If the
-store process stops between writes, unused times may remain.
+times to keep the primary record readable by older versions. A third
+record, `room_representatives_v1`, maps rooms to chosen member IDs.
+Each save writes that whole index first, even for an explicit clear or
+repeat choice. A nomination writes only that record. For other saves,
+write times before the primary on creation or recovery and after it on
+deletion. Sync once. An interruption can lose a choice or leave an
+unused time. A nomination after a failed save still leaves the primary
+and times to be restored on the next ordinary save.
 Missing or malformed times leave rooms and memberships intact. The
 same-room rule reads memory only.
 
@@ -232,6 +235,8 @@ same-room rule reads memory only.
 | The next create, rename, move, delete or agent delete after a failure | The store closes and reopens its file once and saves the new state from memory. It never reads the file back while running. |
 | The store cannot be opened or read at start | A warning is logged and every agent is in the lobby. Agents that were in different rooms can message each other until the operator moves them again. The file is left as it was. The first save that succeeds afterwards replaces what the file held. |
 | The file is not a DETS file at start | It is removed and created again, with a warning. |
+| The primary record is unreadable or has the wrong shape at start | Nominations fail with `rooms_unavailable` until an ordinary room change is saved. Check whether to recover the file before saving, as this replaces unread rooms, memberships and choices. A missing primary is a valid lobby. |
+| Only the representative index is unreadable | Start with no choices and log a warning. The next save replaces the index. Invalid IDs, missing rooms and mismatched memberships are discarded individually when the index can be read. |
 | A stored room or membership is malformed, or names a room that does not exist | It is dropped with a warning; that agent is in the lobby. Valid records are kept. |
 | The store does not answer a save within 2,000 ms, the tracker does not answer within 5,000 ms, or a notice fails | The reply is `room_change_unconfirmed`. The change may or may not have been applied. |
 | A launch names a room and the store cannot read it | The launch is refused with `rooms_unavailable` before anything is recorded, so no identity and no membership are left behind. |

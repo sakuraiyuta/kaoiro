@@ -7,7 +7,13 @@ defmodule KaoiroServer.RoomsTest do
 
   alias KaoiroServer.{Rooms, TestTeardown}
 
-  @lobby_only %{created_at_ms: %{}, rooms: %{"lobby" => nil}, members: %{}}
+  @lobby_only %{
+    representatives: %{},
+    primary_ready?: true,
+    created_at_ms: %{},
+    rooms: %{"lobby" => nil},
+    members: %{}
+  }
 
   defp names do
     n = System.unique_integer([:positive])
@@ -141,9 +147,10 @@ defmodule KaoiroServer.RoomsTest do
     assert {:ok, %{moved: ["a"]}} = Rooms.change({:move, "a", blue}, ctx.name)
 
     saved = %{
-      created_at_ms: %{blue => ms},
-      rooms: %{"lobby" => "Hall", blue => "Blue"},
-      members: %{"a" => blue}
+      @lobby_only
+      | created_at_ms: %{blue => ms},
+        rooms: %{"lobby" => "Hall", blue => "Blue"},
+        members: %{"a" => blue}
     }
 
     assert Rooms.snapshot(ctx.name) == {:ok, saved}
@@ -195,7 +202,7 @@ defmodule KaoiroServer.RoomsTest do
     assert change.members == %{"c" => red}
     refute Map.has_key?(change.rooms, blue)
     refute Map.has_key?(change.created_at_ms, blue)
-    assert Rooms.snapshot(ctx.name) == {:ok, Map.take(change, [:rooms, :members, :created_at_ms])}
+    assert Rooms.snapshot(ctx.name) == {:ok, Map.take(change, Map.keys(@lobby_only))}
   end
 
   test "a preview answers like the change and saves nothing" do
@@ -242,7 +249,7 @@ defmodule KaoiroServer.RoomsTest do
     start(ctx)
 
     assert Rooms.snapshot(ctx.name) ==
-             {:ok, %{rooms: rooms, members: %{"a" => "r"}, created_at_ms: %{}}}
+             {:ok, %{@lobby_only | rooms: rooms, members: %{"a" => "r"}}}
   end
 
   test "a kill between creation writes leaves only an unused time" do
@@ -256,7 +263,7 @@ defmodule KaoiroServer.RoomsTest do
     start(ctx)
 
     assert Rooms.snapshot(ctx.name) ==
-             {:ok, %{rooms: old, members: %{"a" => "r"}, created_at_ms: %{}}}
+             {:ok, %{@lobby_only | rooms: old, members: %{"a" => "r"}}}
 
     [{:room_created_ms_v1, stale}] = :dets.lookup(ctx.name, :room_created_ms_v1)
     assert map_size(stale) == 1
@@ -282,7 +289,12 @@ defmodule KaoiroServer.RoomsTest do
 
     assert Rooms.snapshot(ctx.name) ==
              {:ok,
-              %{rooms: Map.delete(rooms, "r"), members: %{"b" => "s"}, created_at_ms: %{"s" => 2}}}
+              %{
+                @lobby_only
+                | rooms: Map.delete(rooms, "r"),
+                  members: %{"b" => "s"},
+                  created_at_ms: %{"s" => 2}
+              }}
   end
 
   describe "stored records that are malformed" do
@@ -312,9 +324,9 @@ defmodule KaoiroServer.RoomsTest do
         assert Rooms.snapshot(ctx.name) ==
                  {:ok,
                   %{
-                    created_at_ms: %{},
-                    rooms: unquote(Macro.escape(kept_rooms)),
-                    members: unquote(Macro.escape(kept_members))
+                    @lobby_only
+                    | rooms: unquote(Macro.escape(kept_rooms)),
+                      members: unquote(Macro.escape(kept_members))
                   }}
 
         case unquote(warning) do
@@ -338,8 +350,12 @@ defmodule KaoiroServer.RoomsTest do
         {_pid, log} = capture_start_log(ctx)
 
         assert log =~ "the stored snapshot is malformed"
-        assert Rooms.snapshot(ctx.name) == {:ok, @lobby_only}
+        assert Rooms.snapshot(ctx.name) == {:ok, %{@lobby_only | primary_ready?: false}}
+        assert {:ok, _} = Rooms.change({:move, "a", "lobby"}, ctx.name)
+        assert {:error, :rooms_unavailable} = Rooms.nominate("lobby", "a", ctx.name)
+        assert :dets.lookup(ctx.name, :rooms_v1) == [unquote(Macro.escape(record))]
         blue = room!(ctx, "Blue")
+        assert {:ok, _} = Rooms.nominate("lobby", "a", ctx.name)
         assert {:ok, %{rooms: %{^blue => "Blue"}}} = Rooms.snapshot(ctx.name)
       end
     end
@@ -367,14 +383,15 @@ defmodule KaoiroServer.RoomsTest do
     {pid, log} = capture_start_log(ctx)
 
     assert log =~ "the store cannot be opened"
-    assert Rooms.snapshot(ctx.name) == {:ok, @lobby_only}
+    assert {:error, :rooms_unavailable} = Rooms.nominate("lobby", nil, ctx.name)
+    assert Rooms.snapshot(ctx.name) == {:ok, %{@lobby_only | primary_ready?: false}}
     assert Rooms.same_room("a", "b", ctx.name) == :ok
 
     {{:error, :rooms_unavailable}, log} =
       capture_store_log(pid, fn -> Rooms.create("Blue", ctx.name) end)
 
     assert log =~ "was not saved"
-    assert Rooms.snapshot(ctx.name) == {:ok, @lobby_only}
+    assert Rooms.snapshot(ctx.name) == {:ok, %{@lobby_only | primary_ready?: false}}
 
     {:ok, table} =
       :dets.open_file(:"#{ctx.name}_bag", file: String.to_charlist(ctx.path), type: :bag)
@@ -435,6 +452,14 @@ defmodule KaoiroServer.RoomsTest do
           File.write!(ctx.path, "not a dets file")
           state
         end)
+
+        assert {:error, :rooms_unavailable} = Rooms.nominate(id, "a", ctx.name)
+        assert File.read!(ctx.path) == "not a dets file"
+      else
+        assert {:ok, _} = Rooms.nominate(id, "a", ctx.name)
+        assert [{:rooms_v1, rooms, %{}}] = :dets.lookup(ctx.name, :rooms_v1)
+        refute Map.has_key?(rooms, id)
+        assert [{:room_created_ms_v1, %{}}] = :dets.lookup(ctx.name, :room_created_ms_v1)
       end
 
       assert {:ok, _} = Rooms.rename(id, "New", ctx.name)
@@ -508,6 +533,110 @@ defmodule KaoiroServer.RoomsTest do
     :ok = :sys.resume(pid)
     _ = :sys.get_state(pid, 10_000)
     assert {:ok, %{members: %{"a" => ^blue}}} = Rooms.snapshot(ctx.name)
+  end
+
+  test "choices follow membership, including implicit lobby membership" do
+    ctx = names()
+    pid = start(ctx)
+    assert {:ok, _} = Rooms.nominate("lobby", "a", pid)
+    assert [] == :dets.lookup(ctx.name, :rooms_v1)
+    pid = restart(ctx, pid)
+    assert Rooms.snapshot(pid) == {:ok, %{@lobby_only | representatives: %{"lobby" => "a"}}}
+    id = room!(ctx, "Blue")
+    assert {:error, :room_mismatch} = Rooms.nominate(id, "a", pid)
+    assert {:ok, %{representatives: empty}} = Rooms.change({:move, "a", id}, pid)
+    assert empty == %{}
+    assert {:ok, _} = Rooms.nominate(id, "a", pid)
+    assert {:ok, _} = Rooms.nominate("lobby", "b", pid)
+    assert {:ok, _} = Rooms.nominate("lobby", "c", pid)
+    assert {:ok, _} = Rooms.rename(id, "R", pid)
+    assert {:ok, _} = Rooms.change({:move, "a", id}, pid)
+    assert {:ok, _} = Rooms.change({:move, "b", id}, pid)
+    :ok = Rooms.purge("b", pid)
+    pid = restart(ctx, pid)
+    expected = %{id => "a", "lobby" => "c"}
+    assert {:ok, %{representatives: ^expected}} = Rooms.snapshot(pid)
+    assert {:ok, _} = Rooms.change({:delete, id}, pid)
+    assert {:error, :unknown_room} = Rooms.nominate(id, nil, pid)
+
+    assert [{:room_representatives_v1, %{"lobby" => "c"}}] ==
+             :dets.lookup(ctx.name, :room_representatives_v1)
+
+    assert :ok = Rooms.purge("c", pid)
+    restart(ctx, pid)
+    assert Rooms.snapshot(ctx.name) == {:ok, @lobby_only}
+  end
+
+  for clear? <- [false, true] do
+    test "old membership and stale choices on re-entry, explicit clear #{clear?}" do
+      ctx = names()
+      invalid = %{"gone" => "a", "r" => "a", "lobby" => "bad id"}
+      store_raw(ctx, [{:rooms_v1, %{"r" => "Blue"}, %{}}, {:room_representatives_v1, invalid}])
+      {pid, log} = capture_start_log(ctx)
+      assert log =~ "3 malformed representative"
+      assert [{_, ^invalid}] = :dets.lookup(ctx.name, :room_representatives_v1)
+
+      if unquote(clear?) do
+        assert {:ok, _} = Rooms.nominate("r", nil, pid)
+
+        assert :dets.lookup(ctx.name, :room_representatives_v1) == [
+                 {:room_representatives_v1, %{}}
+               ]
+      end
+
+      assert {:ok, _} = Rooms.change({:move, "a", "r"}, pid)
+      restart(ctx, pid)
+      assert {:ok, %{representatives: choices}} = Rooms.snapshot(ctx.name)
+      assert choices == %{}
+    end
+  end
+
+  test "every ordinary write cleans the index before the primary and times" do
+    ctx = names()
+    store_raw(ctx, {:rooms_v1, %{"r" => "R"}, %{"a" => "r"}})
+
+    pid =
+      start(ctx,
+        between_writes: fn table ->
+          [{:room_representatives_v1, %{}}] = :dets.lookup(table, :room_representatives_v1)
+          :ok
+        end
+      )
+
+    for command <- [
+          fn -> Rooms.create("New", pid) end,
+          fn -> Rooms.rename("r", "Again", pid) end,
+          fn -> Rooms.purge("a", pid) end,
+          fn -> Rooms.change({:delete, "r"}, pid) end
+        ] do
+      :ok = :dets.insert(ctx.name, {:room_representatives_v1, %{"gone" => "a"}})
+      assert command.() != {:error, :rooms_unavailable}
+      assert [{:room_representatives_v1, %{}}] == :dets.lookup(ctx.name, :room_representatives_v1)
+    end
+  end
+
+  test "a broken index preserves members, a repeated choice repairs a failed purge" do
+    ctx = names()
+    store_raw(ctx, [{:rooms_v1, %{"r" => "R"}, %{"a" => "r"}}, {:room_representatives_v1, 1}])
+    {flag, sync} = failing_sync(:real)
+    {pid, log} = capture_start_log(ctx, sync_fun: sync)
+    assert log =~ "cannot read representatives"
+    assert {:ok, _} = Rooms.nominate("r", "a", pid)
+    Agent.update(flag, fn _ -> {:error, :enospc} end)
+    assert {:error, :rooms_unavailable} = Rooms.purge("a", pid)
+    assert [{:room_representatives_v1, %{}}] == :dets.lookup(ctx.name, :room_representatives_v1)
+    assert {:ok, %{representatives: %{"r" => "a"}}} = Rooms.snapshot(pid)
+    assert {:ok, _} = Rooms.nominate("r", "a", pid)
+
+    assert [{:room_representatives_v1, %{"r" => "a"}}] ==
+             :dets.lookup(ctx.name, :room_representatives_v1)
+
+    assert {:ok, _} = Rooms.rename("r", "Again", pid)
+    pid = restart(ctx, pid)
+    assert {:ok, %{representatives: %{"r" => "a"}}} = Rooms.snapshot(pid)
+    assert {:ok, _} = Rooms.nominate("r", nil, pid)
+    assert {:ok, %{representatives: choices}} = Rooms.snapshot(pid)
+    assert choices == %{}
   end
 
   test "a store that is not running answers the same way" do

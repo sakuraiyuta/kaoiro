@@ -14,12 +14,14 @@ defmodule KaoiroServer.Rooms do
   separate `{:room_created_ms_v1, id_to_unix_ms}` index before creating a
   room and after deleting one. If the store process stops between writes,
   an unused time can remain, but rooms and memberships stay together.
+  Write the complete `{:room_representatives_v1, room_to_agent}` index
+  first. It grants no permissions. A nomination writes only this index.
   Publish only after all inserts and the final sync succeed.
 
   A failed save fails that one request with `:rooms_unavailable` and keeps the
   last committed memory, which the same-room check goes on using. The next
   create, rename, move, delete or purge closes and reopens the file once and
-  saves both records from memory, even for a rename, move or purge. The
+  saves all records from memory, even for a rename, move or purge. The
   process never reloads the file. Reads never reopen it.
 
   At start, a file that cannot be opened or read leaves everyone in the lobby
@@ -49,6 +51,8 @@ defmodule KaoiroServer.Rooms do
   @save_timeout 2_000
 
   @type snapshot :: %{
+          representatives: %{String.t() => String.t()},
+          primary_ready?: boolean(),
           rooms: %{String.t() => String.t() | nil},
           members: %{String.t() => String.t()},
           created_at_ms: %{String.t() => non_neg_integer()}
@@ -112,6 +116,10 @@ defmodule KaoiroServer.Rooms do
   @spec change(command(), GenServer.server()) :: {:ok, map()} | {:error, atom()}
   def change(command, server \\ __MODULE__), do: save(server, command)
 
+  @doc "Choose a member for display or explicitly clear the choice."
+  def nominate(room, agent, server \\ __MODULE__),
+    do: save(server, {:nominate, room, agent})
+
   @doc "Drops a deleted agent's membership."
   def purge(agent_id, server \\ __MODULE__) do
     with {:ok, _change} <- save(server, {:purge, agent_id}), do: :ok
@@ -152,6 +160,8 @@ defmodule KaoiroServer.Rooms do
       sync_fun: Keyword.get(opts, :sync_fun, &:dets.sync/1),
       between_writes: Keyword.get(opts, :between_writes, fn _ -> :ok end),
       stored?: false,
+      primary_ready?: false,
+      representatives: %{},
       rooms: %{@lobby => nil},
       created_at_ms: %{},
       members: %{}
@@ -230,6 +240,24 @@ defmodule KaoiroServer.Rooms do
     {:ok, planned(state, [], rooms: Map.put(state.rooms, room_id, name), room_id: room_id)}
   end
 
+  defp plan(%{primary_ready?: false}, {:nominate, _, _}), do: {:error, :rooms_unavailable}
+
+  defp plan(state, {:nominate, room, agent}) do
+    cond do
+      not Map.has_key?(state.rooms, room) ->
+        {:error, :unknown_room}
+
+      is_nil(agent) ->
+        {:ok, planned(state, [], representatives: Map.delete(state.representatives, room))}
+
+      room_of(state, agent) != room ->
+        {:error, :room_mismatch}
+
+      true ->
+        {:ok, planned(state, [], representatives: Map.put(state.representatives, room, agent))}
+    end
+  end
+
   defp plan(state, {:move, agent_id, room_id}) do
     cond do
       not Map.has_key?(state.rooms, room_id) ->
@@ -264,16 +292,39 @@ defmodule KaoiroServer.Rooms do
   end
 
   defp plan(state, {:purge, agent_id}) do
-    if Map.has_key?(state.members, agent_id),
-      do: {:ok, planned(state, [], members: Map.delete(state.members, agent_id))},
-      else: {:noop, planned(state, [], [])}
+    room = room_of(state, agent_id)
+
+    choices = state.representatives
+    owns? = choices[room] == agent_id
+
+    if owns? or Map.has_key?(state.members, agent_id) do
+      {:ok,
+       planned(state, [],
+         members: Map.delete(state.members, agent_id),
+         representatives: if(owns?, do: Map.delete(choices, room), else: choices)
+       )}
+    else
+      {:noop, planned(state, [], [])}
+    end
   end
 
   defp planned(state, moved, updates) do
-    state |> view() |> Map.merge(Map.new(updates)) |> Map.put(:moved, moved)
+    change = state |> view() |> Map.merge(Map.new(updates)) |> Map.put(:moved, moved)
+
+    if moved == [],
+      do: change,
+      else: %{change | representatives: eligible(change, change.representatives)}
   end
 
-  defp view(state), do: Map.take(state, [:rooms, :members, :created_at_ms])
+  defp eligible(state, index) do
+    Map.filter(index, fn {room, agent} ->
+      Map.has_key?(state.rooms, room) and KaoiroServerWeb.AgentId.valid?(agent) and
+        room_of(state, agent) == room
+    end)
+  end
+
+  defp view(state),
+    do: Map.take(state, [:rooms, :members, :created_at_ms, :representatives, :primary_ready?])
 
   ## Storage
 
@@ -281,13 +332,17 @@ defmodule KaoiroServer.Rooms do
   # take the same road: the request fails and memory stays as committed.
   defp persist(state, command, change) do
     restore_times? = not state.stored? and elem(command, 0) in [:rename, :move, :purge]
-    state = reopen(state)
+    nomination? = match?({:nominate, _, _}, command)
+    # An index-only write cannot repair the other records after a failure.
+    stored? = state.stored? or not nomination?
+    state = reopen(state, nomination?)
 
     with :ok <- if(state.stored?, do: :ok, else: {:error, :not_open}),
+         :ok <- :dets.insert(state.name, {:room_representatives_v1, change.representatives}),
          :ok <- if(restore_times?, do: write_times(state, change), else: :ok),
          :ok <- write_records(state, command, change),
          :ok <- state.sync_fun.(state.name) do
-      {:ok, Map.merge(state, view(change))}
+      {:ok, %{Map.merge(state, view(change)) | primary_ready?: true, stored?: stored?}}
     else
       failure -> {:error, save_failed(state, failure)}
     end
@@ -296,6 +351,8 @@ defmodule KaoiroServer.Rooms do
   catch
     kind, reason -> {:error, save_failed(state, {kind, reason})}
   end
+
+  defp write_records(_, {:nominate, _, _}, _), do: :ok
 
   defp write_records(state, {:create, _}, change) do
     with :ok <- write_times(state, change),
@@ -328,17 +385,17 @@ defmodule KaoiroServer.Rooms do
 
   # One reopen per management request after a storage failure. Memory is not
   # reloaded: the caller saves its candidate over whatever the file holds.
-  defp reopen(%{stored?: true} = state), do: state
+  defp reopen(%{stored?: true} = state, _), do: state
 
-  defp reopen(state) do
+  defp reopen(state, nomination?) do
     _ = :dets.close(state.name)
-    %{state | stored?: open(state) == :ok}
+    %{state | stored?: open(state, nomination?) == :ok}
   end
 
-  defp open(state) do
+  defp open(state, nomination? \\ false) do
     DetsStorePath.prepare_parent!(state.path)
 
-    with {:error, {:not_a_dets_file, _path}} <- open_file(state) do
+    with {:error, {:not_a_dets_file, _path}} when not nomination? <- open_file(state) do
       Logger.warning("rooms: #{state.path} is not a DETS file; creating it again")
       _ = File.rm(state.path)
       open_file(state)
@@ -359,7 +416,7 @@ defmodule KaoiroServer.Rooms do
   defp load(state) do
     case :dets.lookup(state.name, :rooms_v1) do
       [] ->
-        state
+        load_representatives(state)
 
       [{:rooms_v1, rooms, members}] when is_map(rooms) and is_map(members) ->
         rooms = normalize_rooms(rooms)
@@ -371,6 +428,7 @@ defmodule KaoiroServer.Rooms do
             members: normalize_members(members, rooms),
             created_at_ms: Map.delete(times, @lobby)
         }
+        |> load_representatives()
 
       [_unknown_shape] ->
         Logger.warning("rooms: the stored snapshot is malformed; every agent is in the lobby")
@@ -383,6 +441,25 @@ defmodule KaoiroServer.Rooms do
 
         %{state | stored?: false}
     end
+  end
+
+  defp load_representatives(state) do
+    index =
+      case :dets.lookup(state.name, :room_representatives_v1) do
+        [] ->
+          %{}
+
+        [{:room_representatives_v1, index}] when is_map(index) ->
+          index
+
+        _ ->
+          Logger.warning("rooms: cannot read representatives; starting without them")
+          %{}
+      end
+
+    kept = eligible(state, index)
+    warn_dropped(map_size(index) - map_size(kept), "representative(s)")
+    %{state | primary_ready?: true, representatives: kept}
   end
 
   defp normalize_rooms(rooms) do
