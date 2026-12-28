@@ -2,8 +2,8 @@
 title: Room matters with one file owner
 status: accepted
 date: 2026-12-27
-last_updated: 2026-12-27
-related_adrs: [21, 50, 72, 91]
+last_updated: 2026-12-29
+related_adrs: [21, 50, 72, 91, 92]
 ---
 
 # ADR-0090 — Room matters with one file owner
