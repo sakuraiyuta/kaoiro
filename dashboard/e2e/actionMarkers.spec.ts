@@ -7,7 +7,9 @@ const marker = (letter: string, reason: string) => ({
 
 test.use({ locale: "en-US" });
 
-async function openDashboard(page: Page, operator: boolean, state = "idle") {
+async function openDashboard(
+  page: Page, operator: boolean, state = "idle", exchanges = false,
+) {
   const sent: unknown[] = [];
   const cleared: unknown[] = [];
   const answer: { question?: object; reason?: string } = {};
@@ -25,10 +27,11 @@ async function openDashboard(page: Page, operator: boolean, state = "idle") {
     ws.onMessage(raw => {
       const [join, ref, topic, event, payload] = JSON.parse(String(raw));
       ws.send(JSON.stringify([join, ref, topic, "phx_reply", {
-        status: event === "answer_operator_question" && answer.reason ? "error" : "ok",
-        response: event === "answer_operator_question" ? answer :
+        status: event.endsWith("_operator_question") && answer.reason ? "error" : "ok",
+        response: event.endsWith("_operator_question") ? answer :
           { action_marker: "v1", action_marker_clear: "v1",
-          ...(operator ? { operator_questions: "v1" } : {}) },
+          ...(operator ? { operator_questions: "v1" } : {}),
+          ...(exchanges ? { operator_question_exchanges: "v1" } : {}) },
       }]));
       if (event === "instruction") sent.push(payload);
       if (event === "clear_action_marker") cleared.push(payload);
@@ -154,6 +157,86 @@ for (const width of [390, 1440]) for (const locale of ["ja", "en"]) {
     send("operator_questions_snapshot", { unavailable: true });
     await expect(drawer.getByRole("alert")).toBeVisible();
     await shot("unavailable");
+  });
+}
+
+for (const width of [390, 1440]) for (const locale of ["ja", "en"]) {
+  test(`asking back at ${width}px in ${locale}`, async ({ page }, info) => {
+    const ja = locale === "ja";
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(value => localStorage.setItem("kaoiro:settings:v1",
+      JSON.stringify({ locale: value })), locale);
+    const { send, answer } = await openDashboard(page, true, "idle", true);
+    await expect(page.locator(".marker-toggle")).toBeVisible();
+    send("action_marker_changed", { agent_id: agentId, markers: [] });
+    const content = {
+      decision: ja ? "どの用紙で印刷しますか？" : "Which paper should we print on?",
+      background: ja ? "展示用の地図です。" : "The map is for an exhibition.",
+      waiting: true, meanwhile: ja ? "印刷の準備" : "Preparing the print",
+      recommendation: ja ? "光沢なし" : "Matte",
+      options: [
+        { label: ja ? "光沢なし" : "Matte", description: ja ? "反射が少ない" : "Less glare" },
+        { label: ja ? "光沢あり" : "Glossy", description: ja ? "鮮やかな色" : "Vivid colours" },
+      ],
+    };
+    const q = { id: "paper", agent_id: agentId, state: "open", room_name: null,
+      revision: 1, asked_at: "2026-12-02T00:00:00Z", content,
+      answer: null, delivery: null, withdraw_reason: null };
+    send("operator_questions_snapshot", { questions: [q] });
+    await page.locator(".marker-toggle").click();
+    const drawer = page.locator(".marker-drawer");
+    await drawer.locator(".summary").click();
+    await drawer.getByRole("radio").first().check();
+    await drawer.getByRole("textbox", { name: ja ? "回答文" : "Comment" })
+      .fill(ja ? "展示の照明に合わせたいです。" : "It should suit the lighting.");
+    const shot = async (name: string) => {
+      expect(await drawer.evaluate(d => d.scrollWidth <= d.clientWidth)).toBe(true);
+      for (const control of await drawer.locator("button,label").all())
+        expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await page.screenshot({ path: info.outputPath(`asking-${locale}-${width}-${name}.png`) });
+    };
+    const toggle = drawer.getByRole("button",
+      { name: ja ? "聞き返す" : "Ask back", exact: true });
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Tab");
+    const field = drawer.getByRole("textbox",
+      { name: ja ? "聞き返しの文" : "Your question back" });
+    await expect(field).toBeFocused();
+    const text = ja ? "展示する場所は屋内ですか？" : "Is the exhibition indoors?";
+    await page.keyboard.type(text);
+    await page.keyboard.press("Tab");
+    const sendAsk = drawer.getByRole("button",
+      { name: ja ? "聞き返しを送る" : "Send question back" });
+    await expect(sendAsk).toBeFocused();
+    await sendAsk.scrollIntoViewIfNeeded();
+    await shot("open");
+    const exchange = { text, delivery: "kept", reply: null };
+    answer.question = { ...q, exchanges: [exchange] };
+    await page.keyboard.press("Enter");
+    await expect(drawer.getByRole("heading",
+      { name: ja ? "agent の返事待ち" : "Waiting for the agent's reply" })).toBeVisible();
+    await expect(page.locator(".marker-toggle"))
+      .toContainText(ja ? "要対応 (0件)" : "Action needed (0)");
+    await drawer.evaluate(d => d.scrollTop = 0);
+    await shot("waiting");
+    send("operator_question_changed", { removed: [], question: { ...q, revision: 2,
+      content: { ...content, decision: ja ? "屋内の展示に使う用紙はどちらにしますか？"
+        : "Which paper for the indoor exhibition?" },
+      exchanges: [{ ...exchange, delivery: "accepted",
+        reply: ja ? "屋内です。照明は天井だけです。" : "Yes, with ceiling lights only." }] } });
+    const rewritten = drawer.getByText(ja ? "質問が書き直されました。"
+      : "The question was rewritten.");
+    await expect(rewritten).toBeVisible();
+    // The selection is gone, the text is not.
+    await expect(drawer.getByRole("radio").last()).toBeChecked();
+    await expect(drawer.getByRole("textbox", { name: ja ? "回答文" : "Comment" }))
+      .not.toHaveValue("");
+    await drawer.evaluate(d => d.scrollTop = 0);
+    await shot("rewritten");
+    await rewritten.scrollIntoViewIfNeeded();
+    await shot("rewritten-answer");
   });
 }
 
