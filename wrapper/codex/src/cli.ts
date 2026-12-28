@@ -952,6 +952,7 @@ export async function runCodexCli(
     },
     onPersonaPrompt: (received) => resolvePersonaPrompt(received),
     operatorQuestions: "v1",
+    operatorQuestionExchanges: "v1",
     onOperatorQuestionWaiting: () => {
       if (answers) answers.notice();
       else waiting = true;
@@ -1338,7 +1339,9 @@ export async function runCodexCli(
     },
     toolDescriptors: [
       ...interAgent.descriptors(),
-      ...(answers ? operatorQuestionTools(() => link) : []),
+      ...(answers ? operatorQuestionTools(
+        () => link, link.operatorQuestionExchangesAvailable?.() ?? false,
+      ) : []),
       askUserQuestionDescriptor((questions, signal) =>
         questionBroker!.decide(questions, signal),
       ),

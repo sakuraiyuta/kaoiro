@@ -812,6 +812,8 @@ claim survives an empty reply.
 The answer appears once as a user log in the conversation. The console
 prints its ID. Only the matching prompt admission triggers `accepted`.
 After a reconnect the wrapper resends unconfirmed IDs without their text.
+A counter-question takes the same path. Its ID on the console and in the
+report also has the revision.
 If no acceptance is recorded, consult `my_questions` before acting.
 
 ## Constraints

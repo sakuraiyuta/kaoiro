@@ -2568,6 +2568,7 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
       void link.requestConversationClose("cid", new AbortController().signal),
     operator_question_ask: link => void link.requestOperatorQuestion("ask"),
     operator_question_withdraw: link => void link.requestOperatorQuestion("withdraw"),
+    operator_question_revise: link => void link.requestOperatorQuestion("revise"),
     operator_question_read: link => void link.requestOperatorQuestion("read"),
     operator_question_claim: link => void link.requestOperatorQuestion("claim"),
     operator_question_accepted: link => void link.requestOperatorQuestion("accepted"),
@@ -2598,12 +2599,12 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
       deliveryPolicy: new DeliveryPolicyController(),
       interAgentReplyBasis: "v1",
       interAgentDeliveryModes: { version: "v1", early: "none", yield: "tool_boundary", stage_reports: true },
-      operatorQuestions: "v1", workControl: "v1",
+      operatorQuestions: "v1", operatorQuestionExchanges: "v1", workControl: "v1",
       buildInfo: { revision: "0123456789012345678901234567890123456789", dirty: false, version: "2026.9.0", channel: "dev" },
     });
     // delivery_ack(1) must name a sequence the ledger has seen issued.
     mock.joinReceivers.get("ok")?.({
-      operator_questions: "v1", delivery_policy: "v1", action_marker: "v1", status_line: "v1", conversation_tools: "v1",
+      operator_questions: "v1", operator_question_exchanges: "v1", delivery_policy: "v1", action_marker: "v1", status_line: "v1", conversation_tools: "v1",
       inter_agent_delivery_modes: "v1", work_control: "v1", inter_agent_delivery_incarnation: "inc-1",
       delivery: { issued_seq: 1, acked_seq: 0, pending_since: "T" },
     });
@@ -2617,12 +2618,12 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
       deliveryPolicy: new DeliveryPolicyController(),
       interAgentReplyBasis: "v1",
       interAgentDeliveryModes: { version: "v1", early: "none", yield: "tool_boundary", stage_reports: true },
-      operatorQuestions: "v1", workControl: "v1",
+      operatorQuestions: "v1", operatorQuestionExchanges: "v1", workControl: "v1",
       buildInfo: { revision: "0123456789012345678901234567890123456789", dirty: false, version: "2026.9.0", channel: "dev" },
     });
     // delivery_ack(1) must name a sequence the ledger has seen issued.
     mock.joinReceivers.get("ok")?.({
-      operator_questions: "v1", delivery_policy: "v1", action_marker: "v1", status_line: "v1", conversation_tools: "v1",
+      operator_questions: "v1", operator_question_exchanges: "v1", delivery_policy: "v1", action_marker: "v1", status_line: "v1", conversation_tools: "v1",
       inter_agent_delivery_modes: "v1", work_control: "v1", inter_agent_delivery_incarnation: "inc-1",
       delivery: { issued_seq: 1, acked_seq: 0, pending_since: "T" },
     });
@@ -2636,6 +2637,45 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     mock.joinReceivers.get("ok")?.({ operator_questions: "v1" });
     expect(await link.requestOperatorQuestion("claim")).toMatchObject({ ok: false });
     expect(mock.pushes).toEqual([]);
+  });
+
+  it.each([
+    ["not declared", {}, { operator_questions: "v1", operator_question_exchanges: "v1" }],
+    ["not echoed", { operatorQuestionExchanges: "v1" }, { operator_questions: "v1" }],
+    ["echoed without questions", { operatorQuestionExchanges: "v1" }, { operator_question_exchanges: "v1" }],
+    ["another version", { operatorQuestionExchanges: "v1" },
+      { operator_questions: "v1", operator_question_exchanges: "v2" }],
+  ] as const)("refuses a revision locally when exchanges are %s", async (_name, declared, reply) => {
+    const link = new ServerLink("ws://x/wrapper", "a.agent", {
+      personaId: "ao", operatorQuestions: "v1", ...declared,
+    });
+    mock.joinReceivers.get("ok")?.(reply);
+    expect(link.operatorQuestionExchangesAvailable()).toBe(false);
+    expect(await link.requestOperatorQuestion("revise"))
+      .toEqual({ ok: false, reason: "questions_unavailable" });
+    expect(mock.pushes).toEqual([]);
+    link.close();
+  });
+
+  it("hands the final row of a lost revision on and drops the support with the join", async () => {
+    const link = new ServerLink("ws://x/wrapper", "a.agent", {
+      personaId: "ao", operatorQuestions: "v1", operatorQuestionExchanges: "v1",
+    });
+    expect(mock.lastChannelParams).toMatchObject({ operator_question_exchanges: "v1" });
+    mock.joinReceivers.get("ok")?.({ operator_questions: "v1", operator_question_exchanges: "v1" });
+    const lost = link.requestOperatorQuestion("revise");
+    const error = { reason: "question_final", question: { id: "mine" } };
+    mock.lastPush!.receivers.get("error")?.({ version: "0", ...error });
+    expect(await lost).toEqual({ ok: false, ...error });
+    const unknown = link.requestOperatorQuestion("revise");
+    mock.lastPush!.receivers.get("timeout")?.({});
+    expect(await unknown).toEqual({ ok: false, reason: "question_change_unconfirmed" });
+    emit("phx_error", {});
+    expect(link.operatorQuestionExchangesAvailable()).toBe(false);
+    mock.joinReceivers.get("ok")?.({ operator_questions: "v1" });
+    expect(link.operatorQuestionsAvailable()).toBe(true);
+    expect(link.operatorQuestionExchangesAvailable()).toBe(false);
+    link.close();
   });
 
   it("reports a timed-out question read as unavailable", async () => {

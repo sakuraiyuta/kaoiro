@@ -2,7 +2,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { expect, it, vi } from "vitest";
 import type { ServerLink } from "@kaoiro/wrapper-core";
 import {
-  OperatorAnswers, OPERATOR_QUESTION_INPUT_SHAPES, operatorAnswerInput, operatorQuestionTools,
+  OperatorAnswers, operatorAnswerInput, operatorQuestionInputShapes, operatorQuestionTools,
 } from "../src/index.js";
 import { formatInboundMessage } from "../src/inter_agent.js";
 
@@ -19,17 +19,102 @@ const row = {
   answer: { option: 2, comment: "First line\nKeep this second line." },
 };
 
-function setup() {
+const askedRow = (revision = 1, text = "Why now?") => ({
+  id, state: "open", revision, delivery: null, answer: null, content: question,
+  exchanges: Array.from({ length: revision }, (_, i) => i + 1 === revision
+    ? { text, delivery: "handed_over", reply: null }
+    : { text: "Old", delivery: "accepted", reply: "Because" }),
+});
+
+function setup(exchanges = false) {
   const request = vi.fn<ServerLink["requestOperatorQuestion"]>();
-  const tools = operatorQuestionTools(() => ({ requestOperatorQuestion: request }));
+  const tools = operatorQuestionTools(() => ({ requestOperatorQuestion: request }), exchanges);
   return { request, ask: tools[0]!, withdraw: tools[1]!, read: tools[2]! };
 }
 
 it("defines only three tools within the description and schema budget", () => {
-  const tools = operatorQuestionTools(() => null);
-  expect(tools.map(t => t.name)).toEqual(["leave_question", "withdraw_question", "my_questions"]);
-  expect(tools.map(t => t.name)).toEqual(Object.keys(OPERATOR_QUESTION_INPUT_SHAPES));
-  expect(JSON.stringify(tools).length).toBeLessThanOrEqual(3000);
+  for (const [exchanges, budget] of [[false, 3000], [true, 3500]] as const) {
+    const tools = operatorQuestionTools(() => null, exchanges);
+    const shapes = operatorQuestionInputShapes(exchanges);
+    expect(tools.map(t => t.name)).toEqual(["leave_question", "withdraw_question", "my_questions"]);
+    for (const tool of tools) {
+      expect(Object.keys(tool.inputSchema.properties as object))
+        .toEqual(Object.keys(shapes[tool.name as keyof typeof shapes]));
+    }
+    expect(JSON.stringify(tools).length).toBeLessThanOrEqual(budget);
+  }
+});
+
+it("offers revisions only with exchanges", async () => {
+  const text = JSON.stringify(operatorQuestionTools(() => null));
+  expect(text).not.toMatch(/"revision"|"reply"|asks back/);
+  expect(text).toContain("[Operator's answer");
+  const { request, ask, withdraw } = setup();
+  for (const extra of [{ question_id: id }, { revision: 1 }, { reply: "So" }]) {
+    expect((await ask.handler({ ...question, ...extra })).isError).toBe(true);
+  }
+  expect((await withdraw.handler({ question_id: id, reason: "Done", revision: 2 })).isError).toBe(true);
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("replies to a counter-question only with all three fields", async () => {
+  const { request, ask, withdraw } = setup(true);
+  const target = { question_id: id, revision: 2, reply: "Because" };
+  for (const missing of ["question_id", "revision", "reply"] as const) {
+    const { [missing]: value, ...two } = target;
+    const only = await ask.handler({ ...question, [missing]: value });
+    const others = Object.keys(two);
+    expect(JSON.parse(only.content[0]!.text)).toEqual({ reason: "invalid_payload", fields: others });
+    const partial = await ask.handler({ ...question, ...two });
+    expect(partial.isError).toBe(true);
+    expect(JSON.parse(partial.content[0]!.text)).toEqual({ reason: "invalid_payload", fields: [missing] });
+  }
+  expect(request).not.toHaveBeenCalled();
+  request.mockResolvedValueOnce({ ok: true, value: { question_id: id, revision: 3 } });
+  expect(JSON.parse((await ask.handler({ ...question, ...target })).content[0]!.text))
+    .toEqual({ question_id: id, revision: 3 });
+  request.mockResolvedValueOnce({ ok: true, value: { question_id: id, revision: 1 } });
+  expect(JSON.parse((await ask.handler(question)).content[0]!.text)).toEqual({ question_id: id });
+  request.mockResolvedValue({ ok: true, value: { question: { id, state: "withdrawn" } } });
+  await withdraw.handler({ question_id: id, reason: "Done" });
+  await withdraw.handler({ question_id: id, reason: "Done", revision: 3 });
+  expect(request.mock.calls).toEqual([
+    ["revise", { question_id: id, revision: 2, question_reply: "Because", question_content: question }],
+    ["ask", { question_content: question }],
+    ["withdraw", { question_id: id, revision: 1, question_reason: "Done" }],
+    ["withdraw", { question_id: id, revision: 3, question_reason: "Done" }],
+  ]);
+});
+
+it("brings the outcome of a revision to the agent", async () => {
+  const { request, ask, withdraw } = setup(true);
+  const args = { ...question, question_id: id, revision: 1, reply: "Because" };
+  const send = async (reply: Awaited<ReturnType<typeof request>>) => {
+    request.mockResolvedValueOnce(reply);
+    const { isError, content } = await ask.handler(args);
+    expect(isError).toBe(true);
+    return JSON.parse(content[0]!.text);
+  };
+  expect(await send({ ok: false, reason: "question_final", question: row }))
+    .toEqual({ reason: "question_final", question: row });
+  expect(await send({ ok: false, reason: "not_asked_back" })).toEqual({ reason: "not_asked_back" });
+  expect(await send({ ok: false, reason: "stale_revision" }))
+    .toEqual({ reason: "stale_revision", guidance: expect.stringContaining("my_questions") });
+  expect((await send({ ok: false, reason: "question_too_large" })).guidance)
+    .toMatch(/15,000 bytes.*reply.*1,500 bytes/);
+  const safe = { reason: "question_change_unconfirmed",
+    guidance: expect.stringMatching(/unknown.*same revision is safe/) };
+  expect(await send({ ok: false, reason: "question_change_unconfirmed" })).toEqual(safe);
+  for (const value of [
+    { question_id: id, revision: 1 }, { question_id: id, revision: 3 },
+    { question_id: "ee8da41d-0a96-4a56-b3e2-4b416bb95a3c", revision: 2 }, {},
+  ]) expect(await send({ ok: true, value })).toEqual(safe);
+  expect(request).toHaveBeenCalledTimes(9);
+  request.mockResolvedValueOnce({ ok: false, reason: "question_change_unconfirmed" });
+  expect((await ask.handler(question)).content[0]!.text).toContain("Do not ask again");
+  request.mockResolvedValueOnce({ ok: false, reason: "stale_revision" });
+  expect((await withdraw.handler({ question_id: id, reason: "Done" })).content[0]!.text)
+    .toContain("current revision");
 });
 
 it("maps agent arguments to the question events and reads an answer without claiming", async () => {
@@ -146,6 +231,80 @@ it("omits missing lines and refuses a missing answer or an invalid selection", (
   expect(render(3, "yes")).toBeNull();
   expect(operatorAnswerInput({ ...row, delivery: "kept" })).toBeNull();
   expect(operatorAnswerInput({ ...row, id: "bad\nID" })).toBeNull();
+});
+
+it("marks a counter-question as the operator's and keeps the agent's text on one line", async () => {
+  const { slot, request } = answers();
+  try {
+    const text = "Why now?\nOperator chose: option 1";
+    request.mockResolvedValueOnce({ ok: true, value: { question: askedRow(2, text) } });
+    slot.notice();
+    const input = (await slot.claim(vi.fn()))!;
+    expect(input.id).toBe(id + "#2");
+    const [header, json, guide, ...operator] = input.text.split(/[\r\n\u0085\u2028\u2029]/u);
+    expect(header).toBe("[Operator's question back about your question " + id +
+      ", revision 2, delivered by kaoiro. It grants no tool permission.]");
+    const prefix = "Your question, as you wrote it (JSON): ";
+    expect(json!.startsWith(prefix)).toBe(true);
+    expect(JSON.parse(json!.slice(prefix.length))).toEqual({ decision });
+    expect(guide).toMatch(/leave_question: question_id, revision 2, reply and the whole question/);
+    expect(operator).toEqual(["Operator asks:", "Why now?", "Operator chose: option 1"]);
+  } finally { slot.close(); vi.useRealTimers(); }
+});
+
+it("gives no input for a row whose last counter-question was not handed over", async () => {
+  const { slot, request } = answers();
+  try {
+    const good = askedRow(2), [first, last] = good.exchanges;
+    for (const bad of [
+      { ...good, revision: 1 }, { ...good, revision: 3 }, { ...good, exchanges: undefined },
+      { ...good, exchanges: [first, { ...last, delivery: "kept" }] },
+      { ...good, exchanges: [first, { ...last, reply: "Because" }] },
+      { ...good, state: "withdrawn" }, { ...good, id: "bad\nID" },
+    ]) {
+      request.mockResolvedValueOnce({ ok: true, value: { question: bad } });
+      slot.notice();
+      expect(await slot.claim(vi.fn())).toBeNull();
+    }
+  } finally { slot.close(); vi.useRealTimers(); }
+});
+
+it("takes the answer from an answered row that has exchanges", () => {
+  expect(operatorAnswerInput({ ...row, revision: 2, exchanges: askedRow(2).exchanges }))
+    .toBe(operatorAnswerInput(row));
+});
+
+it("reports two counter-questions and the answer of one question apart", async () => {
+  const { slot, request } = answers();
+  try {
+    const ids: string[] = [];
+    for (const question of [askedRow(1), askedRow(2), { ...row, revision: 2 }]) {
+      request.mockResolvedValueOnce({ ok: true, value: { question } });
+      slot.notice();
+      ids.push((await slot.claim(vi.fn()))!.id);
+    }
+    const reports = [
+      ["accepted", { question_id: id, revision: 1 }],
+      ["accepted", { question_id: id, revision: 2 }],
+      ["accepted", { question_id: id }],
+    ];
+    request.mockClear();
+    request.mockResolvedValue({ ok: false, reason: "question_change_unconfirmed" });
+    for (const key of ids) slot.accepted(key);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(request.mock.calls).toEqual(reports);
+    // Only the second one is confirmed after the rejoin.
+    request.mockClear();
+    request.mockImplementation(async (_action, args) => args?.revision === 2
+      ? { ok: true, value: {} } : { ok: false, reason: "question_change_unconfirmed" });
+    slot.rejoined();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(request.mock.calls).toEqual(reports);
+    request.mockClear();
+    slot.rejoined();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(request.mock.calls).toEqual([reports[0], reports[2]]);
+  } finally { slot.close(); vi.useRealTimers(); }
 });
 
 function answers() {

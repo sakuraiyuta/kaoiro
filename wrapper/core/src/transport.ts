@@ -281,6 +281,7 @@ export const WRAPPER_CONTROL_EVENT_POLICY = {
   status_line_set: "versioned",
   operator_question_ask: "versioned",
   operator_question_withdraw: "versioned",
+  operator_question_revise: "versioned",
   operator_question_read: "versioned",
   operator_question_claim: "versioned",
   operator_question_accepted: "versioned",
@@ -340,13 +341,16 @@ export function chunkReplayIaItems(
   return chunks;
 }
 
-export type OperatorQuestionAction = "ask" | "withdraw" | "read" | "claim" | "accepted";
+export type OperatorQuestionAction =
+  | "ask" | "withdraw" | "revise" | "read" | "claim" | "accepted";
 export type OperatorQuestionReply =
   | { ok: true; value: Record<string, unknown> }
   | { ok: false; reason: string; fields?: string[]; question?: unknown };
 
 export interface ServerLinkOptions {
   operatorQuestions?: "v1";
+  /** Counter-questions and revisions. Needs operatorQuestions as well. */
+  operatorQuestionExchanges?: "v1";
   onOperatorQuestionWaiting?: () => void;
   deliveryPolicy?: DeliveryPolicyController;
   interAgentReplyBasis?: "v1";
@@ -1736,6 +1740,7 @@ export class ServerLink {
   #deliveryModesSettled = false;
   #workControlSupported = false;
   #operatorQuestions = false;
+  #operatorQuestionExchanges = false;
   readonly #questionPushes = new Set<Push>();
   #actionMarkerSupported = false;
   #statusLineSupported = false;
@@ -1795,6 +1800,9 @@ export class ServerLink {
     // than as the legacy absent case.
     const joinParams = {
       ...(options.operatorQuestions ? { operator_questions: options.operatorQuestions } : {}),
+      ...(options.operatorQuestionExchanges
+        ? { operator_question_exchanges: options.operatorQuestionExchanges }
+        : {}),
       persona_id: options.personaId,
       ...(this.#deliveryPolicy === undefined ? {} : { delivery_policy: "v1" }),
       inter_agent_delivery_ack: "dispatch-v1",
@@ -2168,9 +2176,15 @@ export class ServerLink {
         this.#acceptPermissionSyncJoin(reply);
         this.#operatorQuestions = joinParams.operator_questions === "v1" &&
           isObject(reply) && reply.operator_questions === "v1";
+        this.#operatorQuestionExchanges =
+          joinParams.operator_question_exchanges === "v1" &&
+          isObject(reply) && reply.operator_question_exchanges === "v1";
         // Phoenix reuses these params on rejoin. A session started without
         // question tools must not acquire the capability during a server upgrade.
         if (firstJoin && !this.#operatorQuestions) delete joinParams.operator_questions;
+        if (firstJoin && !this.#operatorQuestionExchanges) {
+          delete joinParams.operator_question_exchanges;
+        }
         firstJoin = false;
         this.#replyBasisGeneration++;
         this.#replyBasisMode = isObject(reply) && reply.inter_agent_reply_basis === "v1" ? "v1" : "legacy";
@@ -3182,10 +3196,15 @@ export class ServerLink {
       this.#socket.isConnected() && this.#channel.state === "joined";
   }
 
+  operatorQuestionExchangesAvailable(): boolean {
+    return this.#operatorQuestionExchanges && this.operatorQuestionsAvailable();
+  }
+
   requestOperatorQuestion(
     action: OperatorQuestionAction, payload: Record<string, unknown> = {},
   ): Promise<OperatorQuestionReply> {
-    if (!this.operatorQuestionsAvailable()) {
+    if (action === "revise" ? !this.operatorQuestionExchangesAvailable()
+      : !this.operatorQuestionsAvailable()) {
       return Promise.resolve({ ok: false, reason: "questions_unavailable" });
     }
     const join = this.#replyBasisGeneration;
@@ -3214,7 +3233,8 @@ export class ServerLink {
             ok: false, reason: value.reason,
             ...(Array.isArray(value.fields) && value.fields.every(f => typeof f === "string")
               ? { fields: value.fields } : {}),
-            ...(value.reason === "question_final" && action === "withdraw"
+            ...(value.reason === "question_final" &&
+              (action === "withdraw" || action === "revise")
               ? { question: value.question } : {}),
           });
         })

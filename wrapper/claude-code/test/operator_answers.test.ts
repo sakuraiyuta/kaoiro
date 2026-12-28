@@ -128,6 +128,28 @@ it("gives queued instructions priority, alternates peers and reports only admitt
   await run;
 });
 
+it("hands over a counter-question like an answer and reports its revision", async () => {
+  const reports: unknown[] = [];
+  const row = { id: id(1), state: "open", revision: 1, content: { decision: "Which?" },
+    exchanges: [{ text: "A1", delivery: "handed_over", reply: null }] };
+  const rows = [row];
+  const slot = new OperatorAnswers({
+    operatorQuestionsAvailable: () => true,
+    requestOperatorQuestion: async (action, args) => {
+      if (action === "accepted") reports.push(args);
+      return { ok: true, value: { question: rows.shift() ?? null } };
+    },
+  }, () => r.host.wakeForAnswer(), () => false);
+  const r = rig(0, { answerSlot: slot });
+  slot.notice();
+  const run = r.host.run("start");
+  await vi.waitFor(() => expect(reports).toEqual([{ question_id: id(1), revision: 1 }]));
+  expect(r.order.filter(label => label === "A1")).toHaveLength(1);
+  expect(r.logs).toEqual([expect.stringMatching(/^\[Operator's question back.*\n[^]*Operator asks:\nA1$/)]);
+  r.host.close();
+  await run;
+});
+
 it.each(["compact", "own", "task"])("defers the claim across %s", async kind => {
   const r = rig(1);
   if (kind === "compact") r.host.reserveResume("note");

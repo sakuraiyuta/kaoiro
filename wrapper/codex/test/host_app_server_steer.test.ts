@@ -671,13 +671,14 @@ const answer = (comment: string, id = questionId) => ({
 function questions(extra: Partial<CodexHostOptions> = {},
   launch = config, holdConfig?: Promise<void>) {
   const claims: (() => Promise<ReturnType<typeof answer> | null>)[] = [];
-  const reports: string[] = [];
+  const reports: string[] = [], revisions: unknown[] = [];
   let requests = 0, refuse = false;
   const slot = new OperatorAnswers({
     operatorQuestionsAvailable: () => true,
     requestOperatorQuestion: async (action, payload) => {
       if (action === "accepted") {
         reports.push(String(payload?.question_id));
+        revisions.push(payload?.revision);
         if (refuse) return { ok: false, reason: "question_change_unconfirmed" };
         return { ok: true, value: {} };
       }
@@ -691,7 +692,7 @@ function questions(extra: Partial<CodexHostOptions> = {},
   const order = () => f.texts("turn/start").map(t => t?.split("\n").at(-1));
   const seen = (...want: string[]) =>
     vi.waitFor(() => expect(order()).toEqual(want), { interval: 5 });
-  return { f, slot, reports, order, seen,
+  return { f, slot, reports, revisions, order, seen,
     get requests() { return requests; },
     set refuse(value: boolean) { refuse = value; },
     offer(...rows: typeof claims) { claims.push(...rows); slot.notice(); },
@@ -718,6 +719,21 @@ it("wakes at rest and retries only the report after rejoin", async () => {
   expect(r.order()).toEqual(["BASE", "WINNER"]);
   expect(r.f.logs.filter(e => JSON.stringify(e).includes("WINNER"))
     .map(e => e.payload)).toEqual([{ kind: "user", text: r.f.texts("turn/start")[1] }]);
+});
+
+it("starts a turn for a counter-question and reports its revision", async () => {
+  const r = questions();
+  await running(r.f);
+  const row = { id: questionId, state: "open", revision: 2, content: { decision: "Which?" },
+    exchanges: [{ text: "OLD", delivery: "accepted", reply: "So" },
+      { text: "WHY", delivery: "handed_over", reply: null }] };
+  r.offer(async () => row as never, async () => answer("DECIDED"));
+  r.f.terminal();
+  await r.seen("BASE", "WHY");
+  r.f.terminal();
+  await r.seen("BASE", "WHY", "DECIDED");
+  await vi.waitFor(() => expect(r.reports).toEqual([questionId, questionId]));
+  expect(r.revisions).toEqual([2, undefined]);
 });
 
 it("runs history, notices and earlier instructions first, then alternates with peers", async () => {

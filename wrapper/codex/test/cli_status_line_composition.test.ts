@@ -23,6 +23,7 @@ async function compose(
   questions = false,
   reserve = false,
   steering = true,
+  exchanges = false,
 ) {
   const requestedApproval = vi.fn();
   const requestConversationClose = vi.fn();
@@ -41,6 +42,7 @@ async function compose(
   const link = {
     ...linkTools,
     operatorQuestionsAvailable: () => questions,
+    operatorQuestionExchangesAvailable: () => exchanges,
     requestOperatorQuestion: vi.fn(async () => ({ ok: true, value: { questions: [] } })),
     permissionSyncPending: () => false,
     close: () => {},
@@ -84,6 +86,7 @@ async function compose(
       rejoin = () => options.onHydration?.(null);
       instruct = () => options.onInstruction?.("instruction", ["image"]);
       expect(options.operatorQuestions).toBe("v1");
+      expect(options.operatorQuestionExchanges).toBe("v1");
       if (questions) options.onOperatorQuestionWaiting?.();
       onPermission = (envelope) => {
         requestedApproval(envelope.payload.tool_name);
@@ -155,6 +158,17 @@ it("adds question tools and preserves an early notice only on negotiation", asyn
   const read = await descriptors.find(d => d.name === "my_questions")!.handler({});
   expect(read.isError).not.toBe(true);
   expect(requestedApproval).not.toHaveBeenCalled();
+});
+
+it.each([false, true])("offers the fields of a revision only with exchanges (%s)", async exchanges => {
+  const { descriptors, slot } = await compose(undefined, true, false, true, exchanges);
+  const fields = (name: string) => Object.keys(
+    descriptors.find(d => d.name === name)!.inputSchema.properties as object);
+  for (const field of ["question_id", "revision", "reply"]) {
+    expect(fields("leave_question").includes(field)).toBe(exchanges);
+  }
+  expect(fields("withdraw_question").includes("revision")).toBe(exchanges);
+  slot!.close();
 });
 
 it("reserves priority before host.send sees an operator attachment", async () => {

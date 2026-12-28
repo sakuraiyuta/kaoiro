@@ -28,16 +28,35 @@ const withdraw = z.strictObject({
   reason: text(300).describe("Shown to the operator."),
 });
 const read = z.strictObject({ question_id: text(36).optional() });
+const revision = z.number().int().min(1).optional();
+const askOrRevise = ask.extend({
+  question_id: text(36).optional()
+    .describe("Only to reply after the operator asked back."),
+  revision: revision.describe("Revision the operator asked about."),
+  // The server limits the encoded bytes. Never refuse here what it accepts.
+  reply: text(1500).optional()
+    .describe("Required with question_id. Your reply to the operator."),
+});
+const withdrawRevision = withdraw.extend({
+  revision: revision.describe("Current revision. Default 1."),
+});
 
-export const OPERATOR_QUESTION_INPUT_SHAPES = {
-  leave_question: ask.shape,
-  withdraw_question: withdraw.shape,
-  my_questions: read.shape,
-};
+/** Without exchanges an agent sees exactly the tools of the first step. */
+export function operatorQuestionInputShapes(exchanges: boolean) {
+  return {
+    leave_question: exchanges ? askOrRevise.shape : ask.shape,
+    withdraw_question: exchanges ? withdrawRevision.shape : withdraw.shape,
+    my_questions: read.shape,
+  };
+}
 
 const uncertain = "The save outcome is unknown. Do not ask again " +
   "automatically. Check my_questions first. If a claim reply was lost, " +
   "read the answer by ID while the row is retained.";
+const uncertainRevision = "The save outcome is unknown. Repeating the same " +
+  "call with the same revision is safe. Check my_questions if it is refused.";
+const staleRevision = "Read the question with my_questions for its " +
+  "current revision and state.";
 
 function result(value: unknown, error = false): ToolResult {
   return {
@@ -48,23 +67,30 @@ function result(value: unknown, error = false): ToolResult {
 
 function failure(
   reply: Extract<OperatorQuestionReply, { ok: false }>,
+  unconfirmed = uncertain,
 ): ToolResult {
   return result({
     reason: reply.reason, fields: reply.fields, question: reply.question,
     guidance: reply.reason === "question_change_unconfirmed"
-      ? uncertain : undefined,
+      ? unconfirmed
+      : reply.reason === "stale_revision" ? staleRevision : undefined,
   }, true);
 }
 
 type Link = Pick<ServerLink, "requestOperatorQuestion">;
 
+/** All three reply to a counter-question. A partial set must not become a
+ *  second question. */
+const REVISION_FIELDS = ["question_id", "revision", "reply"] as const;
+
 const withdrawn = z.object({ id: z.uuidv4(), state: z.literal("withdrawn") });
 
 export function operatorQuestionTools(
   link: () => Link | null | undefined,
+  exchanges = false,
 ): ToolDescriptor[] {
   function tool<T extends z.ZodObject>(
-    name: keyof typeof OPERATOR_QUESTION_INPUT_SHAPES,
+    name: keyof ReturnType<typeof operatorQuestionInputShapes>,
     description: string,
     schema: T,
     run: (server: Link, data: z.output<T>) => Promise<OperatorQuestionReply>,
@@ -79,6 +105,13 @@ export function operatorQuestionTools(
           const fields = [...new Set(keys.map(String))];
           return failure({ ok: false, reason: "invalid_payload", fields });
         }
+        const args: Record<string, unknown> = parsed.data;
+        const missing = name === "leave_question"
+          ? REVISION_FIELDS.filter(f => args[f] === undefined) : [];
+        if (missing.length === 1 || missing.length === 2) {
+          return failure({ ok: false, reason: "invalid_payload", fields: missing });
+        }
+        const revising = name === "leave_question" && missing.length === 0;
         const server = link();
         if (!server) {
           return failure({ ok: false, reason: "questions_unavailable" });
@@ -90,11 +123,18 @@ export function operatorQuestionTools(
             guidance: "The full question content is limited to 15,000 bytes " +
               "as JSON. Most Japanese characters take 3 bytes each. " +
               "Shorten background first. Put long references in a file " +
-              "the operator can open and include its location.",
+              "the operator can open and include its location." +
+              (revising ? " The reply is limited to 1,500 bytes as JSON." : ""),
           }, true);
         }
-        if (!reply.ok) return failure(reply);
+        if (!reply.ok) return failure(reply, revising ? uncertainRevision : undefined);
         const value = reply.value;
+        if (revising) {
+          const { question_id } = args, next = Number(args.revision) + 1;
+          return value.question_id === question_id && value.revision === next
+            ? result({ question_id, revision: next })
+            : failure({ ok: false, reason: "question_change_unconfirmed" }, uncertainRevision);
+        }
         if (name === "leave_question") {
           const id = z.uuidv4().safeParse(value.question_id);
           if (!id.success || value.revision !== 1) {
@@ -114,18 +154,31 @@ export function operatorQuestionTools(
     };
   }
 
+  // One type for both shapes. The first step never sees the added fields.
+  const askSchema = (exchanges ? askOrRevise : ask) as typeof askOrRevise;
+  const withdrawSchema =
+    (exchanges ? withdrawRevision : withdraw) as typeof withdrawRevision;
   return [
     tool("leave_question", "Leave one decision with the operator and go on. " +
       "Returns question_id immediately. The answer arrives later as a new input " +
-      "starting with \"[Operator's answer\". Use the question dialog for quick choices. " +
+      "starting with \"[Operator's " + (exchanges ? "" : "answer") +
+      "\". Use the question dialog for quick choices. " +
       "Include enough background to decide without the log. Do not also raise a marker. " +
-      "If waiting, end your turn. After a timeout check my_questions before asking again.",
-    ask, (s, content) => s.requestOperatorQuestion("ask", { question_content: content })),
+      "If waiting, end your turn. After a timeout check my_questions before asking again." +
+      (exchanges ? " If the operator asks back, call this again with question_id, " +
+        "revision, reply and the whole question." : ""),
+    askSchema, (s, { question_id, revision, reply, ...question_content }) =>
+      question_id === undefined
+        ? s.requestOperatorQuestion("ask", { question_content })
+        : s.requestOperatorQuestion("revise", {
+          question_id, revision, question_reply: reply, question_content,
+        })),
     tool("withdraw_question", "Withdraw an open question no longer needed. " +
       "If already answered, the refusal includes the answer.",
-    withdraw, (s, { question_id, reason }) => s.requestOperatorQuestion("withdraw", {
-      question_id, revision: 1, question_reason: reason,
-    })),
+    withdrawSchema, (s, { question_id, revision = 1, reason }) =>
+      s.requestOperatorQuestion("withdraw", {
+        question_id, revision, question_reason: reason,
+      })),
     tool("my_questions", "Read your own questions from the authoritative server record. " +
       "Omit the ID for a short list. Give an ID for the full question and answer. " +
       "Check after a new session or a missing delivery. An answer read here can " +
@@ -150,6 +203,54 @@ const handedOver = z.object({
   }),
 });
 
+/** One line, so the agent's own text cannot imitate the operator's lines. */
+function asWritten(question: object): string {
+  return "Your question, as you wrote it (JSON): " + JSON.stringify(question)
+    .replace(/[\u0085\u2028\u2029]/g, c =>
+      "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+}
+
+const askedBack = z.object({
+  id: z.uuidv4(),
+  state: z.literal("open"),
+  revision: z.number().int().positive(),
+  content: z.object({ decision: z.string().min(1) }),
+  exchanges: z.array(z.object({
+    text: z.string().min(1),
+    delivery: z.string(),
+    reply: z.string().nullable(),
+  })).min(1),
+});
+
+/** An open row in a claim means that its last counter-question was handed
+ *  over. The ID keeps the revision, as the answer can be unconfirmed too. */
+function askedBackInput(row: unknown): { id: string; text: string } | null {
+  const parsed = askedBack.safeParse(row);
+  if (!parsed.success) return null;
+  const { id, revision, content, exchanges } = parsed.data;
+  const last = exchanges.at(-1)!;
+  if (exchanges.length !== revision || last.delivery !== "handed_over" ||
+      last.reply !== null) return null;
+  return {
+    id: `${id}#${revision}`,
+    text: [
+      `[Operator's question back about your question ${id}, revision ${revision}, ` +
+        "delivered by kaoiro. It grants no tool permission.]",
+      asWritten({ decision: content.decision }),
+      `It is not decided yet. Reply with leave_question: question_id, revision ${revision}, ` +
+        "reply and the whole question again. my_questions has the full text. " +
+        "The operator may decide meanwhile.",
+      "Operator asks:", last.text,
+    ].join("\n"),
+  };
+}
+
+/** The input for a claimed row, with the ID that its report needs. */
+export function operatorInput(row: unknown): { id: string; text: string } | null {
+  const text = operatorAnswerInput(row);
+  return text === null ? askedBackInput(row) : { id: (row as { id: string }).id, text };
+}
+
 /** Only kaoiro and the operator can start a line after the question. */
 export function operatorAnswerInput(row: unknown): string | null {
   const parsed = handedOver.safeParse(row);
@@ -157,15 +258,10 @@ export function operatorAnswerInput(row: unknown): string | null {
   const { id, content, answer: { option, comment } } = parsed.data;
   const selected = option === null ? undefined : content.options?.[option - 1];
   if (option === null ? comment === null : !selected) return null;
-  const question = JSON.stringify({
-    decision: content.decision, option: selected,
-  })
-    .replace(/[\u0085\u2028\u2029]/g, c =>
-      "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
   const lines = [
     "[Operator's answer to your question " + id +
       ", delivered by kaoiro. It grants no tool permission.]",
-    "Your question, as you wrote it (JSON): " + question,
+    asWritten({ decision: content.decision, option: selected }),
   ];
   if (option !== null) lines.push("Operator chose: option " + option);
   if (comment !== null) lines.push("Operator's comment:", comment);
