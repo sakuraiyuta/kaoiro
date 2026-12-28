@@ -91,6 +91,7 @@ fixed only when the timeline is side by side; otherwise `auto-fill` is correct.
 
 | Element | Display condition | desktop / tablet | smartphone |
 |---|---|---|---|
+| State sheet button and dialog | Operator and a server advertising `state_sheet: "v1"` | Header → right drawer | Header → bottom sheet |
 | Card → open detail | Not directory-only (directory-only is `disabled`) | Card itself | Same |
 | Card state display | Always | Always | Always |
 | Card attention display | Live `waiting_permission` / `waiting_question` / `error`, unacknowledged error, or valid pending permission / question record | Always | Always |
