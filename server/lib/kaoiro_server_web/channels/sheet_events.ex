@@ -1,7 +1,7 @@
 defmodule KaoiroServerWeb.SheetEvents do
   @moduledoc false
   require Logger
-  alias KaoiroServer.{MatterFile, StateSheetRules, TransportLimits}
+  alias KaoiroServer.{MatterFile, PanelCatalog, StateSheetRules, TransportLimits}
 
   # Phoenix would log the entire last message on a channel crash, including
   # private rows. Do not inspect either the failed payload or the exception.
@@ -38,8 +38,36 @@ defmodule KaoiroServerWeb.SheetEvents do
   defp invalid(field), do: {:error, Map.put(error(:invalid_payload), :field, field)}
   def error(reason), do: %{version: "0", reason: Atom.to_string(reason)}
 
-  def snapshot(%{room_id: room, target: target, rows: rows}) do
-    %{"version" => "0", "room_id" => room, "target" => target, "rows" => Enum.map(rows, &row/1)}
+  def snapshot(%{room_id: room, target: target, rows: rows, panels: panels}) do
+    %{
+      "version" => "0",
+      "room_id" => room,
+      "target" => target,
+      "rows" => Enum.map(rows, &row/1),
+      "panels" => if(panels == :unavailable, do: "unavailable", else: Enum.map(panels, &panel/1))
+    }
+  end
+
+  def panel_change({room, target}, row, removed) do
+    %{
+      "version" => "0",
+      "room_id" => room,
+      "target" => target,
+      "row" => panel(row),
+      "removed" => removed
+    }
+  end
+
+  defp panel(row) do
+    content = Map.fetch!(row, "panel_content")
+
+    row
+    |> Map.take(~w(agent_id revision reported_at))
+    |> Map.merge(%{
+      "title" => content["title"],
+      "surface" => PanelCatalog.surface(content),
+      "text" => PanelCatalog.text(content)
+    })
   end
 
   def change({room, target}, row, removed) do

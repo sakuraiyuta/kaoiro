@@ -163,7 +163,7 @@ defmodule KaoiroServer.StateSheets do
           case read do
             {:with_panel, mode} ->
               panels(state, key, fn panels ->
-                result = panel_view(panels, id, view)
+                result = panel_view(panels, id, view, room)
                 recheck(state, binding, key, fn _, _ -> :ok end)
                 {:ok, own(mode, rows, id, result)}
               end)
@@ -179,10 +179,11 @@ defmodule KaoiroServer.StateSheets do
   defp own(:own, rows, id, view), do: Map.put(view, :row, rows[id])
   defp own(:target, _, _, view), do: view
 
-  defp panel_view(:unavailable, _, view), do: Map.put(view, :panel_unavailable, true)
+  defp panel_view(:unavailable, _, view, _), do: Map.put(view, :panel_unavailable, true)
 
-  defp panel_view(rows, id, view) do
+  defp panel_view(rows, id, view, room) do
     Map.merge(view, %{
+      hint_room: room,
       panel_revision: StateSheetRules.revision(rows, id),
       panel: get_in(rows, [id, "panel_content"])
     })
@@ -255,7 +256,8 @@ defmodule KaoiroServer.StateSheets do
         :ok ->
           event = if kind == :report, do: :state_sheet_changed, else: :panel_changed
           publish(state, {event, key, row, removed})
-          {:ok, %{revision_key(kind) => row["revision"]}}
+          result = %{revision_key(kind) => row["revision"]}
+          {:ok, if(kind == :panel, do: Map.put(result, :hint_room, room), else: result)}
 
         {:error, :unconfirmed} ->
           {:retire, path, key, kind}

@@ -29,7 +29,7 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
     :ok
   end
 
-  defp join_sheet(id \\ @id, version \\ "v1", registered? \\ true) do
+  defp join_sheet(id \\ @id, version \\ "v1", registered? \\ true, panels \\ nil) do
     params = %{
       "persona_id" => "default",
       "inter_agent_delivery_ack" => "dispatch-v1",
@@ -40,6 +40,8 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
 
     params = if version, do: Map.put(params, "state_sheet", version), else: params
 
+    params = if panels, do: Map.put(params, "panels", panels), else: params
+
     {:ok, caps, s} =
       WrapperSocket
       |> socket(nil, %{})
@@ -48,6 +50,10 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
     if registered? and version == "v1",
       do: assert(caps["state_sheet"] == "v1"),
       else: refute(Map.has_key?(caps, "state_sheet"))
+
+    if registered? and version == "v1" and panels == "v1",
+      do: assert(caps["panels"] == "v1"),
+      else: refute(Map.has_key?(caps, "panels"))
 
     s
   end
@@ -83,6 +89,71 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
     end
   end
 
+  @panel %{"title" => "Title", "blocks" => [%{"text" => @secret}]}
+  @put %{"target" => @gap, "panel_revision" => 0, "panel_content" => @panel}
+
+  test "panels need both capabilities, and never accept caller routing or display hints" do
+    for version <- [nil, "v2"] do
+      s = join_sheet(@id, "v1", true, version)
+      error(s, "put_panel", @put, "panel_unavailable")
+      error(s, @read, %{"include_panel" => true}, "panel_unavailable")
+      close(s)
+    end
+
+    s = join_sheet(@id, "v1", true, "v1")
+
+    for key <- ~w(room_id agent_id drawn surface revision) do
+      error(s, "put_panel", Map.put(@put, key, "fake"), "invalid_payload")
+    end
+
+    error(s, @read, %{"include_panel" => nil}, "invalid_payload")
+
+    assert ok(s, @read, %{"include_panel" => true}) ==
+             %{
+               "target" => @gap,
+               "revision" => 0,
+               "panel_revision" => 0,
+               "panel" => nil,
+               "drawn" => false
+             }
+
+    assert ok(s, "put_panel", @put) == %{"panel_revision" => 1, "drawn" => false}
+    assert error(s, "put_panel", @put, "stale_revision") == %{target: @gap, panel_revision: 1}
+    assert ok(s, @read) == %{"target" => @gap, "revision" => 0}
+    assert %{"panel" => @panel, "row" => nil} = ok(s, @read, Map.put(@own, "include_panel", true))
+
+    bad = %{
+      @put
+      | "panel_revision" => 1,
+        "panel_content" => %{@panel | "blocks" => [%{"action" => @secret}]}
+    }
+
+    assert %{field: "blocks[0]", expected: _} = error(s, "put_panel", bad, "invalid_payload")
+  end
+
+  test "a recorded operator instruction changes advice on reads and writes" do
+    s = join_sheet(@id, "v1", true, "v1")
+    old = Application.get_env(:kaoiro_server, :client_tokens)
+    Application.put_env(:kaoiro_server, :client_tokens, "op:operator")
+    on_exit(fn -> Application.put_env(:kaoiro_server, :client_tokens, old) end)
+
+    :ok =
+      KaoiroServer.AgentStates.put(%{
+        "agent_id" => @id,
+        "state" => "waiting_input",
+        "version" => "0",
+        "ts" => DateTime.utc_now() |> DateTime.to_iso8601(),
+        "type" => "state_change"
+      })
+
+    {:ok, socket} = connect(KaoiroServerWeb.ClientSocket, %{"token" => "op"})
+    declaration = %{name: "App", version: "1", features: ["panels.v1"]}
+    {:ok, _, client} = join(socket, "agents:lobby", %{client_declaration: declaration})
+    assert_reply call(client, "instruction", %{"agent_id" => @id, "text" => "hi"}), :ok
+    assert ok(s, "put_panel", @put) == %{"panel_revision" => 1, "drawn" => true}
+    assert %{"drawn" => true} = ok(s, @read, %{"include_panel" => true})
+  end
+
   test "only a declared v1 join can use the commands and peers cannot see the capability" do
     for v <- [nil, "v2", true] do
       s = join_sheet(@id, v)
@@ -102,7 +173,7 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
   test "a full registry prevents the v1 echo and both sheet commands" do
     for n <- 1..1000, do: :ok = InterAgentReplyBasis.register("full.#{n}", self(), false)
     assert :unreported = InterAgentReplyBasis.register(@id, self(), false)
-    s = join_sheet(@id, "v1", false)
+    s = join_sheet(@id, "v1", false, "v1")
     error(s, @read, @own, "sheet_unavailable")
     error(s, @write, report(), "sheet_unavailable")
   end
@@ -277,10 +348,20 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
     old = Logger.level()
     on_exit(fn -> Logger.configure(level: old) end)
     Logger.configure(level: :debug)
-    s = join_sheet()
+    s = join_sheet(@id, "v1", true, "v1")
 
     log =
       capture_log(fn ->
+        error(
+          s,
+          "put_panel",
+          Map.merge(@put, %{
+            "version" => %{"panel_content" => @secret},
+            "probe" => "VisibleMarker"
+          }),
+          "invalid_payload"
+        )
+
         for {event, base} <- [{@read, %{}}, {@write, report()}], key <- ["agent_id", "extra"] do
           assert error(s, event, Map.put(base, key, "VisibleMarker"), "invalid_payload") == %{
                    field: "unknown_field"
@@ -337,7 +418,12 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
       id = StateSheets.request(dead, :never_received)
       timer = Process.send_after(self(), {:sheet_timeout, id}, 9_000)
       dest = Phoenix.Channel.socket_ref(%{socket | ref: ref})
-      Phoenix.Socket.assign(socket, :sheet_request, {id, dead, :write, dest, timer})
+
+      Phoenix.Socket.assign(
+        socket,
+        :sheet_request,
+        {id, dead, :write, dest, {timer, System.monotonic_time(:millisecond) + 9_000}}
+      )
     end)
 
     assert_reply ref, :error, %{reason: "sheet_unavailable"}
