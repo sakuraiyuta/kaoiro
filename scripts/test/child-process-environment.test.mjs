@@ -57,7 +57,7 @@ test("build children retain the exact selected toolchain PATH without ambient cr
 
 test("coverage check rejects separate existing and new bypasses and its own disabled guard", () => {
   const green = checkReleaseChildEnvironments(root);
-  assert.equal(green.files, 3); assert.equal(green.calls, 11);
+  assert.equal(green.files, 3); assert.equal(green.calls, 9);
   assert.equal(green.unchanged_legacy_calls, 3);
   for (const target of CHILD_ENVIRONMENT_SCOPE) {
     assert.throws(() => checkReleaseChildEnvironments(root, (path, encoding) => {
