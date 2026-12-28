@@ -39,7 +39,7 @@ import {
 import {
   linkActionMarkers,
   linkWorkTools,
-  OperatorAnswers, operatorQuestionInputShapes, operatorQuestionTools,
+  OperatorAnswers, operatorQuestionTools, OPERATOR_QUESTION_INPUT_SHAPES,
   HistoryReplayer,
   createDeliveryAcknowledgementRuntime,
   DeliveryStageReporter,
@@ -1374,10 +1374,7 @@ export async function runClaudeCli(
       () => instructions > 0 || sessionReset.blocksLiveInput);
     if (waiting) answers.notice();
   }
-  // Fixed for the session, like the tools themselves.
-  const exchanges = link.operatorQuestionExchangesAvailable?.() ?? false;
-  const questionTools = answers ? operatorQuestionTools(() => link, exchanges) : [];
-  const questionShapes = operatorQuestionInputShapes(exchanges);
+  const questionTools = answers ? operatorQuestionTools(() => link) : [];
   const hostOptions = deliveryAcknowledgementRuntime.withHostOptions<
     Omit<AgentHostOptions, "onTurnStart">
   >({
@@ -1669,8 +1666,8 @@ export async function runClaudeCli(
         kaoiro: buildMcpServer(interAgent!, [
           ...questionTools.map(descriptor => ({
             descriptor,
-            inputShape: questionShapes[
-              descriptor.name as keyof typeof questionShapes
+            inputShape: OPERATOR_QUESTION_INPUT_SHAPES[
+              descriptor.name as keyof typeof OPERATOR_QUESTION_INPUT_SHAPES
             ],
           })),
           {

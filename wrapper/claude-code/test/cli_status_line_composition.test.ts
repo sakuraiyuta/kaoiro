@@ -9,6 +9,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { testStatusLineContract } from "../../agent-common/test/status_line_contract.js";
 import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test/link_tool_contract.js";
+import { expectRevisionsKeptApart, questionLink } from "../../agent-common/test/question_tool_contract.js";
 import type { ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
 import { runClaudeCli } from "../src/cli.js";
 import { buildKaoiroMcpServer, kaoiroToolDescriptors } from "../src/inter_agent_sdk.js";
@@ -40,8 +41,7 @@ async function compose(
   const link = {
     ...linkTools,
     operatorQuestionsAvailable: () => settings.questions === true,
-    operatorQuestionExchangesAvailable: () => settings.exchanges === true,
-    requestOperatorQuestion: vi.fn(async () => ({ ok: true, value: { questions: [] } })),
+    requestOperatorQuestion: vi.fn(questionLink(settings.exchanges === true)),
     workControlSupported: () => settings.work ?? true,
     deliveryModes: () => settings.delivery === false ? null : {},
     requestWorkOpResult: vi.fn(async (_input: unknown) => ({ error: "unknown_operation" })),
@@ -113,7 +113,7 @@ async function compose(
         await reserve();
         expect(slot.wanted()).toBe(false);
         link.requestOperatorQuestion.mockResolvedValueOnce({
-          ok: false, value: { questions: [] },
+          ok: false, reason: "question_change_unconfirmed",
         });
         slot.accepted("lost");
         await Promise.resolve();
@@ -233,22 +233,14 @@ it("exposes and auto-allows question tools only on a supporting join", async () 
   expect(link.requestOperatorQuestion).toHaveBeenCalledWith("read", {});
 });
 
-it.each([false, true])("offers the fields of a revision only with exchanges (%s)", async exchanges => {
-  const { request, call, link } = await connect({ questions: true, exchanges });
-  const { result } = await request("tools/list", {});
-  const fields = (name: string) => Object.keys(result.tools
-    .find((t: ToolDescriptor) => t.name === name).inputSchema.properties);
-  for (const field of ["question_id", "revision", "reply"]) {
-    expect(fields("leave_question").includes(field)).toBe(exchanges);
-  }
-  expect(fields("withdraw_question").includes("revision")).toBe(exchanges);
-  if (!exchanges) return;
-  const target = { question_id: "ed9db22f-1413-43ad-b11d-fb9ed8c5a116", revision: 1 };
-  const content = { decision: "d", background: "b", recommendation: "r", waiting: true, meanwhile: "m" };
-  await call("leave_question", { ...content, ...target, reply: "So" });
-  expect(link.requestOperatorQuestion).toHaveBeenCalledWith("revise", {
-    ...target, question_reply: "So", question_content: content,
-  });
+it.each([false, true])("never turns a reply into a new question in the SDK (exchanges %s)", async exchanges => {
+  const { call, link } = await connect({ questions: true, exchanges });
+  await expectRevisionsKeptApart(async (name, args) => {
+    link.requestOperatorQuestion.mockClear();
+    const { result } = await call(name, args);
+    const { reason, fields } = JSON.parse(result.content[0].text);
+    return { sent: link.requestOperatorQuestion.mock.calls, reason, fields };
+  }, exchanges);
 });
 
 it("routes work reads and reports server refusals through the SDK", async () => {

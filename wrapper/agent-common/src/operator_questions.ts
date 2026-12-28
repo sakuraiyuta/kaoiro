@@ -23,12 +23,9 @@ const ask = z.strictObject({
     "Required if not waiting: what another answer makes you redo.",
   ),
 });
-const withdraw = z.strictObject({
-  question_id: text(36),
-  reason: text(300).describe("Shown to the operator."),
-});
-const read = z.strictObject({ question_id: text(36).optional() });
 const revision = z.number().int().min(1).optional();
+// Always offered, also without support for exchanges. The Claude SDK drops
+// fields that a tool does not declare, so a reply would become a new question.
 const askOrRevise = ask.extend({
   question_id: text(36).optional()
     .describe("Only to reply after the operator asked back."),
@@ -37,18 +34,18 @@ const askOrRevise = ask.extend({
   reply: text(1500).optional()
     .describe("Required with question_id. Your reply to the operator."),
 });
-const withdrawRevision = withdraw.extend({
+const withdraw = z.strictObject({
+  question_id: text(36),
+  reason: text(300).describe("Shown to the operator."),
   revision: revision.describe("Current revision. Default 1."),
 });
+const read = z.strictObject({ question_id: text(36).optional() });
 
-/** Without exchanges an agent sees exactly the tools of the first step. */
-export function operatorQuestionInputShapes(exchanges: boolean) {
-  return {
-    leave_question: exchanges ? askOrRevise.shape : ask.shape,
-    withdraw_question: exchanges ? withdrawRevision.shape : withdraw.shape,
-    my_questions: read.shape,
-  };
-}
+export const OPERATOR_QUESTION_INPUT_SHAPES = {
+  leave_question: askOrRevise.shape,
+  withdraw_question: withdraw.shape,
+  my_questions: read.shape,
+};
 
 const uncertain = "The save outcome is unknown. Do not ask again " +
   "automatically. Check my_questions first. If a claim reply was lost, " +
@@ -87,10 +84,9 @@ const withdrawn = z.object({ id: z.uuidv4(), state: z.literal("withdrawn") });
 
 export function operatorQuestionTools(
   link: () => Link | null | undefined,
-  exchanges = false,
 ): ToolDescriptor[] {
   function tool<T extends z.ZodObject>(
-    name: keyof ReturnType<typeof operatorQuestionInputShapes>,
+    name: keyof typeof OPERATOR_QUESTION_INPUT_SHAPES,
     description: string,
     schema: T,
     run: (server: Link, data: z.output<T>) => Promise<OperatorQuestionReply>,
@@ -154,20 +150,15 @@ export function operatorQuestionTools(
     };
   }
 
-  // One type for both shapes. The first step never sees the added fields.
-  const askSchema = (exchanges ? askOrRevise : ask) as typeof askOrRevise;
-  const withdrawSchema =
-    (exchanges ? withdrawRevision : withdraw) as typeof withdrawRevision;
   return [
     tool("leave_question", "Leave one decision with the operator and go on. " +
       "Returns question_id immediately. The answer arrives later as a new input " +
-      "starting with \"[Operator's " + (exchanges ? "" : "answer") +
-      "\". Use the question dialog for quick choices. " +
+      "starting with \"[Operator's\". Use the question dialog for quick choices. " +
       "Include enough background to decide without the log. Do not also raise a marker. " +
-      "If waiting, end your turn. After a timeout check my_questions before asking again." +
-      (exchanges ? " If the operator asks back, call this again with question_id, " +
-        "revision, reply and the whole question." : ""),
-    askSchema, (s, { question_id, revision, reply, ...question_content }) =>
+      "If waiting, end your turn. After a timeout check my_questions before asking again. " +
+      "If the operator asks back, call this again with question_id, " +
+      "revision, reply and the whole question.",
+    askOrRevise, (s, { question_id, revision, reply, ...question_content }) =>
       question_id === undefined
         ? s.requestOperatorQuestion("ask", { question_content })
         : s.requestOperatorQuestion("revise", {
@@ -175,7 +166,7 @@ export function operatorQuestionTools(
         })),
     tool("withdraw_question", "Withdraw an open question no longer needed. " +
       "If already answered, the refusal includes the answer.",
-    withdrawSchema, (s, { question_id, revision = 1, reason }) =>
+    withdraw, (s, { question_id, revision = 1, reason }) =>
       s.requestOperatorQuestion("withdraw", {
         question_id, revision, question_reason: reason,
       })),

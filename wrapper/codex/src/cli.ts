@@ -1339,9 +1339,7 @@ export async function runCodexCli(
     },
     toolDescriptors: [
       ...interAgent.descriptors(),
-      ...(answers ? operatorQuestionTools(
-        () => link, link.operatorQuestionExchangesAvailable?.() ?? false,
-      ) : []),
+      ...(answers ? operatorQuestionTools(() => link) : []),
       askUserQuestionDescriptor((questions, signal) =>
         questionBroker!.decide(questions, signal),
       ),
