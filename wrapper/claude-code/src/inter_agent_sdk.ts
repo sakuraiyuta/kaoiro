@@ -190,7 +190,7 @@ export function buildKaoiroMcpServer(
     server.instance.registerTool(
       descriptor.name,
       { description: descriptor.description, inputSchema: z.strictObject(inputShape) },
-      (args) => descriptor.handler(args),
+      (args, extra) => descriptor.handler(args, { signal: extra.signal }),
     );
   }
   return server;

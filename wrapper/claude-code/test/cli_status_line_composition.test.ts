@@ -12,6 +12,7 @@ import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test
 import { expectRevisionsKeptApart, questionLink } from "../../agent-common/test/question_tool_contract.js";
 import { expectSheetTools, SHEET_TOOLS, sheetLink } from "../../agent-common/test/state_sheet_contract.js";
 import type { ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
+import { ServerLink } from "@kaoiro/wrapper-core";
 import { runClaudeCli } from "../src/cli.js";
 import { buildKaoiroMcpServer, kaoiroToolDescriptors } from "../src/inter_agent_sdk.js";
 
@@ -185,7 +186,7 @@ async function connect(settings?: Parameters<typeof compose>[1]) {
   };
   const call = (name: string, args: Record<string, unknown>) =>
     request("tools/call", { name, arguments: args });
-  return { ...cli, request, call };
+  return { ...cli, request, call, transport };
 }
 
 it("registers exactly the shared and Claude-only descriptors on the SDK", async () => {
@@ -249,6 +250,68 @@ it("exposes and auto-allows the state sheet tools only on a supporting join", as
     expect(cli.allowed).toEqual(override);
   }
   await expectSheetTools(link, async (name, args) => (await call(name, args)).result);
+});
+
+it("does not send a queued panel cancelled through the SDK", async () => {
+  const { link, transport, call } = await connect({ sheets: true });
+
+  // Keep the real sheet queue. Only the Phoenix replies are under test control.
+  type Reply = (body: unknown) => void;
+  const replies = new Map<string, Reply>();
+  const sent: string[] = [];
+  const push = (event: string) => {
+    const handlers = new Map<string, Reply>();
+    return {
+      receive(status: string, reply: Reply) {
+        handlers.set(status, reply);
+        if (status === "ok") replies.set(event, reply);
+        return this;
+      },
+      trigger(status: string, body: unknown) { handlers.get(status)?.(body); },
+    };
+  };
+  const socket = {
+    connect() {}, disconnect() {}, onOpen() {}, onClose() {}, onError() {},
+    isConnected: () => true,
+    channel: () => ({
+      state: "joined", on() {}, leave() {}, join: () => push("join"),
+      push(event: string) { sent.push(event); return push(event); },
+    }),
+  };
+  const server = new ServerLink(config.server_url, config.agent_id, {
+    personaId: "p", stateSheet: "v1", panels: "v1",
+  }, () => socket as never);
+  onTestFinished(() => server.close());
+  replies.get("join")!({ state_sheet: "v1", panels: "v1" });
+  link.requestStateSheet.mockImplementation(
+    server.requestStateSheet.bind(server),
+  );
+
+  const target = "none:room:lobby";
+  const first = call("report_state", { target, revision: 0, reached: "Built" });
+  await vi.waitFor(() => expect(sent).toEqual(["report_state"]));
+  transport.onmessage!({
+    jsonrpc: "2.0", id: 2, method: "tools/call",
+    params: { name: "put_panel", arguments: {
+      target, panel_revision: 0, title: "Plan", blocks: [{ text: "Test" }],
+    } },
+  });
+  const requests = link.requestStateSheet.mock;
+  await vi.waitFor(() => expect(requests.calls[1]?.[0]).toBe("put_panel"));
+  expect(sent).toEqual(["report_state"]);
+  expect(requests.calls[1]![2]?.aborted).not.toBe(true);
+  transport.onmessage!({
+    jsonrpc: "2.0", method: "notifications/cancelled",
+    params: { requestId: 2, reason: "interrupt" },
+  });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  replies.get("report_state")!({ version: "0", revision: 1 });
+  expect((await first).result.isError).not.toBe(true);
+  expect(sent).toEqual(["report_state"]);
+  expect(requests.calls[1]![2]?.aborted).toBe(true);
+  await expect(requests.results[1]!.value).resolves.toEqual({
+    ok: false, reason: "sheet_not_saved",
+  });
 });
 
 it("refuses a misspelled sheet field in the SDK and sends nothing", async () => {
