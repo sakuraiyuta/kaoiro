@@ -7,7 +7,7 @@ export { ENGINE_ARTIFACTS } from "./engine-artifacts.js";
 export { OperatorAnswers, type OperatorAnswer } from "./operator_answers.js";
 export { askUserQuestionDescriptor } from "./ask_user_question.js";
 export {
-  operatorAnswerInput, operatorQuestionInputShapes, operatorQuestionTools,
+  OPERATOR_QUESTION_INPUT_SHAPES, operatorAnswerInput, operatorQuestionTools,
 } from "./operator_questions.js";
 export { AGENT_MARKER_ENV, withAgentMarker } from "./agent_environment.js";
 export { mergeExtraModels } from "./catalog.js";

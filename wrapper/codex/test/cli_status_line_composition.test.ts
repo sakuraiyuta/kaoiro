@@ -8,6 +8,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it, vi } from "vitest";
 import { testStatusLineContract } from "../../agent-common/test/status_line_contract.js";
 import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test/link_tool_contract.js";
+import { expectRevisionsKeptApart, questionLink } from "../../agent-common/test/question_tool_contract.js";
 import type { Envelope, OperatorAnswers, ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
 import { runCodexCli } from "../src/cli.js";
 
@@ -42,8 +43,7 @@ async function compose(
   const link = {
     ...linkTools,
     operatorQuestionsAvailable: () => questions,
-    operatorQuestionExchangesAvailable: () => exchanges,
-    requestOperatorQuestion: vi.fn(async () => ({ ok: true, value: { questions: [] } })),
+    requestOperatorQuestion: vi.fn(questionLink(exchanges)),
     permissionSyncPending: () => false,
     close: () => {},
     currentSessionId: () => null,
@@ -160,14 +160,14 @@ it("adds question tools and preserves an early notice only on negotiation", asyn
   expect(requestedApproval).not.toHaveBeenCalled();
 });
 
-it.each([false, true])("offers the fields of a revision only with exchanges (%s)", async exchanges => {
-  const { descriptors, slot } = await compose(undefined, true, false, true, exchanges);
-  const fields = (name: string) => Object.keys(
-    descriptors.find(d => d.name === name)!.inputSchema.properties as object);
-  for (const field of ["question_id", "revision", "reply"]) {
-    expect(fields("leave_question").includes(field)).toBe(exchanges);
-  }
-  expect(fields("withdraw_question").includes("revision")).toBe(exchanges);
+it.each([false, true])("never turns a reply into a new question (exchanges %s)", async exchanges => {
+  const { descriptors, slot, link } = await compose(undefined, true, false, true, exchanges);
+  await expectRevisionsKeptApart(async (name, args) => {
+    link.requestOperatorQuestion.mockClear();
+    const result = await descriptors.find(d => d.name === name)!.handler(args);
+    const { reason, fields } = JSON.parse(result.content[0]!.text);
+    return { sent: link.requestOperatorQuestion.mock.calls, reason, fields };
+  }, exchanges);
   slot!.close();
 });
 

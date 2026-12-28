@@ -2,7 +2,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { expect, it, vi } from "vitest";
 import type { ServerLink } from "@kaoiro/wrapper-core";
 import {
-  OperatorAnswers, operatorAnswerInput, operatorQuestionInputShapes, operatorQuestionTools,
+  OperatorAnswers, OPERATOR_QUESTION_INPUT_SHAPES, operatorAnswerInput, operatorQuestionTools,
 } from "../src/index.js";
 import { formatInboundMessage } from "../src/inter_agent.js";
 
@@ -26,39 +26,26 @@ const askedRow = (revision = 1, text = "Why now?") => ({
     : { text: "Old", delivery: "accepted", reply: "Because" }),
 });
 
-function setup(exchanges = false) {
+function setup() {
   const request = vi.fn<ServerLink["requestOperatorQuestion"]>();
-  const tools = operatorQuestionTools(() => ({ requestOperatorQuestion: request }), exchanges);
+  const tools = operatorQuestionTools(() => ({ requestOperatorQuestion: request }));
   return { request, ask: tools[0]!, withdraw: tools[1]!, read: tools[2]! };
 }
 
 it("defines only three tools within the description and schema budget", () => {
-  for (const [exchanges, budget] of [[false, 3000], [true, 3500]] as const) {
-    const tools = operatorQuestionTools(() => null, exchanges);
-    const shapes = operatorQuestionInputShapes(exchanges);
-    expect(tools.map(t => t.name)).toEqual(["leave_question", "withdraw_question", "my_questions"]);
-    for (const tool of tools) {
-      expect(Object.keys(tool.inputSchema.properties as object))
-        .toEqual(Object.keys(shapes[tool.name as keyof typeof shapes]));
-    }
-    expect(JSON.stringify(tools).length).toBeLessThanOrEqual(budget);
+  const tools = operatorQuestionTools(() => null);
+  const shapes = OPERATOR_QUESTION_INPUT_SHAPES;
+  expect(tools.map(t => t.name)).toEqual(["leave_question", "withdraw_question", "my_questions"]);
+  expect(tools.map(t => t.name)).toEqual(Object.keys(shapes));
+  for (const tool of tools) {
+    expect(Object.keys(tool.inputSchema.properties as object))
+      .toEqual(Object.keys(shapes[tool.name as keyof typeof shapes]));
   }
-});
-
-it("offers revisions only with exchanges", async () => {
-  const text = JSON.stringify(operatorQuestionTools(() => null));
-  expect(text).not.toMatch(/"revision"|"reply"|asks back/);
-  expect(text).toContain("[Operator's answer");
-  const { request, ask, withdraw } = setup();
-  for (const extra of [{ question_id: id }, { revision: 1 }, { reply: "So" }]) {
-    expect((await ask.handler({ ...question, ...extra })).isError).toBe(true);
-  }
-  expect((await withdraw.handler({ question_id: id, reason: "Done", revision: 2 })).isError).toBe(true);
-  expect(request).not.toHaveBeenCalled();
+  expect(JSON.stringify(tools).length).toBeLessThanOrEqual(3500);
 });
 
 it("replies to a counter-question only with all three fields", async () => {
-  const { request, ask, withdraw } = setup(true);
+  const { request, ask, withdraw } = setup();
   const target = { question_id: id, revision: 2, reply: "Because" };
   for (const missing of ["question_id", "revision", "reply"] as const) {
     const { [missing]: value, ...two } = target;
@@ -87,7 +74,7 @@ it("replies to a counter-question only with all three fields", async () => {
 });
 
 it("brings the outcome of a revision to the agent", async () => {
-  const { request, ask, withdraw } = setup(true);
+  const { request, ask, withdraw } = setup();
   const args = { ...question, question_id: id, revision: 1, reply: "Because" };
   const send = async (reply: Awaited<ReturnType<typeof request>>) => {
     request.mockResolvedValueOnce(reply);
