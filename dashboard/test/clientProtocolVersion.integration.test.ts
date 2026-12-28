@@ -799,9 +799,11 @@ it("routes the sheet pushes and reads only on a join with both", async () => {
     const { conn, ws } = await connectAndJoin(h);
     for (const event of ["matters_snapshot", "state_sheet_snapshot",
       "state_sheet_changed", "state_sheet_reset"] as const) {
-      injectServerPush(ws, event, SERVER_EVENT_PAYLOADS[event]);
+      injectServerPush(ws, event,
+        { ...SERVER_EVENT_PAYLOADS[event], version: "0" });
     }
-    injectServerPush(ws, "state_sheet_snapshot", { unavailable: true });
+    injectServerPush(ws, "state_sheet_snapshot",
+      { version: "0", unavailable: true });
     expect(h.onSheetJoin).toHaveBeenLastCalledWith(sheets);
     for (const handler of [h.onSheetMatters, h.onSheetSnapshot,
       h.onSheetChange, h.onSheetReset, h.onSheetFailure]) {
