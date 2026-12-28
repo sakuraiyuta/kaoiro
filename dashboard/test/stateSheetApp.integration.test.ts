@@ -496,8 +496,8 @@ describe("read-only panels", () => {
     await open();
     expect(room("r1").textContent).toContain("報告はまだありません");
     expect(frames().map((f) => squeeze(f.querySelector(".meta")!))).toEqual([
-      "表示専用 B b 2026-12-29 00:05 UTC",
-      "表示専用 z 2026-12-29 00:05 UTC",
+      "表示専用 B b この部屋を離れた 2026-12-29 00:05 UTC",
+      "表示専用 z この部屋を離れた 2026-12-29 00:05 UTC",
     ]);
   });
 
@@ -540,6 +540,46 @@ describe("read-only panels", () => {
     expect(frames()).toHaveLength(0);
     expect(room("r1").textContent).toContain("パネルを読めません");
     expect(card("a").textContent).toContain("reached-a");
+  });
+
+  it("marks the panel of an author who is away, also without a report", async () => {
+    const h = await start();
+    answer(h, "r1", "m1", [], [panel("a", 0), panel("b", 0), panel("gone", 0)]);
+    await open();
+    const away = () => ["a", "b", "gone"].filter((id) =>
+      frame(id).textContent!.includes("この部屋を離れた"));
+    expect(away()).toEqual(["b", "gone"]);
+    // Not known either way: no mark.
+    h.onSnapshotIncomplete?.(true);
+    await tick();
+    expect(away()).toEqual(["b"]);
+  });
+
+  it("opens the sheet for authors named like object members", async () => {
+    const h = await start();
+    answer(h, "r1", "m1", [report("a")],
+      ["constructor", "toString", "__proto__"].map((id) => panel(id, 0)));
+    await open();
+    expect(frames().map((f) => f.getAttribute("data-panel")).sort())
+      .toEqual(["__proto__", "constructor", "toString"]);
+    expect(squeeze(frame("constructor").querySelector(".meta")!))
+      .toBe("表示専用 constructor この部屋を離れた 2026-12-29 00:05 UTC");
+    expect(card("a").textContent).toContain("reached-a");
+  });
+
+  it("opens the sheet for a member named like an object member", async () => {
+    const h = await start();
+    h.onSnapshot({ a: peer("a"), constructor: peer("constructor") });
+    h.onRoomsSnapshot?.({
+      rooms: [{ id: "lobby", name: null }, { id: "r1", name: "Room one" }],
+      memberships: new Map([["a", "r1"], ["constructor", "r1"]]),
+      incomplete: false,
+    });
+    await tick();
+    answer(h, "r1", "m1", [report("constructor")], [panel("constructor", 0)]);
+    await open();
+    expect(card("constructor").textContent).toContain("reached-constructor");
+    expect(card("constructor").querySelector(".status-line")).toBeNull();
   });
 
   it("shows no panel area for a server without panels", async () => {

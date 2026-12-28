@@ -85,10 +85,13 @@ function isPanel(row: unknown): row is SheetPanel {
     isText(row.title) && isText(row.text) && "surface" in row;
 }
 
-// A broken list says nothing about the reports, so only the panels fail.
+// A broken list says nothing about the reports, so only the panels fail. One
+// panel per author is what the dialog can key its frames by.
 const panelsOf = (raw: unknown) =>
   raw === undefined ? undefined
-    : Array.isArray(raw) && raw.every(isPanel) ? raw : null;
+    : Array.isArray(raw) && raw.every(isPanel) &&
+      new Set(raw.map((panel) => panel.agent_id)).size === raw.length
+      ? raw : null;
 
 export function parsePanelChange(raw: unknown): PanelChange | null {
   if (!policyObject(raw) || !isText(raw.room_id) || !isText(raw.target))

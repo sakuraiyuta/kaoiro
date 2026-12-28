@@ -3,10 +3,12 @@
   import { panelBlocks, safeText, type PanelCell } from "./panel";
   import type { SheetPanel } from "./stateSheet";
 
-  let { panel, author }: {
+  let { panel, author, away }: {
     panel: SheetPanel;
     /** Null when the dashboard knows no name for the ID. */
     author: string | null;
+    /** The author is no longer a member of this room. */
+    away: boolean;
   } = $props();
 
   const MARKS = { plus: "+", minus: "−", equal: "=" };
@@ -34,6 +36,7 @@
     <span class="tag">{msg().stateSheet.readOnly}</span>
     {#if author}<bdi>{author}</bdi>{/if}
     <bdi>{panel.agent_id}</bdi>
+    {#if away}<span class="tag">{msg().stateSheet.left}</span>{/if}
     <time datetime={panel.reported_at}>{written}</time>
   </p>
   <!-- A new revision is drawn afresh: nothing of the old one stays. -->
@@ -108,7 +111,14 @@
     margin: 0;
   }
   .tag, time, small { color: var(--fg-dim); font-size: var(--fs-body-sm); }
-  h5 { margin: 0.4rem 0; font-size: 1rem; }
+  /* Size and a rule, not only weight: a font without a bold face fakes one
+     that barely differs from the text below. */
+  h5 {
+    margin: 0.4rem 0;
+    padding-bottom: 0.2rem;
+    border-bottom: 1px solid var(--line);
+    font-size: var(--fs-h1);
+  }
   p, h5, li, .fallback, th, td { overflow-wrap: anywhere; min-width: 0; }
   /* Not on list items: it would cut their numbers off. */
   p, h5, .fallback, th, td, li bdi { overflow: clip; }

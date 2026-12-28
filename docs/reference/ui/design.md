@@ -609,10 +609,13 @@ below the reports, also in a room without any, and this page declares
 `panels.v1`. Each frame shows **Read only**, the author and the UTC time,
 in neutral colours with no badge, button or link. A surface of the fixed
 catalog shape is drawn as headings, a table and numbered steps; anything
-else shows as literal text, and text that holds control or bidirectional
-characters is replaced by a notice. Long words wrap, a wide table scrolls
-inside its frame (also by keyboard), and stacked marks are cut at their
-cell. When the panels cannot be read, a line says so and the reports stay.
+else shows as literal text. That text keeps its line breaks and shows
+ordinary right-to-left letters; if it holds any other C0 control, DEL, a C1
+control, a line or paragraph separator or a bidirectional control, a notice
+replaces it. A frame also says when its author has left the room. Long
+words wrap, a wide table scrolls inside its frame (also by keyboard), and
+stacked marks are cut at their cell. When the panels cannot be read, a line
+says so and the reports stay.
 
 ### Action needed
 

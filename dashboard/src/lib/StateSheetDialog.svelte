@@ -37,7 +37,9 @@
     return (section.panels ?? []).map((panel) => {
       const name = section.rows.find((r) => r.agent_id === panel.agent_id)
         ?.display_name ?? agentName(panel.agent_id);
-      return { panel, name: name === panel.agent_id ? null : name };
+      return { panel, name: name === panel.agent_id ? null : name,
+        // Only when known to be away: null means the dashboard cannot tell.
+        away: isHere(panel.agent_id, section.roomId) === false };
     }).sort((a, b) =>
       (a.name ?? a.panel.agent_id).localeCompare(b.name ?? b.panel.agent_id));
   }
@@ -164,8 +166,8 @@
       {#if section.panels === null}
         <p role="status">{msg().stateSheet.panelsUnavailable}</p>
       {/if}
-      {#each panelsOf(section) as { panel, name } (panel.agent_id)}
-        <SheetPanelView {panel} author={name} />
+      {#each panelsOf(section) as { panel, name, away } (panel.agent_id)}
+        <SheetPanelView {panel} author={name} {away} />
       {/each}
     </section>
   {/each}

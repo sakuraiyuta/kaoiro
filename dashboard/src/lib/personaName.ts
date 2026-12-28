@@ -4,6 +4,13 @@ function nonEmptyName(value: string | undefined): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
+// Only what the record itself holds: an ID such as "constructor" would
+// otherwise reach an inherited member.
+const own = <T>(
+  record: Record<string, T> | undefined, id: string,
+): T | undefined =>
+  record !== undefined && Object.hasOwn(record, id) ? record[id] : undefined;
+
 /** Resolve live identity first, then the restart-surviving directory. The
  *  directory fallback is needed for durable history that names an agent no
  *  longer present in the live map. A live agent always has a concrete persona,
@@ -17,7 +24,7 @@ export function personaForAgent(
   agents: Record<string, Envelope>,
   directory?: Record<string, DirectoryEntry>,
 ): Persona | DirectoryEntry["persona"] | undefined {
-  return agents[agentId]?.persona ?? directory?.[agentId]?.persona;
+  return own(agents, agentId)?.persona ?? own(directory, agentId)?.persona;
 }
 
 export function agentDisplayName(
@@ -25,14 +32,15 @@ export function agentDisplayName(
   agents: Record<string, Envelope>,
   directory?: Record<string, DirectoryEntry>,
 ): string {
-  const directoryName = directory?.[agentId]?.display_name;
+  const entry = own(directory, agentId);
+  const directoryName = entry?.display_name;
   if (nonEmptyName(directoryName)) return directoryName;
 
-  const live = agents[agentId];
+  const live = own(agents, agentId);
   if (nonEmptyName(live?.display_name)) return live.display_name;
   if (nonEmptyName(live?.persona?.name)) return live.persona.name;
 
-  const directoryPersonaName = directory?.[agentId]?.persona.name;
+  const directoryPersonaName = entry?.persona.name;
   if (nonEmptyName(directoryPersonaName)) return directoryPersonaName;
 
   return agentId;

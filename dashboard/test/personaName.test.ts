@@ -87,6 +87,14 @@ describe("agentDisplayName (issue #666)", () => {
   });
 });
 
+describe("an ID that names an object member", () => {
+  it.each(["constructor", "toString", "__proto__"])(
+    "resolves %s to itself and to no persona", (id) => {
+      expect(agentDisplayName(id, {}, {})).toBe(id);
+      expect(personaForAgent(id, {}, {})).toBeUndefined();
+    });
+});
+
 describe("projectDirectoryName", () => {
   it("projects a directory name only when a directory entry exists", () => {
     const envelope = liveAgent("disconnected", "live-old");

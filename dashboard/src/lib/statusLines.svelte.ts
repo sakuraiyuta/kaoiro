@@ -32,7 +32,7 @@ export class StatusLines {
    *  event arriving after a newer snapshot, or after a stamped clear, is
    *  ignored. A clear is stored as a row, never removed, for that reason. */
   applyLive(agentId: string, row: StatusLineRow): void {
-    const held = this.#rows[agentId];
+    const held = this.#row(agentId);
     if (held !== undefined && !isNewer(row, held)) return;
     if (row.cleared) this.#trims.delete(agentId);
     this.#rows = { ...this.#rows, [agentId]: row };
@@ -62,14 +62,19 @@ export class StatusLines {
     return shown;
   }
 
+  // Never an inherited member, for an ID such as "constructor".
+  #row(agentId: string) {
+    return Object.hasOwn(this.#rows, agentId) ? this.#rows[agentId] : undefined;
+  }
+
   /** The stamp of an agent's held row, for a dialog to notice a new line. */
   stampOf(agentId: string): string | null {
-    const row = this.#rows[agentId];
+    const row = this.#row(agentId);
     return row === undefined ? null : `${row.updatedAt}#${row.seq}`;
   }
 
   view(agentId: string): StatusLineView {
-    const row = this.#rows[agentId];
+    const row = this.#row(agentId);
     if (row !== undefined) {
       return row.cleared
         ? { kind: "unset", cleared: true }

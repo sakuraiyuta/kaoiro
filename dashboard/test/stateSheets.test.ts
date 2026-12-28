@@ -267,6 +267,7 @@ describe("panels", () => {
     ["a list", [panel("a")], [panel("a")]],
     ["unavailable", "unavailable", null],
     ["a broken row", [{ agent_id: "a" }], null],
+    ["one author twice", [panel("a"), panel("a", 2)], null],
     ["no key", undefined, undefined],
   ])("reads the snapshot panels as %s", (_, panels, expected) => {
     const frame = parseSheetSnapshot({ room_id: "lobby", request_id: "r",
