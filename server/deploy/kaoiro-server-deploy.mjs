@@ -320,7 +320,7 @@ function stageArchiveCopyForRollback(dir, sourcePath, expectedSha256, expectedEn
       );
     }
     try {
-      execChildSync("authority", "tar", ["tzf", stagedPath]);
+      verifyArchiveTraversal(stagedPath);
     } catch (err) {
       fail(
         `pre-deploy archive at ${stagedPath} failed full-traversal verification: ${err.message} — refusing before stopping or touching anything`,
@@ -3231,7 +3231,7 @@ export function runRollback(flags, config, deps = {}) {
       ".",
     ]);
     try {
-      execChildSync("authority", "tar", ["tzf", forensicPath]);
+      verifyArchiveTraversal(forensicPath);
     } catch (err) {
       fail(`forensic archive of the current (pre-restore) volume state failed verification: ${err.message}`);
     }
@@ -3261,7 +3261,7 @@ export function runRollback(flags, config, deps = {}) {
       );
     }
     try {
-      execChildSync("authority", "tar", ["tzf", staged.stagedPath]);
+      verifyArchiveTraversal(staged.stagedPath);
     } catch (err) {
       fail(`staged pre-deploy archive at ${staged.stagedPath} failed full-traversal verification: ${err.message}`);
     }
@@ -3654,6 +3654,14 @@ function splitTarEntryName(typeChar, rawName) {
   );
 }
 
+// Integrity checks only need tar's exit status. File-per-matter archives
+// can exceed the child output buffer even with non-verbose names.
+function verifyArchiveTraversal(archivePath) {
+  execChildSync("authority", "tar", ["tzf", archivePath], {
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+}
+
 /** Lists an archive with `tar tvzf --numeric-owner` for parseTarEntries.
  *  LC_ALL=C is forced for this child process only: under a ja_JP.UTF-8
  *  locale tar prints a hardlink as "... へのリンク" instead of " link to ",
@@ -3667,6 +3675,7 @@ function splitTarEntryName(typeChar, rawName) {
 export function listArchiveVerbose(archivePath) {
   return execChildSync("authority", "tar", ["tvzf", archivePath, "--numeric-owner"], {
     encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
   });
 }
 
