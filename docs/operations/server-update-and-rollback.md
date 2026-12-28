@@ -1102,7 +1102,10 @@ DONE transactions past `keep_generations`/`retention_days`, never the one
 
 The sheet owner uses format 1 JSON files in a private directory. Each
 matter has one `m-<uuid>.json`. Each room has one `g-<base64url>.json`
-for the current gap, keyed by the room ID without padding. A missing file
+for the current gap, keyed by the room ID without padding. Each can
+have a second file with the same name prefixed by `p-` for read-only
+panels. A panel file stores the catalog ID and compact content per author.
+Include both kinds when sizing listings and backups. A missing file
 reads as empty. A new gap ignores the previous gap. Matter history and
 its files can grow without bound. Power loss and missing files can lose
 reports. There is no erasure control. On disclosure, stop access, restrict
@@ -1117,6 +1120,10 @@ for final checks that exhausted the shared 500 ms budget.
 
 Search for `state_sheets load failed` (once per file per owner lifetime).
 Reads retry the file even when another failure would produce no new log.
+For panels, search for `state_sheets panel load failed` (including an
+unknown catalog) or `state_sheets panel rename unconfirmed`. These
+failures disable only panels at that path. Check the file before restart.
+Preserve panel files on downgrade. Report-only builds ignore them.
 Search for `state_sheets owner started` at info level. Repeated starts
 without a server restart indicate owner restarts. Four deaths within
 five seconds stop the sheet branch after the initial start and three

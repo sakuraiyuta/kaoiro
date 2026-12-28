@@ -2,9 +2,9 @@ defmodule KaoiroServer.StateSheetRules do
   @moduledoc """
   Pure rules for one state sheet. The owner supplies rows keyed by agent
   for the current target only, the authenticated author and server metadata.
-  Only the report is agent input.
+  Report and panel files use independent row sets.
   """
-  alias KaoiroServer.{MatterFile, Rooms, VisibleText}
+  alias KaoiroServer.{MatterFile, PanelCatalog, Rooms, VisibleText}
 
   @max_revision 9_007_199_254_740_991
   @forbidden ~r/[\x00-\x1f\x7f-\x9f\x{2028}-\x{202e}\x{2066}-\x{2069}]/u
@@ -44,11 +44,38 @@ defmodule KaoiroServer.StateSheetRules do
          :ok <- check_target(report["target"], ctx.target),
          :ok <- check_revision(report["revision"], revision(rows, ctx.agent_id)),
          {:ok, fields} <- content(VisibleText.empty_blanks(report["sheet_content"])) do
+      fields =
+        fields
+        |> Map.put_new("course", get_in(rows, [ctx.agent_id, "course"]) || [])
+        |> Map.put("display_name", ctx.display_name || ctx.agent_id)
+
       replace(rows, ctx, fields)
     end
   end
 
   def change(_, _, _), do: invalid("report")
+
+  def panel(rows, ctx, params) when is_map(params) do
+    with :ok <- keys(params, ~w(target panel_revision panel_content), "panel"),
+         :ok <- check_target(params["target"], ctx.target),
+         :ok <- panel_revision(params["panel_revision"], revision(rows, ctx.agent_id)),
+         :ok <- PanelCatalog.validate(params["panel_content"]) do
+      replace(rows, ctx, %{
+        "catalog_id" => PanelCatalog.id(),
+        "panel_content" => params["panel_content"]
+      })
+    end
+  end
+
+  def panel(_, _, _), do: invalid("panel")
+
+  defp panel_revision(value, current) do
+    cond do
+      not revision?(value) -> invalid("panel_revision")
+      value != current -> {:error, :stale_revision}
+      true -> :ok
+    end
+  end
 
   defp check_target(value, current) do
     cond do
@@ -81,10 +108,8 @@ defmodule KaoiroServer.StateSheetRules do
       true ->
         row =
           fields
-          |> Map.put_new("course", get_in(rows, [id, "course"]) || [])
           |> Map.merge(%{
             "agent_id" => id,
-            "display_name" => ctx.display_name || id,
             "reported_at" => ctx.reported_at,
             "revision" => base + 1
           })

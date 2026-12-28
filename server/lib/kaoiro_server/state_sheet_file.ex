@@ -1,6 +1,6 @@
 defmodule KaoiroServer.StateSheetFile do
   @moduledoc false
-  alias KaoiroServer.{DetsStorePath, MatterFile, StateSheetRules, WholeFile}
+  alias KaoiroServer.{DetsStorePath, MatterFile, PanelCatalog, StateSheetRules, WholeFile}
   alias KaoiroServerWeb.AgentId
 
   def path(dir, {room, target}) do
@@ -13,7 +13,10 @@ defmodule KaoiroServer.StateSheetFile do
     end
   end
 
-  def load(path, key, io) do
+  def path(dir, key, :report), do: path(dir, key)
+  def path(dir, key, :panel), do: Path.join(dir, "p-" <> Path.basename(path(dir, key)))
+
+  def load(path, key, io, kind) do
     dir = Path.dirname(path)
 
     case File.lstat(dir) do
@@ -32,7 +35,7 @@ defmodule KaoiroServer.StateSheetFile do
 
       {:ok, %{type: :regular}} ->
         {:ok, bytes} = io.(:read_file, [path])
-        {:ok, decode(Jason.decode!(bytes, strings: :copy), key)}
+        {:ok, decode(Jason.decode!(bytes, strings: :copy), key, kind)}
     end
   catch
     _, _ -> {:error, :sheet_unavailable}
@@ -40,10 +43,11 @@ defmodule KaoiroServer.StateSheetFile do
 
   defp decode(
          %{"format" => 1, "room_id" => room, "target" => saved, "rows" => items} = doc,
-         {room, target}
+         {room, target},
+         kind
        )
        when map_size(doc) == 4 and is_list(items) and length(items) <= 128 do
-    rows = Map.new(items, fn row -> {validate!(row), row} end)
+    rows = Map.new(items, fn row -> {validate!(row, kind), row} end)
     true = map_size(rows) == length(items)
 
     cond do
@@ -60,19 +64,30 @@ defmodule KaoiroServer.StateSheetFile do
     AgentId.valid?(id) and is_binary(name) and byte_size(name) in 1..256 and String.valid?(name)
   end
 
-  defp validate!(row) do
+  defp validate!(row, kind) do
     id = Map.fetch!(row, "agent_id")
-    true = author?(id, Map.fetch!(row, "display_name"))
+    true = AgentId.valid?(id)
     revision = Map.fetch!(row, "revision")
     true = StateSheetRules.revision?(revision) and revision > 0
     time = Map.fetch!(row, "reported_at")
     {:ok, dt, 0} = DateTime.from_iso8601(time)
     ^time = DateTime.to_iso8601(dt)
 
+    validate_content!(row, kind)
+    id
+  end
+
+  defp validate_content!(row, :panel) do
+    true = map_size(row) == 5
+    true = row["catalog_id"] == PanelCatalog.id()
+    :ok = PanelCatalog.validate(row["panel_content"])
+  end
+
+  defp validate_content!(row, :report) do
+    true = author?(row["agent_id"], Map.fetch!(row, "display_name"))
     fields = Map.drop(row, ~w(agent_id display_name revision reported_at))
     true = Map.has_key?(fields, "course")
     {:ok, ^fields} = StateSheetRules.content(fields)
-    id
   end
 
   def save(path, {room, target}, rows, io, check) do

@@ -40,8 +40,11 @@ defmodule KaoiroServer.StateSheets do
 
     :exit, _ ->
       case request do
-        {:agent, _, {:report, _}} -> {:error, :sheet_change_unconfirmed}
-        _ -> {:error, :sheet_unavailable}
+        {:agent, _, {kind, _}} when kind in [:report, :panel] ->
+          {:error, :sheet_change_unconfirmed}
+
+        _ ->
+          {:error, :sheet_unavailable}
       end
   end
 
@@ -76,16 +79,26 @@ defmodule KaoiroServer.StateSheets do
   @impl true
   def handle_call(request, _, state) do
     case run(request, state) do
-      {:load_failed, path} ->
-        unless MapSet.member?(state.failed_loads, path),
-          do: Logger.error("state_sheets load failed")
+      {:load_failed, path, kind, result} ->
+        unless MapSet.member?(state.failed_loads, path) do
+          case kind do
+            :report -> Logger.error("state_sheets load failed")
+            :panel -> Logger.error("state_sheets panel load failed")
+          end
+        end
 
-        {:reply, {:error, :sheet_unavailable},
-         %{state | failed_loads: MapSet.put(state.failed_loads, path)}}
+        {:reply, result, %{state | failed_loads: MapSet.put(state.failed_loads, path)}}
 
-      {:retire, path, key} ->
-        Logger.error("state_sheets rename unconfirmed")
-        publish(state, {:state_sheet_unavailable, key})
+      {:retire, path, key, kind} ->
+        case kind do
+          :report ->
+            Logger.error("state_sheets rename unconfirmed")
+            publish(state, {:state_sheet_unavailable, key})
+
+          :panel ->
+            Logger.error("state_sheets panel rename unconfirmed")
+            publish(state, {:panel_unavailable, key})
+        end
 
         {:reply, {:error, :sheet_change_unconfirmed},
          %{state | retired: MapSet.put(state.retired, path)}}
@@ -109,8 +122,11 @@ defmodule KaoiroServer.StateSheets do
       unless Map.has_key?(rooms.rooms, room), do: refuse(:unknown_room)
     end
 
-    with {:ok, rows} <- load(state, key) do
-      {:ok, %{room_id: room, target: target, rows: Map.values(rows)}}
+    with {:ok, rows} <- load(state, key, :report) do
+      panels(state, key, fn panels ->
+        list = if is_map(panels), do: Map.values(panels), else: :unavailable
+        {:ok, %{room_id: room, target: target, rows: Map.values(rows), panels: list}}
+      end)
     end
   end
 
@@ -118,43 +134,91 @@ defmodule KaoiroServer.StateSheets do
     {id, room, rooms} = authorize(binding, :infinity)
     key = lookup(state, {:room, room})
 
-    with {:ok, rows} <- load(state, key) do
-      case command do
-        {:report, report} ->
-          case report(state, binding, key, rooms, rows, report) do
+    case command do
+      {kind, input} when kind in [:report, :panel] ->
+        with {:ok, rows} <- load(state, key, kind) do
+          case write(state, binding, key, rooms, rows, kind, input) do
             {:error, reason} when reason in [:stale_target, :stale_revision] ->
-              # A refusal is not permission to disclose the old room or
-              # revision. Never follow a move and retry against another key.
+              # Never follow a move and retry against another key.
               with :ok <- final_check(state, binding, key, fn _, _ -> :ok end) do
-                {:error, reason,
-                 %{target: elem(key, 1), revision: StateSheetRules.revision(rows, id)}}
+                fields =
+                  Map.put(
+                    %{target: elem(key, 1)},
+                    revision_key(kind),
+                    StateSheetRules.revision(rows, id)
+                  )
+
+                {:error, reason, fields}
               end
 
             other ->
               other
           end
+        end
 
-        read when read in [:target, :own] ->
-          recheck(state, binding, key, fn _rooms, _deadline -> :ok end)
+      read ->
+        with {:ok, rows} <- load(state, key, :report) do
           view = %{target: elem(key, 1), revision: StateSheetRules.revision(rows, id)}
-          {:ok, if(read == :own, do: Map.put(view, :row, rows[id]), else: view)}
+
+          case read do
+            {:with_panel, mode} ->
+              panels(state, key, fn panels ->
+                result = panel_view(panels, id, view)
+                recheck(state, binding, key, fn _, _ -> :ok end)
+                {:ok, own(mode, rows, id, result)}
+              end)
+
+            mode ->
+              recheck(state, binding, key, fn _, _ -> :ok end)
+              {:ok, own(mode, rows, id, view)}
+          end
+        end
+    end
+  end
+
+  defp own(:own, rows, id, view), do: Map.put(view, :row, rows[id])
+  defp own(:target, _, _, view), do: view
+
+  defp panel_view(:unavailable, _, view), do: Map.put(view, :panel_unavailable, true)
+
+  defp panel_view(rows, id, view) do
+    Map.merge(view, %{
+      panel_revision: StateSheetRules.revision(rows, id),
+      panel: get_in(rows, [id, "panel_content"])
+    })
+  end
+
+  defp revision_key(:panel), do: :panel_revision
+  defp revision_key(:report), do: :revision
+
+  # Preserve the report part of a read, including its final authority check.
+  defp panels(state, key, read) do
+    case load(state, key, :panel) do
+      {:ok, rows} -> read.(rows)
+      {:load_failed, path, :panel, _} -> {:load_failed, path, :panel, read.(:unavailable)}
+      {:error, :panel_unavailable} -> read.(:unavailable)
+    end
+  end
+
+  defp load(state, key, kind) do
+    path = StateSheetFile.path(state.dir, key, kind)
+
+    error =
+      if kind == :report, do: {:error, :sheet_unavailable}, else: {:error, :panel_unavailable}
+
+    if MapSet.member?(state.retired, path) do
+      error
+    else
+      case StateSheetFile.load(path, key, state.io, kind) do
+        {:error, :sheet_unavailable} -> {:load_failed, path, kind, error}
+        result -> result
       end
     end
   end
 
-  defp load(state, key) do
-    path = StateSheetFile.path(state.dir, key)
-    if MapSet.member?(state.retired, path), do: refuse(:sheet_unavailable)
-
-    case StateSheetFile.load(path, key, state.io) do
-      {:error, :sheet_unavailable} -> {:load_failed, path}
-      result -> result
-    end
-  end
-
-  defp report(state, binding, {room, target} = key, rooms, rows, report) do
+  defp write(state, binding, {room, target} = key, rooms, rows, kind, input) do
     id = elem(binding, 0)
-    name = get_in(AgentDirectory.get(id), [:display_name])
+    name = if kind == :report, do: get_in(AgentDirectory.get(id), [:display_name])
     unless StateSheetFile.author?(id, name || id), do: refuse(:sheet_unavailable)
 
     ctx = %{
@@ -166,7 +230,12 @@ defmodule KaoiroServer.StateSheets do
     }
 
     plan = fn snapshot, deadline ->
-      StateSheetRules.change(rows, members(ctx, snapshot, deadline), report)
+      context = members(ctx, snapshot, deadline)
+
+      case kind do
+        :report -> StateSheetRules.change(rows, context, input)
+        :panel -> StateSheetRules.panel(rows, context, input)
+      end
     end
 
     with {:ok, updated, row, removed} <- plan.(rooms, :infinity) do
@@ -180,15 +249,16 @@ defmodule KaoiroServer.StateSheets do
         end)
       end
 
-      path = StateSheetFile.path(state.dir, key)
+      path = StateSheetFile.path(state.dir, key, kind)
 
       case StateSheetFile.save(path, key, updated, state.io, check) do
         :ok ->
-          publish(state, {:state_sheet_changed, key, row, removed})
-          {:ok, %{revision: row["revision"]}}
+          event = if kind == :report, do: :state_sheet_changed, else: :panel_changed
+          publish(state, {event, key, row, removed})
+          {:ok, %{revision_key(kind) => row["revision"]}}
 
         {:error, :unconfirmed} ->
-          {:retire, path, key}
+          {:retire, path, key, kind}
 
         {:error, :not_saved} ->
           {:error, :sheet_not_saved}

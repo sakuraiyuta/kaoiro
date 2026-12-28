@@ -53,6 +53,13 @@ defmodule KaoiroServer.StateSheetsTest do
      }}
   end
 
+  @content %{"title" => "private panel", "blocks" => [%{"text" => "OK"}]}
+  @with_panel {:with_panel, :own}
+
+  defp panel(target, revision \\ 0) do
+    {:panel, %{"target" => target, "panel_revision" => revision, "panel_content" => @content}}
+  end
+
   defp start(dir, opts \\ []) do
     start_supervised!({StateSheets, Keyword.merge([name: nil, path: dir], opts)})
   end
@@ -227,6 +234,182 @@ defmodule KaoiroServer.StateSheetsTest do
     assert {:error, :stale_revision, %{target: @gap, revision: 1}} = receive_result(second)
   end
 
+  test "panels and reports serialize independently and only expose the caller's content", %{b: b} do
+    owner = Process.whereis(StateSheets)
+    :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "state_sheets")
+    assert {:ok, %{panel: nil, panel_revision: 0}} = StateSheets.agent(b, @with_panel)
+    first = StateSheets.request(owner, {:agent, b, panel(@gap)})
+    report = StateSheets.request(owner, {:agent, b, report(@gap)})
+    second = StateSheets.request(owner, {:agent, b, panel(@gap)})
+    assert {:ok, %{panel_revision: 1}} = receive_result(first)
+    assert {:ok, %{revision: 1}} = receive_result(report)
+    assert {:error, :stale_revision, %{target: @gap, panel_revision: 1}} = receive_result(second)
+    assert_received {:panel_changed, {"lobby", @gap}, row, []}
+    assert row["agent_id"] == @author
+    assert {:ok, _, 0} = DateTime.from_iso8601(row["reported_at"])
+    assert {:ok, %{rows: [_], panels: [^row]}} = StateSheets.read(@lobby)
+
+    assert {:ok, %{panel: @content, panel_revision: 1, row: %{"revision" => 1}}} =
+             StateSheets.agent(b, @with_panel)
+
+    assert {:ok, %{panel: nil, panel_revision: 0}} = StateSheets.agent(bind("other"), @with_panel)
+    assert {:ok, %{panel_revision: 2}} = StateSheets.agent(b, panel(@gap, 1))
+    assert {:ok, %{revision: 1} = view} = StateSheets.agent(b, :own)
+    refute Map.has_key?(view, :panel)
+    id = open()
+    assert {:ok, %{panels: []}} = StateSheets.read(@lobby)
+
+    assert {:error, :stale_target, %{target: ^id, panel_revision: 0}} =
+             StateSheets.agent(b, panel(@gap))
+
+    close_matter(id)
+    assert {:ok, %{panels: []}} = StateSheets.read(@lobby)
+  end
+
+  test "matter panel slots admit 128 authors and protect exhausted revisions", %{b: b, dir: dir} do
+    id = open()
+    server = start(dir)
+    assert {:ok, _} = StateSheets.agent(b, panel(id), server)
+    path = Path.join(dir, "p-m-#{id}.json")
+    doc = Jason.decode!(File.read!(path))
+    [row] = doc["rows"]
+    max = 9_007_199_254_740_991
+    others = for i <- 1..127, do: %{row | "agent_id" => "other#{i}"}
+    File.write!(path, Jason.encode!(%{doc | "rows" => [%{row | "revision" => max - 1} | others]}))
+    assert {:ok, %{panel_revision: ^max}} = StateSheets.agent(b, panel(id, max - 1), server)
+    assert {:error, :revision_exhausted} = StateSheets.agent(b, panel(id, max), server)
+    assert {:error, :sheet_full} = StateSheets.agent(bind("extra"), panel(id), server)
+    assert {:ok, %{panels: panels}} = StateSheets.read(@lobby, server)
+    assert length(panels) == 128
+    File.write!(path, Jason.encode!(%{doc | "rows" => [%{row | "agent_id" => "extra"} | panels]}))
+    assert {:ok, %{panels: :unavailable}} = StateSheets.read(@lobby, server)
+  end
+
+  test "invalid panel updates cannot select the author or create a panel", %{b: b} do
+    {:panel, input} = panel(@gap)
+
+    for bad <- [
+          Map.put(input, "agent_id", "other"),
+          Map.put(input, "revision", 0),
+          %{input | "panel_revision" => 9_007_199_254_740_992},
+          %{input | "panel_content" => %{}}
+        ] do
+      assert {:error, :invalid_payload, _} = StateSheets.agent(b, {:panel, bad})
+    end
+
+    assert {:ok, %{panels: []}} = StateSheets.read(@lobby)
+  end
+
+  test "pruning is independent and preserves the pre-prune revision", %{b: b} do
+    other = bind("other")
+    assert {:ok, _} = StateSheets.agent(other, report(@gap))
+    assert {:ok, _} = StateSheets.agent(other, panel(@gap))
+    AgentDirectory.delete("other")
+    :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "state_sheets")
+    assert {:ok, %{panel_revision: 2}} = StateSheets.agent(b, panel(@gap))
+    assert_received {:panel_changed, _, _, ["other"]}
+    assert {:ok, %{panels: [_], rows: [%{"agent_id" => "other"}]}} = StateSheets.read(@lobby)
+    assert {:error, :stale_revision, _} = StateSheets.agent(bind("other"), panel(@gap, 1))
+  end
+
+  test "a malformed panel file disables only panels, even after close", %{b: b, dir: dir} do
+    id = open()
+    server = start(dir)
+    assert {:ok, _} = StateSheets.agent(b, panel(id), server)
+    path = Path.join(dir, "p-m-#{id}.json")
+    assert Bitwise.band(File.stat!(path).mode, 0o777) == 0o600
+    original = File.read!(path)
+    doc = Jason.decode!(original)
+    [row] = doc["rows"]
+    assert map_size(row) == 5
+    assert row["catalog_id"] == KaoiroServer.PanelCatalog.id()
+    assert row["panel_content"] == @content
+
+    log =
+      capture_log([level: :error, format: "$message\n"], fn ->
+        for rows <- [
+              [row, row],
+              [Map.put(row, "extra", 1)],
+              [%{row | "revision" => 0}],
+              [%{row | "catalog_id" => "unknown"}],
+              [%{row | "reported_at" => "bad"}],
+              [%{row | "panel_content" => %{@content | "title" => ""}}]
+            ] do
+          bytes = Jason.encode!(%{doc | "rows" => rows})
+          File.write!(path, bytes)
+          assert {:ok, %{rows: [], panels: :unavailable}} = StateSheets.read(@lobby, server)
+          assert {:ok, view} = StateSheets.agent(b, @with_panel, server)
+          assert view == %{target: id, revision: 0, row: nil, panel_unavailable: true}
+          assert {:error, :panel_unavailable} = StateSheets.agent(b, panel(id, 1), server)
+          assert File.read!(path) == bytes
+        end
+
+        File.write!(path, "broken")
+        assert {:ok, _} = StateSheets.agent(b, report(id), server)
+        close_matter(id)
+        assert {:ok, %{rows: [_], panels: :unavailable}} = StateSheets.read({:closed, id}, server)
+      end)
+
+    assert log == "state_sheets panel load failed\n"
+    File.write!(path, original)
+    assert {:ok, %{rows: [_], panels: [^row]}} = StateSheets.read({:closed, id}, server)
+  end
+
+  test "a panel rename with unknown outcome retires just that path", %{b: b, dir: dir} do
+    server =
+      start(dir,
+        io:
+          io(:rename, fn [_, dest] = args ->
+            :ok = apply(:file, :rename, args)
+            if String.starts_with?(Path.basename(dest), "p-"), do: raise("lost")
+            :ok
+          end)
+      )
+
+    :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "state_sheets")
+    assert {:error, :sheet_change_unconfirmed} = StateSheets.agent(b, panel(@gap), server)
+    assert_received {:panel_unavailable, {"lobby", @gap}}
+    refute_received {:panel_changed, _, _, _}
+    assert {:error, :panel_unavailable} = StateSheets.agent(b, panel(@gap, 1), server)
+    assert {:ok, _} = StateSheets.agent(b, report(@gap), server)
+    assert {:ok, %{rows: [_], panels: :unavailable}} = StateSheets.read(@lobby, server)
+    stop_supervised!(StateSheets)
+    assert {:ok, %{panels: [_]}} = StateSheets.read(@lobby, start(dir))
+  end
+
+  for op <- [:sync, :rename] do
+    @tag pause_at: op
+    test "panel close while paused at #{op}", %{dir: dir, b: b, pause_at: op} do
+      id = open()
+      server = pause(dir, op)
+      write = StateSheets.request(server, {:agent, b, panel(id)})
+      assert_receive :paused, TestTimeouts.store_step()
+      close_matter(id)
+      read = StateSheets.request(server, {:read, {:closed, id}})
+      assert :timeout = :gen_server.wait_response(read, 0)
+      send(server, :proceed)
+
+      if op == :rename do
+        assert {:ok, %{panel_revision: 1}} = receive_result(write)
+        assert {:ok, %{panels: [_]}} = receive_result(read)
+      else
+        assert {:error, :stale_target} = receive_result(write)
+        assert {:ok, %{panels: []}} = receive_result(read)
+      end
+    end
+  end
+
+  test "revocation during panel load withholds private content", %{b: b, dir: dir} do
+    assert {:ok, _} = StateSheets.agent(b, panel(@gap), start(dir))
+    stop_supervised!(StateSheets)
+    server = pause(dir, :read_file)
+    read = StateSheets.request(server, {:agent, b, @with_panel})
+    assert_receive :paused, TestTimeouts.store_step()
+    TokenDenylist.revoke(@author)
+    send(server, :proceed)
+    assert {:error, :agent_revoked} = receive_result(read)
+  end
+
   for op <- [:sync, :rename] do
     @tag pause_at: op
     test "close while paused at #{op}", %{dir: dir, b: b, pause_at: op} do
@@ -261,23 +444,32 @@ defmodule KaoiroServer.StateSheetsTest do
     end
   end
 
-  for {case_name, reason} <- [
+  for kind <- [:report, :panel],
+      {case_name, reason} <- [
         move: :stale_target,
         rebind: :agent_leaving,
         revoke: :agent_revoked,
         prune: :sheet_busy,
         cycle: :stale_target
       ] do
-    @tag check: case_name, reason: reason
-    test "rechecks #{case_name} after staging", %{dir: dir, b: b, check: check, reason: reason} do
+    @tag kind: kind, check: case_name, reason: reason
+    test "#{kind} rechecks #{case_name} after staging", %{
+      dir: dir,
+      b: b,
+      check: check,
+      reason: reason,
+      kind: kind
+    } do
+      command = if kind == :panel, do: panel(@gap), else: report(@gap)
+
       if check == :prune do
         initial = start(dir)
-        assert {:ok, _} = StateSheets.agent(bind("other"), report(@gap), initial)
+        assert {:ok, _} = StateSheets.agent(bind("other"), command, initial)
         stop_supervised!(StateSheets)
       end
 
       server = pause(dir, :close)
-      write = :gen_server.send_request(server, {:agent, b, report(@gap)})
+      write = :gen_server.send_request(server, {:agent, b, command})
       assert_receive :paused, TestTimeouts.store_step()
 
       case check do
@@ -300,8 +492,8 @@ defmodule KaoiroServer.StateSheetsTest do
 
       send(server, :proceed)
       assert {:error, ^reason} = receive_result(write)
-      assert {:ok, %{rows: rows}} = StateSheets.read(@lobby, server)
-      refute Enum.any?(rows, &(&1["agent_id"] == @author))
+      assert {:ok, %{rows: rows, panels: panels}} = StateSheets.read(@lobby, server)
+      refute Enum.any?(rows ++ panels, &(&1["agent_id"] == @author))
     end
   end
 
