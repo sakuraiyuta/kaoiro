@@ -616,9 +616,11 @@ and the entire `state_sheets` directory when present. A full restore
 can replace or remove matter records and reports. Never recover either
 store from a leftover staging file in the archive.
 
-Allow for one sheet file per reported matter. The CLI reads up to 64 MiB
-of verbose listing output, independent of compressed archive size. At
-about 107 bytes per entry that is roughly 630,000 reported matters.
+Allow for up to two sheet files per matter, one for the report and one
+for the panels, plus the gap files of each room. The CLI reads up to
+64 MiB of verbose listing output, independent of compressed archive size.
+At about 107 bytes per entry that is roughly 630,000 entries in all, or
+half as many matters when each has both files.
 Check the expected listing size before stopping a server with a large
 history. Integrity-only traversals discard the names.
 
