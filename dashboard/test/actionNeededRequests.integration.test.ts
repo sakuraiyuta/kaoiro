@@ -683,7 +683,8 @@ describe("questions asked back", () => {
     expect(statuses()).toEqual(["質問が書き直されました。"]);
   });
 
-  it("takes no timeout of an answer on a rewritten list", async () => {
+  it.each(["timeout", "question_final"])(
+    "takes no late %s of an answer on a rewritten list", async reason => {
     const h = await start([asked, other]);
     await type(area(), "local");
     let finish!: (reply: object) => void;
@@ -691,9 +692,19 @@ describe("questions asked back", () => {
     send().click(); await tick();
     h.onQuestionSnapshot?.([revised, other]); await tick();
     expect(send().disabled).toBe(false);
-    finish({ reason: "timeout" }); await settle();
+    finish({ reason }); await settle();
     expect(send().disabled).toBe(false);
     expect(statuses()).toEqual(["質問が書き直されました。"]);
+  });
+
+  it("does not reopen a question that ended before the reply", async () => {
+    const h = await start();
+    await draft();
+    const finish = pendingAsk();
+    askSend().click(); await tick();
+    h.onQuestionChange?.({ ...asked, state: "closed" }, []); await tick();
+    finish({ question: asked }); await settle();
+    expect(headings()).toEqual(["未回答の質問", "答えた質問"]);
   });
 
   it.each(["answer", "question back"])(
