@@ -169,7 +169,9 @@ The server pushes `operator_question_waiting` with just the version after
 saving an answer or counter-question. Join and store startup give
 one hint per agent and supported kind of kept input. The channel
 subscribes before asking the store to check, so a concurrent save can
-produce two hints. An unavailable store sends none.
+produce two hints. Confirming a counter-question can also repeat the
+hint if the answer to the same question is still `kept`.
+An unavailable store sends none.
 
 Claim only when ready for an input.
 A claim takes the oldest supported kept input. An open row delivers
