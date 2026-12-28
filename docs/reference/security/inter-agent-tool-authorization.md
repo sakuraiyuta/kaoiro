@@ -61,8 +61,8 @@ and broker. The messaging contract is in
 
 - On a supporting join Claude Code and Codex app-server allow the three
   [question tools](../inter-agent/operator-questions.md#shared-wrapper-tools).
-  The server scopes creation to the caller, withdrawal to its open questions,
-  and reads to its records. An answer grants no tool permission.
+  The server scopes creation to the caller, withdrawal and replies to a
+  counter-question to its open questions, and reads to its records. An answer grants no tool permission.
 
 - **An explicit `allowed_tools` list replaces the default allow set.** The
   Claude wrapper uses the configured list even when empty
