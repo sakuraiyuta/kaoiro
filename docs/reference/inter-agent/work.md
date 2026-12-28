@@ -1,7 +1,7 @@
 ---
 title: Work authority and operations
 status: provisional
-last_updated: 2026-12-25
+last_updated: 2026-12-29
 description: Basic work authority, durable receipts, and conversation links.
 ---
 
@@ -39,7 +39,7 @@ it to the work when the work has room for another link. At the 32-link cap,
 `complete` and `cancel` can use a new conversation without adding a link.
 The message carries the operation result, and the assignee can reply without
 `work_id`. The unlinked conversation can carry a later `assign` for a new work.
-Check the returned outcome, then list again to confirm the work is terminal.
+Check the returned outcome, then list again to confirm that the work is no longer listed.
 Close the conversation with mutual `done` as described below.
 
 `revision` is a server-maintained state version. The server ignores supplied

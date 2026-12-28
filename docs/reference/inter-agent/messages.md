@@ -1,7 +1,7 @@
 ---
 title: Inter-agent message contract
 status: provisional
-last_updated: 2026-11-24
+last_updated: 2026-12-29
 description: Inter-agent message contract and its boundaries.
 ---
 
