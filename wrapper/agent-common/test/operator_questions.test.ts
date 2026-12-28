@@ -239,7 +239,7 @@ it("hands an order over as the operator gave it, with the agent's text on one li
   expect(alone).not.toContain("order");
   expect(split(alone).slice(2)).toEqual(["Operator's comment:", "None"]);
   for (const bad of [
-    { order: [] }, { order: [1, 2] }, { order: [1, 2, 2] }, { order: [1, 2, 4] },
+    { order: [] }, { order: [1, 2] }, { order: [1, 2, 2] }, { order: [1, 3, 3] }, { order: [1, 2, 4] },
     { order: [0, 1, 2] }, { order: [1, 2, 3, 3] }, { order: [1, 2, 3], option: 1 }, {},
   ]) expect(render(plain, bad)).toBeNull();
   expect(operatorAnswerInput({
