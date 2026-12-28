@@ -65,6 +65,7 @@ defmodule KaoiroServer.TestStores do
 
   @spec reset! :: :ok
   def reset! do
+    reset_sheets!()
     reset_json!(KaoiroServer.Matters, :matters_path, "matters")
     # The dispatcher polls DeliveryStates every second. A poll that lands while
     # DeliveryStates is down exits the dispatcher, so it is stopped first and
@@ -76,6 +77,18 @@ defmodule KaoiroServer.TestStores do
     # Questions read TokenDenylist at start.
     reset_json!(KaoiroServer.OperatorQuestions, :operator_questions_path, "operator_questions")
     :ok
+  end
+
+  defp reset_sheets! do
+    dir = Path.dirname(Application.fetch_env!(:kaoiro_server, :rooms_path))
+    "kaoiro_test_dets_" <> nonce = Path.basename(dir)
+    expected = Path.join(dir, "kaoiro_test_state_sheets_#{nonce}")
+    ^expected = Application.fetch_env!(:kaoiro_server, :state_sheets_path)
+
+    branch = KaoiroServer.StateSheetSupervisor
+    :ok = Supervisor.terminate_child(branch, KaoiroServer.StateSheets)
+    File.rm_rf!(expected)
+    {:ok, _} = Supervisor.restart_child(branch, KaoiroServer.StateSheets)
   end
 
   defp reset_json!(store, key, name) do

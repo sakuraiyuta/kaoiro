@@ -2,7 +2,7 @@
 title: Room matters
 description: Operator requests, snapshots, history and recovery for room matters.
 status: accepted
-last_updated: 2026-12-27
+last_updated: 2026-12-29
 ---
 
 # Room matters
@@ -120,7 +120,9 @@ parsing dates. Valid-looking corruption can go undetected.
 Each save writes a new private sibling, syncs and closes it, then replaces
 the target. Success survives ordinary restarts on the same intact volume.
 Power loss and device failure are outside this guarantee. An uncertain
-replacement disables both reads and writes. Other features continue.
+replacement disables both reads and writes. State sheets depend on
+matter history and become unavailable too. Restore both stores together
+as described in [state sheet recovery](../../operations/server-update-and-rollback.md#state-sheet-recovery).
 No request or timer retries loading. Any fresh owner, including a supervised
 replacement, reads disk again.
 

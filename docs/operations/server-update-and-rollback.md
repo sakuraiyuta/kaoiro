@@ -2,7 +2,7 @@
 title: Server update and rollback
 description: Updating an existing server deployment through the deploy CLI (kaoiro-server-deploy.mjs), preconditions, failure handling, and operational-success verification.
 status: accepted
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 related: [deployment]
 ---
 
@@ -594,12 +594,19 @@ operator approval for `--accept-new-store KAOIRO_OPERATOR_QUESTIONS_PATH`
 after ruling out earlier data. Read [Operator question recovery](#operator-question-recovery)
 before a downgrade or a restore.
 
+Before accepting `--accept-new-store KAOIRO_STATE_SHEETS_PATH`, verify
+absence at the target default and volume destination in the running
+old container. Rule out earlier data elsewhere. Verify a populated
+archive and restore on disposable volumes before requesting explicit
+operator approval. See
+[state sheet recovery](#state-sheet-recovery).
+
 **(5-c) Archive and verify the state volume (automatic)**
 
-The volume archive covers DETS, `matters.json` and `operator_questions.json`
-when present. A full
-restore can replace or remove matter records. A leftover staging file in
-an archive is never a source for matter recovery.
+The volume archive covers DETS, `matters.json`, `operator_questions.json`
+and the entire `state_sheets` directory when present. A full restore
+can replace or remove matter records and reports. Never recover either
+store from a leftover staging file in the archive.
 
 Full-traversal `tar tvzf` verification (never `| head`, whose exit status
 would come from `head` and mask a corrupt archive); `required_entries`
@@ -1084,6 +1091,31 @@ the same two exits as (4).
 Even if the decision takes time, **retain the backup**: retention only prunes
 DONE transactions past `keep_generations`/`retention_days`, never the one
 `--transaction` currently points at.
+
+#### State sheet recovery
+
+The sheet owner uses format 1 JSON files in a private directory. Each
+matter has one `m-<uuid>.json`. Each room has one `g-<base64url>.json`
+for the current gap, keyed by the room ID without padding. A missing file
+reads as empty. A new gap ignores the previous gap. Matter history and
+its files can grow without bound. Power loss and missing files can lose
+reports. There is no erasure control. On disclosure, stop access, restrict
+the files and include backups in the incident response.
+
+If a sheet is unavailable, check the matter store first. Inspect the
+directory mode (0700), regular files (0600), space and mount. Never promote
+a staging sibling. After an uncertain rename, inspect the affected file
+before restarting. Do not retry the write automatically. A blocked store
+may delay all sheets. Search the server logs for `state_sheets check_expired`
+for final checks that exhausted the shared 500 ms budget.
+
+Look for `StateSheets`, `StateSheetSupervisor` and restart intensity errors.
+Repeated owner deaths can stop only the sheet branch until server restart.
+Check the cause and **Action needed** before requesting approval to restart
+the server. After recovery, rejoin and verify the saved rows. Older servers
+ignore the directory. Restore it and matters together from the same backup.
+If different backups were mixed, reconcile the targets against matter
+history before resuming writes. No automatic repair runs.
 
 #### Operator question recovery
 

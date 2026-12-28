@@ -57,7 +57,7 @@ the conditional PermissionSettings entry when enabling set_permission: `KAOIRO_S
 `KAOIRO_WORK_STORE_PATH` / `KAOIRO_DELIVERY_POLICIES_PATH` /
 `KAOIRO_SESSION_LIFECYCLE_EVENTS_PATH` /
 `KAOIRO_AGENT_STATUS_LINES_PATH` / `KAOIRO_ROOMS_PATH` / `KAOIRO_MATTERS_PATH` /
-`KAOIRO_OPERATOR_QUESTIONS_PATH` /
+`KAOIRO_OPERATOR_QUESTIONS_PATH` / `KAOIRO_STATE_SHEETS_PATH` /
 `KAOIRO_PERMISSION_SETTINGS_PATH` (required when set_permission is enabled).
 Unset paths fall under a container-equivalent of `/tmp` and disappear after `docker compose down`
 (the offline-agent list is lost, and every agent returns to the lobby:
@@ -76,6 +76,12 @@ The document uses format 2 exactly while any retained question has
 it uses format 1. A server that understands only format 1 leaves a
 format 2 file unchanged and disables operator questions.
 See [first deployment and recovery](../../operations/server-update-and-rollback.md#operator-question-recovery).
+
+State sheets use a private directory, `/var/lib/kaoiro/state_sheets` in
+Compose. Its parent must be writable. The owner creates the directory on
+first use and requires mode 0700. Keep one writer and back up the entire
+directory together with the matter record. Protect both and their backups
+as private conversation data. See [state sheet recovery](../../operations/server-update-and-rollback.md#state-sheet-recovery).
 
 For deployments enabling `set_permission` (issue #305), the `PermissionSettings`
 store adds `KAOIRO_PERMISSION_SETTINGS_PATH=/var/lib/kaoiro/permission_settings.dets`

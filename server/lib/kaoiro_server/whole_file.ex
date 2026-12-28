@@ -2,7 +2,9 @@ defmodule KaoiroServer.WholeFile do
   @moduledoc false
   alias KaoiroServer.Rooms
 
-  def replace(path, bytes, io) do
+  def replace(path, bytes, io), do: replace(path, bytes, io, fn -> :ok end)
+
+  def replace(path, bytes, io, before_rename) do
     tmp = path <> "." <> Rooms.new_id()
     {:ok, fd} = io.(:open, [tmp, [:write, :exclusive, :raw, :binary]])
 
@@ -15,7 +17,7 @@ defmodule KaoiroServer.WholeFile do
         :ok = io.(:close, [fd])
       end
 
-      rename(io, tmp, path)
+      with :ok <- before_rename.(), do: rename(io, tmp, path)
     catch
       _, _ -> {:error, :not_saved}
     end
