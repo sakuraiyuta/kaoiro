@@ -245,17 +245,23 @@ describe("failures", () => {
     "asks for nothing once all sheets are unavailable %s the first matters",
     (when) => {
       const { store, wire, status } = setup();
+      const quiet = (...rooms: string[]) => {
+        expect(wire.readStateSheet).not.toHaveBeenCalled();
+        expect(rooms.map(status)).toEqual(rooms.map(() => "unavailable"));
+      };
       store.setRooms(["r1"]);
       if (when === "before") store.applyFailure({});
       store.applyMatters([]);
+      // Checked before the clear below, which would hide the first reads.
+      if (when === "before") quiet("lobby", "r1");
       if (when === "after") store.applyFailure({});
       wire.readStateSheet.mockClear();
+      store.applyMatters([matter("m", "r1")]);
+      quiet("lobby", "r1");
       store.applyMatters(null);
       store.applyMatters([matter("m", "r1")]);
       store.setRooms(["r1", "r2"]);
-      expect(wire.readStateSheet).not.toHaveBeenCalled();
-      expect(["lobby", "r1", "r2"].map(status))
-        .toEqual(["unavailable", "unavailable", "unavailable"]);
+      quiet("lobby", "r1", "r2");
       store.applyReset();
       expect(wire.readStateSheet.mock.calls.map(([room]) => room))
         .toEqual(["lobby", "r1", "r2"]);
