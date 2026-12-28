@@ -1674,6 +1674,8 @@ export async function runClaudeCli(
             inputShape: OPERATOR_QUESTION_INPUT_SHAPES[
               descriptor.name as keyof typeof OPERATOR_QUESTION_INPUT_SHAPES
             ],
+            // A dropped misspelling would change what is asked or read.
+            strict: true as const,
           })),
           ...sheetTools.map(descriptor => ({
             descriptor,

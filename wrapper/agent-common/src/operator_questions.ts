@@ -24,8 +24,8 @@ const ask = z.strictObject({
   ),
 });
 const revision = z.number().int().min(1).optional();
-// Always offered, also without support for exchanges. The Claude SDK drops
-// fields that a tool does not declare, so a reply would become a new question.
+// Always offered, also without support for exchanges. A reply is then refused
+// for the missing support, not as a misspelled field.
 const askOrRevise = ask.extend({
   question_id: text(36).optional()
     .describe("Only to reply after the operator asked back."),

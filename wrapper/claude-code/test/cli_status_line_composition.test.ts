@@ -275,6 +275,29 @@ it("refuses a misspelled sheet field in the SDK and sends nothing", async () => 
   }
 });
 
+it("refuses a misspelled question field in the SDK and sends nothing", async () => {
+  const { request, call, link } = await connect({ questions: true });
+  const content = {
+    decision: "d", background: "b", recommendation: "r", waiting: true, meanwhile: "m",
+  };
+  const question_id = "ee8da41d-0a96-4a56-b3e2-4b416bb95a3c";
+  for (const [name, args, field] of [
+    ["leave_question", { ...content, needed_byy: "Friday" }, "needed_byy"],
+    ["withdraw_question", { question_id, reason: "Done", revison: 2 }, "revison"],
+    ["my_questions", { id: question_id }, "id"],
+  ] as const) {
+    const { result } = await call(name, args);
+    expect(result.isError, field).toBe(true);
+    expect(result.content[0].text).toContain(`"${field}"`);
+  }
+  expect(link.requestOperatorQuestion).not.toHaveBeenCalled();
+  const { tools } = (await request("tools/list", {})).result;
+  for (const name of ["leave_question", "withdraw_question", "my_questions"]) {
+    expect(tools.find((t: ToolDescriptor) => t.name === name).inputSchema.additionalProperties)
+      .toBe(false);
+  }
+});
+
 it.each([false, true])("never turns a reply into a new question in the SDK (exchanges %s)", async exchanges => {
   const { call, link } = await connect({ questions: true, exchanges });
   await expectRevisionsKeptApart(async (name, args) => {
