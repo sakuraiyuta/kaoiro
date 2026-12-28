@@ -6,8 +6,14 @@ defmodule KaoiroServer.InterAgentReplyBasis do
   def start_link(opts),
     do: GenServer.start_link(__MODULE__, %{}, name: Keyword.get(opts, :name, __MODULE__))
 
-  def register(id, owner, protected?, exchanges? \\ false),
-    do: GenServer.call(__MODULE__, {:register, id, owner, protected?, exchanges?})
+  def register(id, owner, protected?, exchanges? \\ false, sheets? \\ false),
+    do: GenServer.call(__MODULE__, {:register, id, owner, protected?, exchanges?, sheets?})
+
+  def sheets?(id, owner) do
+    GenServer.call(__MODULE__, {:sheets, id, owner}, 100)
+  catch
+    :exit, _ -> false
+  end
 
   def exchanges(id), do: GenServer.call(__MODULE__, {:exchanges, id})
   def unregister(id, owner), do: GenServer.call(__MODULE__, {:unregister, id, owner})
@@ -15,10 +21,10 @@ defmodule KaoiroServer.InterAgentReplyBasis do
   @impl true
   def init(state), do: {:ok, state}
   @impl true
-  def handle_call({:register, id, owner, protected?, exchanges?}, _from, state) do
+  def handle_call({:register, id, owner, protected?, exchanges?, sheets?}, _from, state) do
     if map_size(state) < 1000 or Map.has_key?(state, id) do
       {:reply, :ok,
-       Map.put(state, id, {owner, if(protected?, do: "v1", else: "legacy"), exchanges?})}
+       Map.put(state, id, {owner, if(protected?, do: "v1", else: "legacy"), exchanges?, sheets?})}
     else
       {:reply, :unreported, state}
     end
@@ -27,25 +33,28 @@ defmodule KaoiroServer.InterAgentReplyBasis do
   def handle_call({:unregister, id, owner}, _from, state) do
     next =
       case state[id] do
-        {^owner, _mode, _} -> Map.delete(state, id)
+        {^owner, _mode, _, _} -> Map.delete(state, id)
         _ -> state
       end
 
     {:reply, :ok, next}
   end
 
+  def handle_call({:sheets, id, owner}, _from, state),
+    do: {:reply, match?({^owner, _, _, true}, state[id]), state}
+
   def handle_call({:exchanges, id}, _from, state) do
     result =
       case state[id] do
         nil -> :absent
-        {owner, _, flag} -> if Process.alive?(owner), do: flag, else: :offline
+        {owner, _, flag, _} -> if Process.alive?(owner), do: flag, else: :offline
       end
 
     {:reply, result, state}
   end
 
   def handle_call(:snapshot, _from, state),
-    do: {:reply, Map.new(state, fn {id, {_owner, mode, _}} -> {id, mode} end), state}
+    do: {:reply, Map.new(state, fn {id, {_owner, mode, _, _}} -> {id, mode} end), state}
 
   @max_safe_integer 9_007_199_254_740_991
   @messages %{

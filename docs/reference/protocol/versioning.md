@@ -103,6 +103,10 @@ the wrapper's sole send point `#pushVersioned` adds flat `version`. The server's
 best-effort. `wrapper_build_info` is sent after every join/rejoin from the wrapper's own
 generated artifact; it is not inferred from runner identity.
 
+The [wrapper sheet events](channels.md#wrapper-state-sheets) `sheet_target`
+and `report_state` use the same flat version and best-effort receiver
+check. Each join negotiates `state_sheet: "v1"` separately.
+
 The [operator question events](../inter-agent/operator-questions.md#wrapper-channel)
 `operator_question_ask`, `operator_question_revise`,
 `operator_question_withdraw`, `operator_question_read`,

@@ -30,6 +30,7 @@ defmodule KaoiroServerWeb.UnknownEventTest do
         conversation_list_request delivery_ack delivery_policy_applied
         delivery_resync delivery_stage delivery_status_request directory_request
         disconnect_intent envelope history_replay_complete history_reset
+        sheet_target report_state
         operator_question_ask operator_question_withdraw operator_question_read
         operator_question_claim operator_question_accepted operator_question_revise
         peer_session_reset_request replay_ia session_lifecycle session_reset_request

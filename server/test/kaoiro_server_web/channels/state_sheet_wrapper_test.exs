@@ -1,0 +1,327 @@
+defmodule KaoiroServerWeb.StateSheetWrapperTest do
+  use KaoiroServerWeb.ChannelCase, async: false
+  import ExUnit.CaptureLog
+
+  alias KaoiroServer.{
+    AgentStatusLines,
+    DeliveryStates,
+    InterAgentReplyBasis,
+    Matters,
+    Rooms,
+    StateSheets,
+    StateSheetSupervisor,
+    TestTimeouts,
+    TokenDenylist
+  }
+
+  alias KaoiroServerWeb.{WrapperChannel, WrapperSocket}
+
+  @id "sheet.alpha"
+  @read "sheet_target"
+  @write "report_state"
+  @gap "none:room:lobby"
+  @secret "PrivateSheetMarker"
+  @own %{"include_row" => true}
+  @step %{"name" => "Test", "state" => "active"}
+
+  setup do
+    Process.flag(:trap_exit, true)
+    :ok
+  end
+
+  defp join_sheet(id \\ @id, version \\ "v1") do
+    params = %{
+      "persona_id" => "default",
+      "inter_agent_delivery_ack" => "dispatch-v1",
+      "delivery_resync" => "skip-v1",
+      "delivery_generation" => id,
+      "operator_questions" => "v1"
+    }
+
+    params = if version, do: Map.put(params, "state_sheet", version), else: params
+
+    {:ok, caps, s} =
+      WrapperSocket
+      |> socket(nil, %{})
+      |> subscribe_and_join(WrapperChannel, "wrapper:" <> id, params)
+
+    if version == "v1",
+      do: assert(caps["state_sheet"] == "v1"),
+      else: refute(Map.has_key?(caps, "state_sheet"))
+
+    s
+  end
+
+  defp report(revision \\ 0, fields \\ %{}) do
+    %{
+      "target" => @gap,
+      "revision" => revision,
+      "sheet_content" => Map.put_new(fields, "reached", @secret)
+    }
+  end
+
+  defp call(s, event, params), do: push(s, event, Map.put_new(params, "version", "0"))
+
+  defp ok(s, event, params \\ %{}) do
+    assert_reply call(s, event, params), :ok, %{"version" => "0"} = result
+    Map.delete(result, "version")
+  end
+
+  defp error(s, event, params, reason) do
+    assert_reply call(s, event, params), :error, %{version: "0", reason: ^reason} = result
+    Map.drop(result, [:version, :reason])
+  end
+
+  defp pause(run) do
+    pid = Process.whereis(StateSheets)
+    :sys.suspend(pid)
+
+    try do
+      run.(pid)
+    after
+      if Process.alive?(pid), do: :sys.resume(pid)
+    end
+  end
+
+  test "only a declared v1 join can use the commands and peers cannot see the capability" do
+    for v <- [nil, "v2", true] do
+      s = join_sheet(@id, v)
+      for event <- [@read, @write], do: error(s, event, report(), "sheet_unavailable")
+      close(s)
+    end
+
+    s = join_sheet()
+    assert InterAgentReplyBasis.snapshot()[@id] == "legacy"
+    assert InterAgentReplyBasis.sheets?(@id, s.channel_pid)
+    refute InterAgentReplyBasis.sheets?(@id, self())
+    InterAgentReplyBasis.register(@id, s.channel_pid, false, false, false)
+    error(s, @write, report(), "agent_leaving")
+    assert {:ok, %{rows: []}} = StateSheets.read({:room, "lobby"})
+  end
+
+  test "own row only, no public copy, omission preserves the course while [] clears it" do
+    s = join_sheet()
+    assert ok(s, @read, @own) == %{"target" => @gap, "revision" => 0, "row" => nil}
+
+    assert ok(s, @write, report(0, %{"next" => "Check", "course" => [@step]})) == %{
+             "revision" => 1
+           }
+
+    assert ok(s, @read) == %{"target" => @gap, "revision" => 1}
+    assert %{"revision" => 2} = ok(s, @write, report(1))
+    assert %{"row" => row} = ok(s, @read, @own)
+    assert %{"agent_id" => @id, "revision" => 2, "reached" => @secret, "course" => [@step]} = row
+    refute Map.has_key?(row, "next")
+    refute Map.has_key?(row, "text")
+    assert %{"row" => nil, "revision" => 0} = ok(join_sheet("sheet.beta"), @read, @own)
+    assert %{"revision" => 3} = ok(s, @write, report(2, %{"course" => []}))
+    assert %{"row" => %{"course" => []}} = ok(s, @read, @own)
+    assert {:ok, nil} = AgentStatusLines.read_latest(@id)
+  end
+
+  test "a stale report returns only the checked target and own revision" do
+    s = join_sheet()
+    ok(s, @write, report())
+    assert error(s, @write, report(), "stale_revision") == %{target: @gap, revision: 1}
+
+    {:ok, %{"matter" => %{"id" => id}}} =
+      Matters.request("open_matter", %{"room_id" => "lobby", "title" => "Test"})
+
+    assert error(s, @write, report(1), "stale_target") == %{target: id, revision: 0}
+    assert %{"row" => nil} = ok(s, @read, @own)
+  end
+
+  for change <- [:move, :revoke, :rebind] do
+    test "stale hint withheld after #{change} during load" do
+      s = join_sheet()
+      ok(s, @write, report())
+      parent = self()
+      original = :sys.get_state(StateSheets).io
+
+      hold = fn :read_file, args ->
+        send(parent, :reading)
+
+        receive do
+          :go -> original.(:read_file, args)
+        end
+      end
+
+      :sys.replace_state(StateSheets, &%{&1 | io: hold})
+      ref = call(s, @write, report())
+
+      reason =
+        try do
+          assert_receive :reading, TestTimeouts.store_step()
+          invalidate(unquote(change))
+        after
+          send(StateSheets, :go)
+          :sys.replace_state(StateSheets, &%{&1 | io: original})
+        end
+
+      assert_reply ref, :error, payload
+      assert payload == %{version: "0", reason: reason}
+    end
+  end
+
+  defp invalidate(:move) do
+    {:ok, %{room_id: room}} = Rooms.create("Other")
+    {:ok, _} = Rooms.change({:move, @id, room})
+    "stale_target"
+  end
+
+  defp invalidate(:revoke) do
+    TokenDenylist.revoke(@id)
+    "agent_revoked"
+  end
+
+  defp invalidate(:rebind) do
+    DeliveryStates.bind_resync(@id, "new", self())
+    "agent_leaving"
+  end
+
+  test "a pending save does not stall questions or retain the report in the socket" do
+    s = join_sheet()
+
+    ref =
+      pause(fn pid ->
+        ref = call(s, @write, report())
+        error(s, @read, %{}, "sheet_busy")
+        assert %{"questions" => []} = ok(s, "operator_question_read")
+        assigns = :sys.get_state(s.channel_pid).assigns
+        refute inspect(assigns, limit: :infinity) =~ @secret
+        {request, ^pid, _, _, _} = assigns.sheet_request
+        send(s.channel_pid, {:DOWN, request, :process, Process.whereis(Rooms), :noproc})
+        send(s.channel_pid, {:DOWN, make_ref(), :process, pid, :noproc})
+        error(s, @write, report(), "sheet_busy")
+        ref
+      end)
+
+    assert_reply ref, :ok, %{"revision" => 1}
+  end
+
+  test "a superseded join cannot receive a private read or start another save" do
+    s = join_sheet()
+    ok(s, @write, report())
+
+    ref =
+      pause(fn _ ->
+        ref = call(s, @read, @own)
+        error(s, @read, %{}, "sheet_busy")
+        InterAgentReplyBasis.register(@id, self(), false, false, true)
+        ref
+      end)
+
+    assert_reply ref, :error, %{reason: "sheet_unavailable"}
+    error(s, @write, report(1), "agent_leaving")
+  end
+
+  test "no owner differs from an owner lost after a write was queued" do
+    s = join_sheet()
+
+    pause(fn _ ->
+      ref = call(s, @write, report())
+      error(s, @read, %{}, "sheet_busy")
+      :ok = Supervisor.terminate_child(StateSheetSupervisor, StateSheets)
+      assert_reply ref, :error, %{reason: "sheet_change_unconfirmed"}
+    end)
+
+    for c <- [s, join_sheet("sheet.beta")] do
+      error(c, @read, @own, "sheet_unavailable")
+      error(c, @write, report(), "sheet_unavailable")
+      assert %{"questions" => []} = ok(c, "operator_question_read")
+    end
+
+    {:ok, _} = Supervisor.restart_child(StateSheetSupervisor, StateSheets)
+    assert %{"revision" => 0} = ok(s, @read)
+  end
+
+  test "a timed out write may commit but its late reply is discarded" do
+    s = join_sheet()
+
+    ref =
+      pause(fn _ ->
+        ref = call(s, @write, report())
+
+        assert_reply ref,
+                     :error,
+                     %{reason: "sheet_change_unconfirmed"},
+                     9_000 + TestTimeouts.store_step()
+
+        ref
+      end)
+
+    assert %{"revision" => 1} = ok(s, @read)
+    refute_receive %Phoenix.Socket.Reply{ref: ^ref}, 0
+  end
+
+  test "strict fields, byte and item limits and filtered logs" do
+    old = Logger.level()
+    on_exit(fn -> Logger.configure(level: old) end)
+    Logger.configure(level: :debug)
+    s = join_sheet()
+
+    log =
+      capture_log(fn ->
+        for {event, base} <- [{@read, %{}}, {@write, report()}], key <- ["agent_id", "extra"] do
+          assert error(s, event, Map.put(base, key, "VisibleMarker"), "invalid_payload") == %{
+                   field: "unknown_field"
+                 }
+        end
+
+        error(s, @read, %{"include_row" => nil}, "invalid_payload")
+        error(s, @write, report(0, %{"course" => nil}), "invalid_payload")
+        error(s, @write, report(0, %{"next" => nil}), "invalid_payload")
+        error(s, @write, report(0, %{"reached" => "\t"}), "invalid_payload")
+
+        error(
+          s,
+          @read,
+          %{"version" => %{"sheet_content" => @secret}, "include_row" => 0},
+          "invalid_payload"
+        )
+
+        too_many = report(0, %{"course" => List.duplicate(@step, 8)})
+
+        assert error(s, @write, too_many, "too_large") == %{
+                 field: "course",
+                 actual: 8,
+                 limit: 7,
+                 unit: :items
+               }
+
+        exact = String.duplicate("字", 256)
+
+        assert error(s, @write, report(0, %{"reached" => exact <> "x"}), "too_large") == %{
+                 field: "reached",
+                 actual: 769,
+                 limit: 768,
+                 unit: :bytes
+               }
+
+        ok(s, @write, report(0, %{"reached" => exact, "course" => List.duplicate(@step, 7)}))
+        ok(s, @write, report(1))
+        ok(s, @read, @own)
+      end)
+
+    assert log =~ "VisibleMarker"
+    refute log =~ @secret
+  end
+
+  test "owner lost between lookup and send has not received the report" do
+    s = join_sheet()
+    dead = Process.whereis(StateSheets)
+    :ok = Supervisor.terminate_child(StateSheetSupervisor, StateSheets)
+    ref = make_ref()
+
+    # Exercise a real send_request to a dead PID from the joined process.
+    :sys.replace_state(s.channel_pid, fn socket ->
+      id = StateSheets.request(dead, :never_received)
+      timer = Process.send_after(self(), {:sheet_timeout, id}, 9_000)
+      dest = Phoenix.Channel.socket_ref(%{socket | ref: ref})
+      Phoenix.Socket.assign(socket, :sheet_request, {id, dead, :write, dest, timer})
+    end)
+
+    assert_reply ref, :error, %{reason: "sheet_unavailable"}
+    {:ok, _} = Supervisor.restart_child(StateSheetSupervisor, StateSheets)
+  end
+end
