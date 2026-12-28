@@ -50,6 +50,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
   alias KaoiroServerWeb.AgentId
   alias KaoiroServerWeb.DirectoryEligibility
   alias KaoiroServerWeb.PeerConnectivity
+  alias KaoiroServerWeb.SheetAgentEvents
   alias KaoiroServerWeb.SynthEnvelope
 
   # Intercept the operator-initiated revoke broadcast (issue #72) so it
@@ -118,6 +119,8 @@ defmodule KaoiroServerWeb.WrapperChannel do
     "disconnect_intent" => :versioned,
     "directory_request" => :versioned,
     "status_line_set" => :versioned,
+    "sheet_target" => :versioned,
+    "report_state" => :versioned,
     "operator_question_ask" => :versioned,
     "operator_question_revise" => :versioned,
     "operator_question_withdraw" => :versioned,
@@ -184,12 +187,16 @@ defmodule KaoiroServerWeb.WrapperChannel do
       exchanges? =
         params["operator_questions"] == "v1" and params["operator_question_exchanges"] == "v1"
 
-      KaoiroServer.InterAgentReplyBasis.register(
-        agent_id,
-        self(),
-        params["inter_agent_reply_basis"] == "v1",
-        exchanges?
-      )
+      registered =
+        KaoiroServer.InterAgentReplyBasis.register(
+          agent_id,
+          self(),
+          params["inter_agent_reply_basis"] == "v1",
+          exchanges?,
+          params["state_sheet"] == "v1"
+        )
+
+      sheets? = registered == :ok and params["state_sheet"] == "v1"
 
       Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "delivery-policy")
 
@@ -234,6 +241,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
           "operator_questions",
           if(params["operator_questions"] == "v1", do: "v1")
         )
+        |> maybe_put_optional_field("state_sheet", if(sheets?, do: "v1"))
         |> maybe_put_optional_field("operator_question_exchanges", if(exchanges?, do: "v1"))
         |> maybe_put_optional_field(
           "work_control",
@@ -261,6 +269,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
        |> assign(:delivery_generation, generation)
        |> assign(:delivery_incarnation, incarnation)
        |> assign(:delivery_binding_token, binding_token)
+       |> assign(:state_sheet, sheets?)
        |> assign(:operator_question_exchanges, exchanges?)
        |> assign(:operator_questions, params["operator_questions"] == "v1")
        |> assign(:work_control, params["work_control"] == "v1")
@@ -363,6 +372,16 @@ defmodule KaoiroServerWeb.WrapperChannel do
         result when result in [:deleted, :duplicate_waiter] -> {:stop, :shutdown, socket}
         {:ok, socket} -> {:noreply, socket}
       end
+    end
+  end
+
+  def handle_info({:sheet_timeout, id}, socket), do: SheetAgentEvents.finish(socket, id, :timeout)
+  def handle_info({[:alias | id], _} = msg, socket), do: SheetAgentEvents.finish(socket, id, msg)
+
+  def handle_info({:DOWN, id, :process, pid, _} = msg, socket) do
+    case socket.assigns[:sheet_request] do
+      {^id, ^pid, _, _, _} -> SheetAgentEvents.finish(socket, id, msg)
+      _ -> {:noreply, socket}
     end
   end
 
@@ -867,6 +886,12 @@ defmodule KaoiroServerWeb.WrapperChannel do
       :unavailable -> {:reply, {:error, %{reason: "directory_unavailable"}}, socket}
     end
   end
+
+  defp handle_wrapper_in("sheet_target", payload, socket),
+    do: SheetAgentEvents.request(socket, delivery_owner(socket), :read, payload)
+
+  defp handle_wrapper_in("report_state", payload, socket),
+    do: SheetAgentEvents.request(socket, delivery_owner(socket), :write, payload)
 
   defp handle_wrapper_in("operator_question_ask", payload, socket),
     do: question_request(socket, :ask, payload)
@@ -3995,6 +4020,11 @@ defmodule KaoiroServerWeb.WrapperChannel do
   # A wrapper already authenticated for this topic may be an older build, so
   # absence and mismatch warn but never block its existing control flow.
   defp warn_on_wrapper_version_mismatch(%{"version" => "0"}, _event), do: :ok
+
+  defp warn_on_wrapper_version_mismatch(%{"version" => _}, event)
+       when event in ["sheet_target", "report_state"] do
+    Logger.warning("#{event}: wrapper declared protocol version [FILTERED], accepting as 0")
+  end
 
   defp warn_on_wrapper_version_mismatch(%{"version" => version}, event) do
     Logger.warning(

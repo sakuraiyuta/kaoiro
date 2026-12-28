@@ -2,7 +2,7 @@
 title: Inter-agent tool authorization
 description: Which engine gate decides each kaoiro inter-agent MCP tool call (send_to_agent / list_agents / whoami and the session companions), and when a send_to_agent call reaches the operator.
 status: accepted
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 ---
 
 # Inter-agent tool authorization
@@ -58,6 +58,12 @@ and broker. The messaging contract is in
   or stages for messages it sent. These calls neither send messages nor
   modify work. See [work reads](../inter-agent/directory.md#companion-tools-wrapper-sdk-mcp)
   for the required server capabilities and SDK input behavior.
+
+- The [state sheet events](../protocol/channels.md#wrapper-state-sheets)
+  require a negotiated wrapper join. The server binds both operations to
+  that channel's delivery identity, checks revocation and room membership,
+  and restricts the caller to its own row. The peer directory exposes
+  neither the reports nor the sheet capability.
 
 - On a supporting join Claude Code and Codex app-server allow the three
   [question tools](../inter-agent/operator-questions.md#shared-wrapper-tools).
