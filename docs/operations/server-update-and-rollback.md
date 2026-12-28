@@ -608,6 +608,11 @@ and the entire `state_sheets` directory when present. A full restore
 can replace or remove matter records and reports. Never recover either
 store from a leftover staging file in the archive.
 
+Allow for one sheet file per reported matter. The CLI reads up to 64 MiB
+of verbose listing output, independent of compressed archive size.
+Check the expected listing size before stopping a server with a large
+history. Integrity-only traversals discard the names.
+
 Full-traversal `tar tvzf` verification (never `| head`, whose exit status
 would come from `head` and mask a corrupt archive); `required_entries`
 recorded from that same listing, so the recorded set is provably what the

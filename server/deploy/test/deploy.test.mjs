@@ -1139,6 +1139,7 @@ function observeDeployChildren(records, fn, beforeExec = () => {}) {
       let profile;
       try { profile = childEnvironmentProfile(env); } catch { profile = "raw"; }
       records.push({ file, args: [...args], profile, path: env.PATH, locale: env.LC_ALL,
+        stdout: options?.stdio?.[1],
         homePresent: typeof env.HOME === "string" && env.HOME.length > 0,
         homeMatches: !process.env.HOME || env.HOME === process.env.HOME,
         sentinel: Object.hasOwn(env, "KAOIRO_CHILD_SENTINEL"), token: Object.hasOwn(env, "GH_TOKEN"),
@@ -3562,6 +3563,31 @@ test("tar listing for the rollback restore verification runs under LC_ALL=C, wha
   assert.ok(calls.every((call) => call.path === CHILD_PATH), "every listing must resolve through the authority profile's PATH");
 });
 
+test("archive listing retains more than 10,000 state sheet files", () => {
+  const dir = mkdtempSync(join(tmpdir(), "kaoiro-archive-sheets-"));
+  try {
+    const sheets = join(dir, "state_sheets");
+    mkdirSync(sheets, { mode: 0o700 });
+    const names = new Set();
+    for (let i = 0; i < 10_001; i++) {
+      const id = "00000000-0000-4000-8000-" + String(i).padStart(12, "0");
+      const file = "m-" + id + ".json";
+      writeFileSync(join(sheets, file), "{}", { mode: 0o600 });
+      names.add("state_sheets/" + file);
+    }
+    const archive = join(dir, "archive.tar.gz");
+    execFileSync("tar", ["czf", archive, "-C", dir, "state_sheets"]);
+    const listing = listArchiveVerbose(archive);
+    assert.ok(Buffer.byteLength(listing) > 1024 * 1024);
+    const entries = parseTarEntries(listing);
+    assert.equal(entries.length, names.size + 1);
+    names.add("state_sheets");
+    assert.deepEqual(new Set(entries.map(e => e.path)), names);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("archive listing uses the authority profile and excludes arbitrary caller environment values", () => {
   const dir = mkdtempSync(join(tmpdir(), "kaoiro-711-authority-"));
   const priorSentinel = process.env[AUTHORITY_SENTINEL];
@@ -5297,6 +5323,9 @@ test("runRollback (destructive) runs the full stop/forensic/restore/retag/up/hea
   assert.equal(basename(tarCalls[0][1]), "archive.tar.gz");
   assert.deepEqual(tarCalls[1], ["tzf", join(dir, "rollback-forensic.tar.gz")]);
   assert.deepEqual(tarCalls[2], ["tzf", tarCalls[0][1]]);
+  for (const call of children.filter(call => call.file === "tar")) {
+    assert.equal(call.stdout, "ignore");
+  }
   assert.ok(children.some(call => call.file === curlBin));
   assertPreparedChildren(children);
   assert.equal(result.destructive, true);
