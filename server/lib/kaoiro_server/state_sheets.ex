@@ -32,6 +32,9 @@ defmodule KaoiroServer.StateSheets do
   defp call(server, request) do
     GenServer.call(server, request, 5_000)
   catch
+    :exit, {:noproc, _} ->
+      {:error, :sheet_unavailable}
+
     :exit, _ ->
       case request do
         {:agent, _, {:report, _}} -> {:error, :sheet_change_unconfirmed}
@@ -54,9 +57,11 @@ defmodule KaoiroServer.StateSheets do
       io: Keyword.get(opts, :io, &apply(:file, &1, &2)),
       matters: Keyword.get(opts, :matters, Matters),
       announce: Keyword.get(opts, :announce, &broadcast/1),
+      failed_loads: MapSet.new(),
       retired: MapSet.new()
     }
 
+    Logger.info("state_sheets owner started")
     publish(state, :state_sheet_reset)
     {:ok, state}
   end
@@ -68,6 +73,13 @@ defmodule KaoiroServer.StateSheets do
   @impl true
   def handle_call(request, _, state) do
     case run(request, state) do
+      {:load_failed, path} ->
+        unless MapSet.member?(state.failed_loads, path),
+          do: Logger.error("state_sheets load failed")
+
+        {:reply, {:error, :sheet_unavailable},
+         %{state | failed_loads: MapSet.put(state.failed_loads, path)}}
+
       {:retire, path, key} ->
         Logger.error("state_sheets rename unconfirmed")
         publish(state, {:state_sheet_unavailable, key})
@@ -119,7 +131,11 @@ defmodule KaoiroServer.StateSheets do
   defp load(state, key) do
     path = StateSheetFile.path(state.dir, key)
     if MapSet.member?(state.retired, path), do: refuse(:sheet_unavailable)
-    StateSheetFile.load(path, key, state.io)
+
+    case StateSheetFile.load(path, key, state.io) do
+      {:error, :sheet_unavailable} -> {:load_failed, path}
+      result -> result
+    end
   end
 
   defp report(state, binding, {room, target} = key, rooms, rows, report) do
