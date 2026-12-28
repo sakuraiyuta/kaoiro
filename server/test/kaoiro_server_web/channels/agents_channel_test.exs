@@ -621,12 +621,10 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
 
     def init(test), do: {:ok, test}
 
-    # Reads back nothing, or with `:partial` everything except the picks.
+    # Reads back nothing, or the record without the key named by `:lose`.
     def handle_call({:get, _id}, _from, test) do
-      {cwd, engine, snapshot} = Process.get(:seed, {nil, nil, nil})
-      kept = Map.drop(snapshot || %{}, ["model", "antigravity_launch"])
-      pointer = %{session_id: nil, cwd: cwd, engine: engine, snapshot: kept}
-      {:reply, if(Process.get(:reads) == :partial and snapshot != nil, do: pointer), test}
+      {lost, seed} = {Process.get(:lost), Process.get(:seed)}
+      {:reply, if(lost && seed, do: Map.update!(seed, :snapshot, &lose(&1, lost))), test}
     end
 
     def handle_call({:ensure, id, _policy}, _from, test) do
@@ -640,15 +638,22 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     end
 
     def handle_cast({:record, id, nil, cwd, engine, snapshot}, test) do
-      Process.put(:seed, {cwd, engine, snapshot})
-      send(test, {:attempted_seed, id, engine, snapshot})
+      Process.put(:seed, %{session_id: nil, cwd: cwd, engine: engine, snapshot: snapshot})
+      seed = if snapshot, do: {:attempted_snapshot, id, snapshot}, else: {:attempted_seed, id}
+      send(test, seed)
+      send(test, {:attempted_launch, id, engine, snapshot})
       {:noreply, test}
     end
 
-    def handle_cast({:reads, reads}, test) do
-      Process.put(:reads, reads)
+    def handle_cast({:lose, key}, test) do
+      Process.put(:lost, key)
       {:noreply, test}
     end
+
+    defp lose(%{"antigravity_launch" => launch}, key) when key != "antigravity_launch",
+      do: %{"antigravity_launch" => Map.delete(launch, key)}
+
+    defp lose(snapshot, key), do: Map.delete(snapshot, key)
   end
 
   for failed_store <- [SessionPointers, KaoiroServer.DeliveryPolicies] do
@@ -672,35 +677,27 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
         "room_id" => room
       }
 
-      model = %{"model" => "small"}
-
-      for {reads, picks, saved} <- [
-            {:partial, model, Map.put(model, "model_source", "launch")},
-            {:nothing, %{}, nil}
-          ] do
-        GenServer.cast(@failed_store, {:reads, reads})
-        ref = push(operator, "spawn", Map.merge(payload, picks))
-        id = assert_launch_rollback(@failed_store, ref, saved)
-        refute_broadcast "spawn", _
-        assert AgentDirectory.get(id) == nil
-        assert {:ok, %{members: members}} = Rooms.snapshot()
-        refute Map.has_key?(members, id)
-        refute id in AgentActivity.pending_ids()
-        refute TokenDenylist.revoked?(id)
-      end
+      ref = push(operator, "spawn", payload)
+      id = assert_launch_rollback(@failed_store, ref)
+      refute_broadcast "spawn", _
+      assert AgentDirectory.get(id) == nil
+      assert {:ok, %{members: members}} = Rooms.snapshot()
+      refute Map.has_key?(members, id)
+      refute id in AgentActivity.pending_ids()
+      refute TokenDenylist.revoked?(id)
     end
   end
 
-  defp assert_launch_rollback(SessionPointers, ref, saved) do
+  defp assert_launch_rollback(SessionPointers, ref) do
     assert_reply ref, :error, %{reason: "persistence_failed"}
-    assert_receive {:attempted_seed, id, "sample-engine", ^saved}
+    assert_receive {:attempted_seed, id}
     assert_receive {:rolled_back, ^id}
     assert {:ok, nil} = KaoiroServer.DeliveryPolicies.get(id)
     assert :dets.lookup(KaoiroServer.DeliveryPolicies, {:counter, id}) == []
     id
   end
 
-  defp assert_launch_rollback(KaoiroServer.DeliveryPolicies, ref, _saved) do
+  defp assert_launch_rollback(KaoiroServer.DeliveryPolicies, ref) do
     assert_reply ref, :error, %{reason: "policy_unknown"}
     assert_receive {:delivery_seed, id, %{engine: "sample-engine", cwd: "/home/user/proj"}}
     assert SessionPointers.get(id) == nil
@@ -708,11 +705,10 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     id
   end
 
-  test "a bundled launch rolls back when its pointer cannot be confirmed" do
+  test "Codex and Antigravity roll back when permission seeding cannot be confirmed" do
     alias KaoiroServer.{AgentActivity, Rooms}
     host = "launch-rollback"
-    engines = ~w(claude-code codex antigravity grok muse)
-    register_host(host, capabilities: engines)
+    register_host(host, capabilities: ["codex", "antigravity"])
     operator = join_as(:operator)
     @endpoint.subscribe("runner:" <> host)
     {:ok, %{room_id: room}} = Rooms.create("Launch room")
@@ -720,37 +716,222 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     on_exit(fn -> Supervisor.restart_child(KaoiroServer.Supervisor, SessionPointers) end)
     start_supervised!({FailingLaunchStore, {SessionPointers, self()}})
 
-    for {reads, asked} <- [
-          {:partial, %{"room_id" => room, "model" => "small"}},
-          {:nothing, %{"room_id" => room}},
-          {:nothing, %{}}
-        ],
-        engine <- engines do
-      GenServer.cast(SessionPointers, {:reads, reads})
-      asked = Map.put(asked, "sandbox", "read-only")
-      ref = push(operator, "spawn", Map.merge(launch(host, engine), asked))
-      assert_reply(ref, :error, %{reason: "persistence_failed"})
-      assert_receive {:attempted_seed, id, ^engine, attempted}
-      attempted = attempted || %{}
-      assert Map.has_key?(attempted, "antigravity_launch") == (engine == "antigravity")
-      seed = Map.get(attempted, "antigravity_launch", attempted)
-      assert seed["model"] == asked["model"]
-      sandbox = if engine in ~w(codex antigravity grok), do: "read-only"
-      assert seed["sandbox"] == sandbox
-      assert_receive {:rolled_back, ^id}
-      refute_broadcast("spawn", _)
-      assert AgentDirectory.get(id) == nil
-      assert {:ok, %{members: members}} = Rooms.snapshot()
-      refute Map.has_key?(members, id)
-      refute id in AgentActivity.pending_ids()
-      assert TokenDenylist.revoked?(id)
-      assert :dets.lookup(KaoiroServer.DeliveryPolicies, {:settings, id}) == []
-    end
+    ref =
+      push(operator, "spawn", %{
+        "host_id" => host,
+        "engine" => "codex",
+        "persona" => "ao",
+        "cwd" => "/home/user/proj",
+        "room_id" => room,
+        "sandbox" => "read-only"
+      })
+
+    assert_reply(ref, :error, %{reason: "persistence_failed"})
+    assert_receive {:attempted_snapshot, id, %{"sandbox" => "read-only"}}
+    assert_receive {:rolled_back, ^id}
+    refute_broadcast("spawn", _)
+    assert AgentDirectory.get(id) == nil
+    assert {:ok, %{members: members}} = Rooms.snapshot()
+    refute Map.has_key?(members, id)
+    refute id in AgentActivity.pending_ids()
+    assert TokenDenylist.revoked?(id)
+    assert :dets.lookup(KaoiroServer.DeliveryPolicies, {:settings, id}) == []
+
+    assert_reply push(operator, "spawn", launch(host, "antigravity")), :error, %{
+      reason: "persistence_failed"
+    }
+
+    assert_receive {:attempted_snapshot, failed, %{"antigravity_launch" => _}}
+    assert_receive {:attempted_launch, ^failed, "antigravity", _}
+    assert_receive {:rolled_back, ^failed}
+    refute_broadcast "spawn", _
+    assert TokenDenylist.revoked?(failed)
+    assert AgentDirectory.get(failed) == nil
   end
 
   test "bundled spawns confirm launch pointers before notifying the runner" do
     engines = ~w(claude-code codex antigravity grok muse)
     host = "bundled-order"
+    register_host(host, capabilities: engines)
+    operator = join_as(:operator)
+    pid = operator.channel_pid
+
+    calls = [
+      {KaoiroServer.DeliveryPolicies, :ensure, 2},
+      {KaoiroServerWeb.Endpoint, :broadcast, 3},
+      {SessionPointers, :record_launch, 4},
+      {SessionPointers, :record, 4},
+      {SessionPointers, :record_snapshot, 4}
+    ]
+
+    for mfa <- calls do
+      :erlang.trace_pattern(mfa, true, [])
+    end
+
+    fetch = {SessionPointers, :fetch, 1}
+    :erlang.trace_pattern(fetch, [{:_, [], [{:return_trace}]}], [])
+
+    :erlang.trace(pid, true, [:call, :arity, {:tracer, self()}])
+
+    try do
+      for engine <- [nil | engines] do
+        assert_reply push(operator, "spawn", %{
+                       "host_id" => host,
+                       "engine" => engine,
+                       "persona" => "ao",
+                       "cwd" => "/home/user/proj"
+                     }),
+                     :ok,
+                     %{"agent_id" => id}
+
+        [ensure, broadcast, record_launch | _] = calls
+
+        pointer_kind =
+          case engine do
+            "codex" -> :codex_pointer
+            "antigravity" -> :antigravity_pointer
+            engine when engine in [nil, "claude-code"] -> :claude_pointer
+            other -> {:pointer, other}
+          end
+
+        order = [ensure, record_launch, fetch, pointer_kind, broadcast]
+
+        for expected <- order do
+          assert_receive message when elem(message, 0) == :trace and elem(message, 1) == pid
+
+          case message do
+            {:trace, ^pid, :call, actual} ->
+              assert actual == expected
+
+            {:trace, ^pid, :return_from, ^fetch, {:ok, pointer}} ->
+              assert expected == pointer_kind
+              assert pointer.session_id == nil
+              assert pointer.cwd == "/home/user/proj"
+
+              case expected do
+                {:pointer, other} ->
+                  assert pointer.engine == other
+
+                :claude_pointer ->
+                  assert pointer.engine == "claude-code"
+
+                :antigravity_pointer ->
+                  assert pointer.engine == "antigravity"
+                  assert %{"antigravity_launch" => %{}} = pointer.snapshot
+
+                :codex_pointer ->
+                  assert pointer.engine == "codex"
+
+                  assert pointer.snapshot == %{
+                           "sandbox" => "workspace-write",
+                           "network_access" => false
+                         }
+              end
+          end
+        end
+
+        expected_engine = engine || "claude-code"
+        assert %{engine: ^expected_engine} = SessionPointers.get(id)
+        assert SessionPointers.get(id).session_id == nil
+      end
+    after
+      :erlang.trace(pid, false, [:call])
+      for mfa <- [fetch | calls], do: :erlang.trace_pattern(mfa, false, [])
+    end
+  end
+
+  # The launches above pick no model. The ones below add the picks, and the
+  # incomplete records the store can hand back for them.
+  for {failed_store, lost} <- [
+        {SessionPointers, nil},
+        {SessionPointers, "model"},
+        {KaoiroServer.DeliveryPolicies, nil}
+      ] do
+    @failed_store failed_store
+    @lost lost
+    test "external launch with a model rolls back: #{inspect(failed_store)}, lost #{inspect(lost)}" do
+      {operator, room} = failing_launches("external-model", @failed_store)
+      external_host("external-model", ["spawn"])
+      GenServer.cast(@failed_store, {:lose, @lost})
+      picks = %{"room_id" => room, "model" => "small"}
+      launch = Map.merge(launch("external-model", "sample-engine"), picks)
+      ref = push(operator, "spawn", launch)
+
+      id =
+        if @failed_store == SessionPointers do
+          assert_reply ref, :error, %{reason: "persistence_failed"}
+          saved = %{"model" => "small", "model_source" => "launch"}
+          assert_receive {:attempted_launch, id, "sample-engine", ^saved}
+          assert_receive {:rolled_back, ^id}
+          assert {:ok, nil} = KaoiroServer.DeliveryPolicies.get(id)
+          id
+        else
+          assert_launch_rollback(@failed_store, ref)
+        end
+
+      assert_launch_forgotten(id)
+      refute TokenDenylist.revoked?(id)
+    end
+  end
+
+  for {read, lost} <- [{"nothing", [nil]}, {"a part", ~w(model sandbox antigravity_launch)}] do
+    @lost lost
+    test "every bundled launch rolls back when the store reads back #{read}" do
+      engines = ~w(claude-code codex antigravity grok muse)
+      register_host("bundled-rollback", capabilities: engines)
+      {operator, room} = failing_launches("bundled-rollback", SessionPointers)
+
+      for engine <- [nil | engines],
+          room <- [%{}, %{"room_id" => room}],
+          model <- [%{}, %{"model" => "small"}],
+          sandbox <- [%{}, %{"sandbox" => "read-only"}],
+          lost <- @lost,
+          stores_permissions = engine in ~w(codex antigravity grok),
+          lost != "model" or model != %{},
+          lost != "sandbox" or stores_permissions,
+          lost != "antigravity_launch" or engine == "antigravity" do
+        GenServer.cast(SessionPointers, {:lose, lost})
+        asked = room |> Map.merge(model) |> Map.merge(sandbox)
+        ref = push(operator, "spawn", Map.merge(launch("bundled-rollback", engine), asked))
+        assert_reply ref, :error, %{reason: "persistence_failed"}
+        saved_engine = engine || "claude-code"
+        assert_receive {:attempted_launch, id, ^saved_engine, saved}
+        saved = saved || %{}
+        assert Map.has_key?(saved, "antigravity_launch") == (engine == "antigravity")
+        saved = Map.get(saved, "antigravity_launch", saved)
+        assert saved["model"] == asked["model"]
+        default = if stores_permissions, do: "workspace-write"
+        assert saved["sandbox"] == if(stores_permissions, do: asked["sandbox"]) || default
+        assert_receive {:rolled_back, ^id}
+        assert_launch_forgotten(id)
+        assert TokenDenylist.revoked?(id)
+        assert :dets.lookup(KaoiroServer.DeliveryPolicies, {:settings, id}) == []
+      end
+    end
+  end
+
+  defp failing_launches(host, store) do
+    operator = join_as(:operator)
+    @endpoint.subscribe("runner:" <> host)
+    {:ok, %{room_id: room}} = KaoiroServer.Rooms.create("Launch room")
+    :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, store)
+    on_exit(fn -> Supervisor.restart_child(KaoiroServer.Supervisor, store) end)
+    start_supervised!({FailingLaunchStore, {store, self()}})
+    {operator, room}
+  end
+
+  # The channel would have broadcast before its reply, so no wait is needed.
+  defp assert_launch_forgotten(id) do
+    refute_broadcast "spawn", _, 0
+    assert AgentDirectory.get(id) == nil
+    assert {:ok, %{members: members}} = KaoiroServer.Rooms.snapshot()
+    refute Map.has_key?(members, id)
+    refute id in KaoiroServer.AgentActivity.pending_ids()
+  end
+
+  test "bundled spawns with a model confirm launch pointers first" do
+    engines = ~w(claude-code codex antigravity grok muse)
+    host = "bundled-model-order"
     register_host(host, capabilities: engines)
     operator = join_as(:operator)
     pid = operator.channel_pid
@@ -775,8 +956,8 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     :erlang.trace(pid, true, [:call, :arity, {:tracer, self()}])
 
     try do
-      for engine <- [nil | engines], picks <- [%{"model" => "small"}, %{}] do
-        launch = Map.merge(launch(host, engine), picks)
+      for engine <- [nil | engines] do
+        launch = Map.put(launch(host, engine), "model", "small")
         assert_reply push(operator, "spawn", launch), :ok, %{"agent_id" => id}
         saved = SessionPointers.get(id)
         expected_engine = engine || "claude-code"
