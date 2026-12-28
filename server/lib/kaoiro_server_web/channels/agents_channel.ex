@@ -906,7 +906,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
            :ok <- check_relay_size(relayed),
            :ok <- require_instruction_recipient(agent_id) do
         # Before the broadcast: a read the agent makes because of this
-        # instruction must find it recorded.
+        # instruction then finds it recorded. If Rooms is down it is lost.
         Rooms.instructed(agent_id, socket.assigns.client_features)
         KaoiroServerWeb.Endpoint.broadcast("wrapper:#{agent_id}", "instruction", relayed)
 
