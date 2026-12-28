@@ -1237,7 +1237,7 @@ on `KAOIRO_AGENT_STATUS_LINES_PATH` shows it between starts.
 
 For [operator questions](../reference/inter-agent/operator-questions.md),
 start or restore the agent on a supporting wrapper and server. To allow these
-tools automatically with an explicit list, include `mcp__kaoiro__leave_question`,
+tools automatically for a Claude Code peer with an explicit list, include `mcp__kaoiro__leave_question`,
 `mcp__kaoiro__withdraw_question` and `mcp__kaoiro__my_questions`.
 
 The status line tools are in the Claude wrapper's default auto-allow set, and
