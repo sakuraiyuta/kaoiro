@@ -2,14 +2,15 @@
 title: Session pointer cwd recovery
 description: Audit launch directories and explicitly repair a confirmed session pointer without replacing its session or settings.
 status: accepted
-last_updated: 2026-12-16
+last_updated: 2026-12-28
 related: [ADR-0014, issue-480]
 ---
 
 # Session pointer cwd recovery
 
 Restore uses the launch cwd stored in `SessionPointers`. Envelope reports update
-the latest session ID and engine while retaining that cwd; a first reported cwd
+the latest session ID and, except for external and Grok launches, the engine
+while retaining that cwd; a first reported cwd
 fills an unseeded pointer. Explicit spawn seeds and maintenance writes can replace
 the cwd. Restore, disconnected resume, and implicit session enumeration use the
 pointer's launch cwd. Runner allowlist membership is an exact match.
