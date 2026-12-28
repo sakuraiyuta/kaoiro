@@ -138,12 +138,16 @@ Room membership grants no access. Matter data never affects routing.
   reset it is checked once, after authority, as the reset paragraph below
   states.
 - MUST: Gate room management (`create_room`, `rename_room`, `delete_room`,
-  `move_agent` and the two previews) on the operator role at the channel
+  `set_room_representative`, `move_agent` and the two previews) on the operator role at the channel
   entry, and likewise the `room_id` of a launch — the one request whose room
   the server does read, because it comes from the operator rather than from
   an agent ([ADR-0073](../../adr/0073-initial-room-at-launch.md),
   [issue #1081](https://github.com/sakuraiyuta/kaoiro/issues/1081)). It is
   consumed by the server and never forwarded to the runner or the wrapper.
+- MUST: Check the live role again before sending the choice in a reply.
+  Send room snapshots only while the live and joined roles match.
+  Representatives are display metadata. They grant no authority over
+  messages, resets or work and never appear on viewer or agent routes.
 - Rooms prevent a message from reaching the wrong team. They are not a
   boundary against a hostile agent: when the store cannot be read at start,
   every agent is in the lobby.

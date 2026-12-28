@@ -24,7 +24,8 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
   alias KaoiroServerWeb.{AgentId, AgentsChannel, WrapperChannel}
 
   @operator %{"kind" => "user", "id" => "operator"}
-  @management ~w(create_room rename_room delete_room move_agent preview_room_move preview_room_delete)
+  @choose "set_room_representative"
+  @management ~w(set_room_representative create_room rename_room delete_room move_agent preview_room_move preview_room_delete)
 
   setup do
     Application.put_env(:kaoiro_server, :client_tokens, "tok-operator:operator,tok-viewer:viewer")
@@ -158,6 +159,7 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
       {:messages, messages} = Process.info(pid, :messages)
 
       Enum.any?(messages, fn
+        {:"$gen_call", _caller, ^tag} -> true
         {:"$gen_call", _caller, request} when is_tuple(request) -> elem(request, 0) == tag
         _other -> false
       end)
@@ -278,10 +280,125 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
     assert_reply ref, :error, %{reason: "room_mismatch"}
   end
 
+  defp choice(agent, room \\ "lobby"),
+    do: %{"version" => "0", "room_id" => room, "agent_id" => agent}
+
+  defp assert_choice(socket, agent) do
+    ref = socket.join_ref
+
+    assert_receive %Phoenix.Socket.Message{
+                     event: "rooms_snapshot",
+                     join_ref: ^ref,
+                     payload: %{"rooms" => [%{"representative_agent_id" => ^agent} | _]}
+                   },
+                   slow()
+  end
+
+  test "a choice reaches both pages in save order, including after a timeout", ctx do
+    Application.put_env(:kaoiro_server, :client_tokens, "tok-operator:operator,tok-admin:admin")
+    peer(ctx.a)
+    AgentDirectory.record(ctx.b, "default", "Offline")
+    a = client(:operator)
+    b = client(:admin)
+    for page <- [a, b], do: assert_choice(page, nil)
+    :ok = :sys.suspend(Rooms)
+
+    assert_reply push(a, @choose, choice(ctx.a)),
+                 :error,
+                 %{reason: "room_change_unconfirmed"},
+                 slow()
+
+    :ok = :sys.resume(Rooms)
+    assert_reply push(b, @choose, choice(ctx.b)), :ok, saved
+    assert saved == %{"room_id" => "lobby", "representative_agent_id" => ctx.b}
+    for page <- [a, b], do: :sys.get_state(page.channel_pid)
+
+    for page <- [a, b] do
+      ref = page.join_ref
+
+      for expected <- [ctx.a, ctx.b] do
+        assert_receive %Phoenix.Socket.Message{
+                         event: "rooms_snapshot",
+                         join_ref: ^ref,
+                         payload: payload
+                       },
+                       slow()
+
+        assert hd(payload["rooms"])["representative_agent_id"] == expected
+      end
+    end
+
+    assert_reply push(a, @choose, choice(nil)), :ok, %{"representative_agent_id" => nil}
+    for page <- [a, b], do: assert_choice(page, nil)
+  end
+
+  test "only explicit null clears and only a known member can be chosen", ctx do
+    wrapper = peer(ctx.a)
+    operator = client(:operator)
+    room = create_room(operator, "R")
+    assert_reply push(operator, @choose, choice(ctx.a)), :ok
+    assert_reply push(wrapper, @choose, choice(nil)), :error, %{reason: "unknown_event"}
+
+    for {payload, reason} <- [
+          {Map.delete(choice(nil), "agent_id"), "invalid_payload"},
+          {Map.put(choice(nil), "extra", nil), "invalid_payload"},
+          {Map.delete(choice(nil), "room_id"), "missing_room_id"},
+          {choice(0), "missing_agent_id"},
+          {choice("*"), "invalid_agent_id"},
+          {choice(ctx.c), "unknown_agent"},
+          {choice(ctx.a, room), "room_mismatch"},
+          {choice(nil, "missing"), "unknown_room"},
+          {choice(String.duplicate("a", 131_072)), "payload_too_large"}
+        ] do
+      assert_reply push(operator, @choose, payload), :error, %{reason: ^reason}
+    end
+
+    assert_choice(client(:operator), ctx.a)
+  end
+
+  test "a join racing a save receives the change after its initial read", ctx do
+    :sys.suspend(Rooms)
+    # ChannelTest reads the channel socket after join, behind :after_join.
+    race =
+      Task.async(fn ->
+        await_queued(Rooms, :snapshot)
+        save = Task.async(fn -> Rooms.nominate("lobby", ctx.a) end)
+        await_queued(Rooms, :save)
+        :sys.resume(Rooms)
+        Task.await(save)
+      end)
+
+    page = client(:operator)
+    assert {:ok, _} = Task.await(race)
+    assert_choice(page, nil)
+    assert_choice(page, ctx.a)
+  end
+
+  test "demotion after admission suppresses the choice reply and push", ctx do
+    peer(ctx.a)
+    page = client(:operator)
+    assert_choice(page, nil)
+    @endpoint.subscribe(page.assigns.socket_id)
+    :sys.suspend(Rooms)
+    ref = push(page, @choose, choice(ctx.a))
+    await_queued(Rooms, :save)
+    Application.put_env(:kaoiro_server, :client_tokens, "tok-operator:viewer")
+    :sys.resume(Rooms)
+    assert_reply ref, :error, %{reason: "forbidden"}
+    assert_broadcast "disconnect", _
+    :sys.get_state(page.channel_pid)
+    assert {:ok, %{representatives: %{"lobby" => chosen}}} = Rooms.snapshot()
+    assert chosen == ctx.a
+    assert rooms_snapshots() == []
+    assert_reply push(page, @choose, choice(nil)), :error, %{reason: "forbidden"}
+    assert {:ok, %{representatives: %{"lobby" => ^chosen}}} = Rooms.snapshot()
+  end
+
   test "with no room in use everyone is in the lobby and messages flow", ctx do
     sa = peer(ctx.a)
     AgentDirectory.record(ctx.b, "default", "B")
     _sb = peer(ctx.b)
+    {:ok, _} = Rooms.nominate("lobby", ctx.b)
     _operator = client(:operator)
 
     assert_push "rooms_snapshot", %{
@@ -306,8 +423,10 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
            }
 
     assert_reply push(sa, "directory_request", %{"version" => "0", "scope" => "self"}), :ok, %{
-      "self" => %{"room" => %{"id" => "lobby", "name" => nil}}
+      "self" => %{"room" => own_room}
     }
+
+    assert own_room == target["room"]
   end
 
   test "the admin snapshot drops times before displacing memberships", ctx do
@@ -319,9 +438,30 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
     assert row["created_at_ms"] == saved.created_at_ms[id]
     assert members[ctx.a] == "lobby"
 
+    original = %{"rooms" => [lobby, row], "memberships" => members}
+
+    left =
+      KaoiroServer.TransportLimits.push_payload_budget("agents:lobby", "rooms_snapshot", original)
+
+    for extra <- [0, 1] do
+      name = String.duplicate("R", left + 1 + extra)
+      @endpoint.broadcast("agents:lobby", "rooms_snapshot", put_in(saved.rooms[id], name))
+      assert_push "rooms_snapshot", view, slow()
+      expected = [lobby, %{row | "name" => name}]
+
+      assert view["rooms"] ==
+               if(extra == 0,
+                 do: expected,
+                 else: Enum.map(expected, &Map.delete(&1, "representative_agent_id"))
+               )
+
+      assert view["memberships"] == members
+      refute view["snapshot_incomplete"]
+    end
+
     # Pad one name until the original payload plus its marker just fits.
     base = %{
-      "rooms" => Enum.map([lobby, row], &Map.delete(&1, "created_at_ms")),
+      "rooms" => Enum.map([lobby, row], &Map.take(&1, ["id", "name"])),
       "memberships" => members,
       "snapshot_incomplete" => true
     }
@@ -497,6 +637,7 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
       "payload" => %{"to" => ^b, "notice_type" => "room_changed"}
     }
 
+    refute body =~ "representative"
     # The rule holds in both directions, and no field a wrapper sends bends it.
     for {socket, from, to} <- [{sa, a, b}, {sb, b, a}] do
       {ref, cid} = send_ia(socket, from, to, %{}, %{"room" => %{"id" => "lobby"}})
@@ -556,6 +697,8 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
 
     blue = create_room(operator, "Blue")
     move(operator, ctx.a, blue)
+    assert_reply push(operator, @choose, choice(ctx.a, blue)), :ok
+    assert_reply push(operator, @choose, choice(ctx.b)), :ok
     # The move's notices are in the mailbox before the sends below are judged.
     for socket <- [sa, sb, operator], do: :sys.get_state(socket.channel_pid)
     flush_envelopes()
@@ -846,6 +989,7 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
     viewer = client(:viewer)
     blue = create_room(operator, "Blue")
     move(operator, ctx.a, blue)
+    assert_reply push(operator, @choose, choice(offline)), :ok
     for socket <- [operator, viewer], do: :sys.get_state(socket.channel_pid)
 
     {operator_views, viewer_views} =
@@ -855,7 +999,7 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
 
     for view <- viewer_views,
         room <- view["rooms"],
-        do: refute(Map.has_key?(room, "created_at_ms"))
+        do: assert(Enum.sort(Map.keys(room)) == ["id", "name"])
 
     last = List.last(viewer_views)
     assert last["memberships"] == %{ctx.a => blue}
@@ -910,6 +1054,44 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
       :ok = :dets.close(table)
     end
 
+    test "restart publishes an unresolved choice, still editable after a failed save", ctx do
+      page = client(:operator)
+      assert_choice(page, nil)
+      restart_rooms(&store_raw(&1, {:room_representatives_v1, %{"lobby" => ctx.a}}, :set))
+      assert_choice(page, ctx.a)
+      :sys.replace_state(Rooms, &%{&1 | sync_fun: fn _ -> {:error, :enospc} end})
+
+      assert_reply push(page, "rename_room", %{
+                     "version" => "0",
+                     "room_id" => "lobby",
+                     "name" => "R"
+                   }),
+                   :error,
+                   %{reason: "rooms_unavailable"}
+
+      :sys.get_state(page.channel_pid)
+      assert rooms_snapshots() == []
+      joined = client(:operator)
+      assert_choice(joined, ctx.a)
+      :sys.replace_state(Rooms, fn state -> %{state | sync_fun: &:dets.sync/1} end)
+      AgentDirectory.record(ctx.b, "default", "B")
+      assert_reply push(page, @choose, choice(ctx.b)), :ok
+      for socket <- [page, joined], do: assert_choice(socket, ctx.b)
+      restart_rooms(&store_raw(&1, {:rooms_v1, :bad}, :set))
+      assert_push "rooms_snapshot", %{"rooms" => [lobby]}
+      refute Map.has_key?(lobby, "representative_agent_id")
+      assert_reply push(page, @choose, choice(nil)), :error, %{reason: "rooms_unavailable"}
+
+      assert_reply push(page, "rename_room", %{
+                     "version" => "0",
+                     "room_id" => "lobby",
+                     "name" => "OK"
+                   }),
+                   :ok
+
+      assert_choice(page, nil)
+    end
+
     test "keeps rooms across a restart, a reconnect and a delete", ctx do
       Process.flag(:trap_exit, true)
       sa = peer(ctx.a)
@@ -917,6 +1099,7 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
       operator = client(:operator)
       blue = create_room(operator, "Blue")
       move(operator, ctx.a, blue)
+      assert_reply push(operator, @choose, choice(ctx.a, blue)), :ok
 
       restart_rooms()
       assert {:ok, %{rooms: %{^blue => "Blue"}, members: members}} = Rooms.snapshot()
@@ -932,6 +1115,8 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
       assert_reply ref, :ok, %{}, TestTimeouts.purge_reply()
       assert {:ok, %{members: members}} = Rooms.snapshot()
       assert members == %{}
+      assert {:ok, %{representatives: reps}} = Rooms.snapshot()
+      assert reps == %{}
     end
 
     test "a delete succeeds even when the membership cannot be purged", ctx do
@@ -1168,7 +1353,9 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
 
     test "a target moved before the grant is refused with room_mismatch", ctx do
       %{director: director, operator: operator} = reset_setup(ctx)
-      move(operator, ctx.b, create_room(operator, "Away"))
+      away = create_room(operator, "Away")
+      move(operator, ctx.b, away)
+      assert_reply push(operator, @choose, choice(ctx.b, away)), :ok
       work = grant(ctx.a, ctx.b)
 
       ref = request_reset(director, ctx.b, work)

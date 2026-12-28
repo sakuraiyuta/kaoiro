@@ -136,6 +136,7 @@ defmodule KaoiroServerWeb.OperatorQuestionWrapperTest do
   test "a notice has no body, reading does not claim, and a claim is never repeated" do
     s = wrapper()
     assert ok(s, "claim") == %{"question" => nil}
+    {:ok, _} = Rooms.nominate("lobby", "offline.choice")
     id = ask(s)
     key = %{"question_id" => id}
     answer(id)
@@ -146,6 +147,7 @@ defmodule KaoiroServerWeb.OperatorQuestionWrapperTest do
     refute Map.has_key?(summary, "answer")
     refute Map.has_key?(summary, "content")
     assert %{"questions" => [kept]} = ok(s, "read", key)
+    refute Jason.encode!(kept) =~ "offline.choice"
     assert kept["answer"]["comment"] == @marker
     assert kept["delivery"] == "kept"
 

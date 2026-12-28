@@ -639,6 +639,16 @@ defmodule KaoiroServer.RoomsTest do
     assert choices == %{}
   end
 
+  test "a missing endpoint is silent on boot and logged after a successful save" do
+    ctx = names()
+    {pid, log} = capture_start_log(ctx, announce: fn _ -> exit(:down) end)
+    refute log =~ "announcement failed"
+    {{:ok, _}, log} = capture_store_log(pid, fn -> Rooms.nominate("lobby", "a", pid) end)
+    assert log =~ "rooms: announcement failed"
+    restart(ctx, pid)
+    assert {:ok, %{representatives: %{"lobby" => "a"}}} = Rooms.snapshot(ctx.name)
+  end
+
   test "a store that is not running answers the same way" do
     assert Rooms.snapshot(:rooms_not_running) == :unavailable
     assert Rooms.same_room("a", "b", :rooms_not_running) == {:error, :rooms_unavailable}
