@@ -925,6 +925,62 @@ it("asks back and claims revisions only on a server that takes them", async () =
   conn.disconnect();
 });
 
+const orderQuestion = {
+  ...question,
+  content: { ...question.content, order: true as const,
+    options: [{ label: "A", description: "a" }, { label: "B", description: "b" }] },
+};
+
+// The wire text, not the object: an older server refuses one field too many.
+it("claims to know orders only for a question that asks for one", async () => {
+  const h = makeHandlers();
+  const { conn, ws } = await connectAndJoin(h);
+  const answers: [typeof question, number, string, number[]?][] = [
+    [question, 0, "text"], [question, 2, "", [1]], [question, 1, "both", []],
+    [orderQuestion, 0, "", [2, 1]], [orderQuestion, 0, "why", []],
+    [orderQuestion, 0, "both", [1, 2]],
+  ];
+  for (const [q, option, comment, order] of answers)
+    void conn.answerOperatorQuestion(q, option, comment, order);
+  await settleSocket();
+  const base = '"question_id":"q","revision":1';
+  const end = '"knows_revisions":true';
+  const version = '"version":"0"';
+  expect(appFrames(ws).map(f => JSON.stringify(f.payload))).toEqual([
+    `{${base},"question_comment":"text",${end},${version}}`,
+    `{${base},"option":2,${end},${version}}`,
+    `{${base},"option":1,"question_comment":"both",${end},${version}}`,
+    `{${base},"order":[2,1],${end},"knows_order":true,${version}}`,
+    `{${base},"question_comment":"why",${end},"knows_order":true,${version}}`,
+    `{${base},"order":[1,2],"question_comment":"both",${end},` +
+      `"knows_order":true,${version}}`,
+  ]);
+  conn.disconnect();
+});
+
+it("reads an order and a matter and drops a list with a broken one", async () => {
+  const h = makeHandlers();
+  const { conn, ws } = await connectAndJoin(h);
+  const snapshot = (row: object) => injectServerPush(ws,
+    "operator_questions_snapshot", { version: "0", questions: [row] });
+  const answered = (answer: object) => ({ ...orderQuestion, state: "answered",
+    delivery: "kept", answer: { option: null, comment: null, ...answer } });
+  for (const bad of [
+    { ...orderQuestion, content: { ...orderQuestion.content, order: false } },
+    { ...question, content: { ...question.content, order: true } },
+    answered({ order: "21" }), answered({ order: [1.5] }),
+    { ...question, matter: "m" }, { ...question, matter: { id: 1, title: "t" } },
+    { ...question, matter: { id: "m" } },
+  ]) snapshot(bad);
+  expect(h.onQuestionSnapshot).not.toHaveBeenCalled();
+  for (const good of [orderQuestion, answered({ order: [2, 1] }),
+    answered({}), { ...question, matter: null },
+    { ...question, matter: { id: "m", title: null } },
+    { ...question, matter: { id: "m", title: "Exhibit" } }]) snapshot(good);
+  expect(h.onQuestionSnapshot).toHaveBeenCalledTimes(6);
+  conn.disconnect();
+});
+
 it("reads an exchange and drops a list with a broken one", async () => {
   const h = makeHandlers();
   const { conn, ws } = await connectAndJoin(h);

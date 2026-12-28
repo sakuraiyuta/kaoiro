@@ -10,6 +10,8 @@ type AskNotice = "sending" | "unknown" | "askRefused" | "askConflict" |
   "askUnavailable";
 type Draft = {
   expanded: boolean; comment: string; option: number;
+  // Option numbers in the order they were ticked.
+  order: number[];
   askText: string; askOpen: boolean;
   // The send whose text the question-back field still holds, unedited.
   askSent: Request | undefined;
@@ -39,6 +41,15 @@ export function askedBack(row: OperatorQuestion): boolean {
   return row.state === "open" && !!last && last.reply == null;
 }
 
+/** An order is all options or none; with none, a comment answers. */
+export function answerable(
+  row: OperatorQuestion, option: number, order: number[], comment: string,
+): boolean {
+  if (!row.content.order) return !!(option || comment.trim());
+  return order.length
+    ? order.length === row.content.options?.length : !!comment.trim();
+}
+
 const busy = (notice: Notice | AskNotice | null) =>
   notice === "sending" || notice === "unknown";
 
@@ -61,6 +72,7 @@ class Entry {
   expanded = $state(false);
   comment = $state("");
   option = $state(0);
+  order = $state.raw<number[]>([]);
   askText = $state("");
   askOpen = $state(false);
   askSent: Request | undefined;
@@ -80,11 +92,13 @@ class Entry {
     this.askSent = draft.askSent;
     this.staleAt = draft.staleAt;
     // A draft belongs to a revision. On another one the text stays, the
-    // option does not, and the operator confirms again.
+    // option and the order do not, and the operator confirms again.
     const rewritten = row.revision !== draft.revision;
     this.option = rewritten ? 0 : draft.option;
+    this.order = rewritten ? [] : draft.order;
     this.rewritten = draft.rewritten || (rewritten &&
-      (draft.option > 0 || !!draft.comment.trim() || !!draft.askText.trim()));
+      (draft.option > 0 || draft.order.length > 0 || !!draft.comment.trim() ||
+        !!draft.askText.trim()));
     if (prior instanceof Entry) {
       if (prior.notice === "conflict") this.notice = "conflict";
       if (prior.askNotice === "askConflict") this.askNotice = "askConflict";
@@ -98,10 +112,10 @@ class Entry {
   }
 
   draft(): Draft {
-    const { expanded, comment, option, askText, askOpen, askSent, staleAt,
-      rewritten, row } = this;
-    return { expanded, comment, option, askText, askOpen, askSent, staleAt,
-      rewritten, revision: row.revision };
+    const { expanded, comment, option, order, askText, askOpen, askSent,
+      staleAt, rewritten, row } = this;
+    return { expanded, comment, option, order, askText, askOpen, askSent,
+      staleAt, rewritten, revision: row.revision };
   }
 }
 
@@ -193,14 +207,15 @@ export class OperatorQuestions {
   }
 
   async answer(entry: Entry, send: Send) {
-    const { row, option, comment, notice } = entry;
+    const { row, option, order, comment, notice } = entry;
     if (!this.entries.includes(entry) || row.state !== "open" ||
-        entry.held || busy(notice) || !(option || comment.trim())) return;
+        entry.held || busy(notice) ||
+        !answerable(row, option, order, comment)) return;
     entry.notice = "sending";
     entry.rewritten = false;
     const request = { revision: row.revision };
     this.pending.set(row.id, request);
-    const { question, reason } = await send(row, option, comment)
+    const { question, reason } = await send(row, option, comment, order)
       .catch(() => ({ reason: "timeout", question: undefined }));
     if (this.pending.get(row.id) !== request) return;
     this.pending.delete(row.id);

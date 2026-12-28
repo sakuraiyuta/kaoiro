@@ -642,7 +642,18 @@ does not advertise `action_marker_clear: "v1"`. See
 
 [Operator questions](../inter-agent/operator-questions.md) follow the
 markers, oldest open question first. Open one here to choose an option,
-write a comment or do both. The page keeps the comment, choice, question
+write a comment or do both. A card shows the room of the question and, when
+it has one, the matter of that room: its title, or its ID when it has no
+title, or a line that says the matter could not be determined.
+
+A question can ask for the options in an order. Its options are checkboxes
+that are numbered as they are ticked; unticking one closes the gap, and
+**Start over** clears them. A line counts how many are placed. **Send** takes
+all of them, or none of them with a comment, never a part. The saved answer
+shows as a numbered list. If another operator answers first, the list you
+did not send stays below the saved one.
+
+The page keeps the comment, choice, order, question
 back and expanded state by question ID across drawer closes, refusals,
 connection loss and temporary outages. A new snapshot drops drafts for
 missing IDs. Logout, a change of the signed-in (OAuth) user or a join
@@ -661,14 +672,16 @@ you can still answer it. The agent's reply rewrites the question and returns
 it to its place among the open ones. The card lists the questions back and
 replies above the recommendation, also after the question ends. After three
 rounds a line replaces the button. When a question is rewritten, drafts keep
-their text, the selection is cleared and the card says so at its top, also
+their text, the selection and the order are cleared and the card says so at
+its top, also
 for the first list after a reconnect. A send refused because of that holds
 both sends until the new text arrives. A reconnect ends that hold: the list
 after it is authoritative. Your question back is cleared only by
 the success of that very send, unedited; otherwise the text stays.
 
 **Answered questions** shows the saved answer and delivery status, as
-well as withdrawals and closures. If receipt is unknown, ask the agent in
+well as withdrawals and closures, newest first, 20 at a time with **Show
+more**. If receipt is unknown, ask the agent in
 chat to read its own questions. An unavailable store disables answering.
 Viewers and servers without question support have no question section.
 
