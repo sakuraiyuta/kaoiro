@@ -1,6 +1,6 @@
 defmodule KaoiroServer.StateSheetFile do
   @moduledoc false
-  alias KaoiroServer.{MatterFile, StateSheetRules, WholeFile}
+  alias KaoiroServer.{DetsStorePath, MatterFile, StateSheetRules, WholeFile}
   alias KaoiroServerWeb.AgentId
 
   def path(dir, {room, target}) do
@@ -18,7 +18,7 @@ defmodule KaoiroServer.StateSheetFile do
 
     case File.lstat(dir) do
       {:error, :enoent} ->
-        File.mkdir_p!(Path.dirname(dir))
+        DetsStorePath.prepare_parent!(dir)
         File.mkdir!(dir)
         File.chmod!(dir, 0o700)
 
