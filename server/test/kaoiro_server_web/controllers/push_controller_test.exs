@@ -796,6 +796,27 @@ defmodule KaoiroServerWeb.PushControllerTest do
       assert {:ok, _} = Supervisor.start_child(@root, Push)
     end
 
+    test "lookup respects turn-end and agent preferences", %{auth: auth} do
+      Process.flag(:trap_exit, true)
+      agent = "test.web-choice"
+      socket = join(agent, "web-choice")
+      agent_state(socket, agent, "thinking")
+      agent_state(socket, agent, "waiting_input")
+
+      key = lookup_key(register(auth))
+      expected = %{"name" => agent, "kind" => "waiting_input"}
+      assert json_response(lookup(key), 200)["wait"] == expected
+
+      for body <- [%{@body | turn_ends: false}, %{@body | excluded: [agent]}] do
+        updated = lookup_key(register(auth, [@origin], body))
+        assert %{"wait" => nil} = json_response(lookup(updated), 200)
+      end
+
+      restored = lookup_key(register(auth))
+      assert json_response(lookup(restored), 200)["wait"] == expected
+      close(socket)
+    end
+
     test "slow role resolution fails closed before the worker timeout", %{auth: auth} do
       key = lookup_key(register(auth))
       :sys.suspend(KaoiroServer.Users)
@@ -804,6 +825,7 @@ defmodule KaoiroServerWeb.PushControllerTest do
         start = System.monotonic_time(:millisecond)
         assert lookup(key).status == 503
         assert (System.monotonic_time(:millisecond) - start) in 450..1500
+        refute Enum.any?(Task.Supervisor.children(PushSender.Tasks), &Process.alive?/1)
       after
         :sys.resume(KaoiroServer.Users)
       end
