@@ -40,6 +40,7 @@ import {
   linkActionMarkers,
   linkWorkTools,
   OperatorAnswers, operatorQuestionTools, OPERATOR_QUESTION_INPUT_SHAPES,
+  STATE_SHEET_INPUT_SHAPES, stateSheetTools,
   HistoryReplayer,
   createDeliveryAcknowledgementRuntime,
   DeliveryStageReporter,
@@ -1101,6 +1102,7 @@ export async function runClaudeCli(
     onPersonaPrompt: (received) => resolvePersonaPrompt(received),
     operatorQuestions: "v1",
     operatorQuestionExchanges: "v1",
+    stateSheet: "v1",
     onOperatorQuestionWaiting: () => {
       if (answers) answers.notice();
       else waiting = true;
@@ -1375,6 +1377,7 @@ export async function runClaudeCli(
     if (waiting) answers.notice();
   }
   const questionTools = answers ? operatorQuestionTools(() => link) : [];
+  const sheetTools = stateSheetTools(link);
   const hostOptions = deliveryAcknowledgementRuntime.withHostOptions<
     Omit<AgentHostOptions, "onTurnStart">
   >({
@@ -1646,6 +1649,8 @@ export async function runClaudeCli(
           "mcp__kaoiro__withdraw_question", // Only its own open question.
           "mcp__kaoiro__my_questions", // Read only its own records.
         ] : []),
+        // Read and replace only its own report. Never its status line.
+        ...sheetTools.map(({ name }) => `mcp__kaoiro__${name}`),
       ],
       cwd: process.cwd(),
       // Startup model precedence (ADR-0032 F4bc addendum, phase-15 15-2):
@@ -1668,6 +1673,12 @@ export async function runClaudeCli(
             descriptor,
             inputShape: OPERATOR_QUESTION_INPUT_SHAPES[
               descriptor.name as keyof typeof OPERATOR_QUESTION_INPUT_SHAPES
+            ],
+          })),
+          ...sheetTools.map(descriptor => ({
+            descriptor,
+            inputShape: STATE_SHEET_INPUT_SHAPES[
+              descriptor.name as keyof typeof STATE_SHEET_INPUT_SHAPES
             ],
           })),
           {

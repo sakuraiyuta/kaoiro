@@ -8,6 +8,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it, vi } from "vitest";
 import { testStatusLineContract } from "../../agent-common/test/status_line_contract.js";
 import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test/link_tool_contract.js";
+import { expectSheetTools, SHEET_TOOLS, sheetLink } from "../../agent-common/test/state_sheet_contract.js";
 import type { Envelope, ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
 import { runAntigravityCli } from "../src/cli.js";
 
@@ -20,6 +21,7 @@ const config: WrapperConfig = {
 
 async function compose(
   exercise?: (tools: ToolDescriptor[], linkTools: ReturnType<typeof linkToolStubs>) => Promise<void>,
+  sheets = false,
 ) {
   const requestedApproval = vi.fn();
   const requestConversationClose = vi.fn();
@@ -37,6 +39,7 @@ async function compose(
   const linkTools = linkToolStubs();
   const link = {
     ...linkTools,
+    ...sheetLink(sheets),
     close: () => {},
     send: (envelope: Envelope) => {
       if (envelope.type === "permission_request") onPermission?.(envelope);
@@ -65,6 +68,7 @@ async function compose(
     parseCliArgs: () => ({ configPath: "test" }),
     loadConfig: () => ({ ...config }),
     createServerLink: (_url, _agentId, options) => {
+      expect(options.stateSheet).toBe("v1");
       onPermission = (envelope) => {
         requestedApproval(envelope.payload.tool_name);
         queueMicrotask(() => options.onPermissionDecision?.({
@@ -79,7 +83,7 @@ async function compose(
       return host as never;
     },
   });
-  return { descriptors: hostOptions.toolDescriptors as ToolDescriptor[], setStatusLine, readStatusLine, requestedApproval, requestConversationClose };
+  return { link, descriptors: hostOptions.toolDescriptors as ToolDescriptor[], setStatusLine, readStatusLine, requestedApproval, requestConversationClose };
 }
 
 describe("Antigravity CLI status line composition (issue 482)", () => {
@@ -117,4 +121,14 @@ it("binds work tools and action markers to the live link (issue 1597)", async ()
       .then(() => "ok", (error: unknown) => error);
   });
   expect(outcome).toBe("ok");
+});
+
+it("adds the state sheet tools only on negotiation and asks for no approval", async () => {
+  const legacy = await compose();
+  const { descriptors, link, requestedApproval } = await compose(undefined, true);
+  const names = legacy.descriptors.map(d => d.name);
+  expect(descriptors.map(d => d.name).filter(name => !names.includes(name))).toEqual(SHEET_TOOLS);
+  await expectSheetTools(link, (name, args) =>
+    descriptors.find(d => d.name === name)!.handler(args));
+  expect(requestedApproval).not.toHaveBeenCalled();
 });

@@ -6,6 +6,7 @@ import { expect, it, vi } from "vitest";
 import { runGrokCli } from "../src/cli.js";
 import { phoenixLoopback } from "../../../runner/test/fixtures/phoenix_loopback.js";
 import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test/link_tool_contract.js";
+import { expectSheetTools, SHEET_TOOLS, sheetLink } from "../../agent-common/test/state_sheet_contract.js";
 
 const config = {
   agent_id: "test.grok", display_name: "Grok",
@@ -234,4 +235,20 @@ it("sends early intent after the server negotiates delivery modes", async () => 
       (x.payload.payload as Record<string, unknown>)?.delivery_intent ===
         "early")).toBe(true);
   } finally { finish(); await run; await server.close(); }
+});
+
+it("adds the state sheet tools only on negotiation and asks for no approval", async () => {
+  const link = sheetLink(true);
+  let legacy: string[] = [];
+  await fixture(true, async ({ descriptors }) => {
+    legacy = descriptors.map(d => d.name);
+  }, false, sheetLink(false));
+  await fixture(true, async ({ options, descriptors, envelopes }) => {
+    expect(options.stateSheet).toBe("v1");
+    expect(descriptors.map(d => d.name).filter(name => !legacy.includes(name)))
+      .toEqual(SHEET_TOOLS);
+    await expectSheetTools(link, (name, args) =>
+      descriptors.find(d => d.name === name)!.handler(args));
+    expect(envelopes.filter(e => e.type === "permission_request")).toEqual([]);
+  }, false, link);
 });

@@ -22,6 +22,7 @@ import {
   requestPeerSessionResetDescriptor,
   requestSessionResetDescriptor,
   SessionResetCoordinator,
+  stateSheetTools,
   validateRequestPeerSessionResetInput,
   validateRequestSessionResetInput,
   type Envelope,
@@ -490,6 +491,7 @@ export async function runAntigravityCli(
     ...(config.transition_id === undefined ? {} : { transitionId: config.transition_id }),
     buildInfo,
     workControl: "v1",
+    stateSheet: "v1",
     onWorkNotice: notice => {
       const text = `${WORK_NOTICE_PREFIX} ${JSON.stringify(notice)}`;
       if (typeof host === "undefined") pendingWorkNotices.push(text);
@@ -777,6 +779,7 @@ export async function runAntigravityCli(
     },
     toolDescriptors: [
       ...interAgent.descriptors(),
+      ...stateSheetTools(link),
       askUserQuestionDescriptor((questions, signal) => questionBroker.decide(questions, signal)),
       // issue #396 (ADR-0043 Neutral amendment): Antigravity has no
       // canUseTool-style hook, so the wrapper asks the operator on the

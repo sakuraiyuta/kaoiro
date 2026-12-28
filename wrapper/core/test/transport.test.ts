@@ -2572,6 +2572,8 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     operator_question_read: link => void link.requestOperatorQuestion("read"),
     operator_question_claim: link => void link.requestOperatorQuestion("claim"),
     operator_question_accepted: link => void link.requestOperatorQuestion("accepted"),
+    sheet_target: link => void link.requestStateSheet("sheet_target"),
+    report_state: link => void link.requestStateSheet("report_state"),
     action_marker_raise: (link) => void link.raiseActionNeeded("request"),
     action_marker_withdraw: (link) =>
       void link.withdrawActionNeeded("0123456789012345678901"),
@@ -2599,12 +2601,12 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
       deliveryPolicy: new DeliveryPolicyController(),
       interAgentReplyBasis: "v1",
       interAgentDeliveryModes: { version: "v1", early: "none", yield: "tool_boundary", stage_reports: true },
-      operatorQuestions: "v1", operatorQuestionExchanges: "v1", workControl: "v1",
+      operatorQuestions: "v1", operatorQuestionExchanges: "v1", stateSheet: "v1", workControl: "v1",
       buildInfo: { revision: "0123456789012345678901234567890123456789", dirty: false, version: "2026.9.0", channel: "dev" },
     });
     // delivery_ack(1) must name a sequence the ledger has seen issued.
     mock.joinReceivers.get("ok")?.({
-      operator_questions: "v1", operator_question_exchanges: "v1", delivery_policy: "v1", action_marker: "v1", status_line: "v1", conversation_tools: "v1",
+      operator_questions: "v1", operator_question_exchanges: "v1", state_sheet: "v1", delivery_policy: "v1", action_marker: "v1", status_line: "v1", conversation_tools: "v1",
       inter_agent_delivery_modes: "v1", work_control: "v1", inter_agent_delivery_incarnation: "inc-1",
       delivery: { issued_seq: 1, acked_seq: 0, pending_since: "T" },
     });
@@ -2618,12 +2620,12 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
       deliveryPolicy: new DeliveryPolicyController(),
       interAgentReplyBasis: "v1",
       interAgentDeliveryModes: { version: "v1", early: "none", yield: "tool_boundary", stage_reports: true },
-      operatorQuestions: "v1", operatorQuestionExchanges: "v1", workControl: "v1",
+      operatorQuestions: "v1", operatorQuestionExchanges: "v1", stateSheet: "v1", workControl: "v1",
       buildInfo: { revision: "0123456789012345678901234567890123456789", dirty: false, version: "2026.9.0", channel: "dev" },
     });
     // delivery_ack(1) must name a sequence the ledger has seen issued.
     mock.joinReceivers.get("ok")?.({
-      operator_questions: "v1", operator_question_exchanges: "v1", delivery_policy: "v1", action_marker: "v1", status_line: "v1", conversation_tools: "v1",
+      operator_questions: "v1", operator_question_exchanges: "v1", state_sheet: "v1", delivery_policy: "v1", action_marker: "v1", status_line: "v1", conversation_tools: "v1",
       inter_agent_delivery_modes: "v1", work_control: "v1", inter_agent_delivery_incarnation: "inc-1",
       delivery: { issued_seq: 1, acked_seq: 0, pending_since: "T" },
     });
@@ -2749,6 +2751,92 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     expect(await read).toMatchObject({ ok: false, fields: ["question_id"] });
     link.close();
     expect(await link.requestOperatorQuestion("claim")).toEqual(refused);
+  });
+
+  it.each([
+    ["not declared", {}, { state_sheet: "v1" }],
+    ["not echoed", { stateSheet: "v1" }, {}],
+    ["another version", { stateSheet: "v1" }, { state_sheet: "v2" }],
+  ] as const)("sends nothing to the state sheet when it is %s", async (_name, declared, reply) => {
+    const link = new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao", ...declared });
+    if (!("stateSheet" in declared)) expect(mock.lastChannelParams).not.toHaveProperty("state_sheet");
+    mock.joinReceivers.get("ok")?.(reply);
+    expect(link.stateSheetAvailable()).toBe(false);
+    for (const event of ["sheet_target", "report_state"] as const) {
+      expect(await link.requestStateSheet(event)).toEqual({ ok: false, reason: "sheet_unavailable" });
+    }
+    expect(mock.pushes).toEqual([]);
+    link.close();
+  });
+
+  it("accepts a state sheet reply only from its own join and never repeats a report", async () => {
+    const link = new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao", stateSheet: "v1" });
+    expect(mock.lastChannelParams).toMatchObject({ state_sheet: "v1" });
+    const join = () => mock.joinReceivers.get("ok")?.({ state_sheet: "v1" });
+    const refused = { ok: false, reason: "sheet_unavailable" };
+    const uncertain = { ok: false, reason: "sheet_change_unconfirmed" };
+    expect(await link.requestStateSheet("report_state")).toEqual(refused);
+    join();
+    mock.connected = false;
+    expect(await link.requestStateSheet("report_state")).toEqual(refused);
+    mock.connected = true;
+    mock.channelState = "joining";
+    expect(await link.requestStateSheet("report_state")).toEqual(refused);
+    mock.channelState = "joined";
+    expect(mock.pushes).toEqual([]);
+
+    const payload = { target: "none:room:lobby", revision: 0, sheet_content: { reached: "x" } };
+    const saved = link.requestStateSheet("report_state", payload);
+    expect(mock.lastPush).toMatchObject({ event: "report_state", payload: { version: "0", ...payload } });
+    const value = { version: "0", revision: 1 };
+    mock.lastPush!.receivers.get("ok")?.(value);
+    expect(await saved).toEqual({ ok: true, value });
+
+    const read = link.requestStateSheet("sheet_target");
+    const oldRead = mock.lastPush!;
+    const report = link.requestStateSheet("report_state");
+    const oldReport = mock.lastPush!;
+    emit("phx_error", {});
+    expect(link.stateSheetAvailable()).toBe(false);
+    join();
+    expect(link.stateSheetAvailable()).toBe(true);
+    oldRead.receivers.get("ok")?.({ version: "0", target: "old", revision: 0 });
+    oldReport.receivers.get("ok")?.(value);
+    expect(await read).toEqual(refused);
+    expect(await report).toEqual(uncertain);
+
+    for (const [status, reply] of [
+      ["timeout", {}], ["ok", { version: "1", revision: 1 }], ["ok", null],
+      ["error", { version: "0", reason: "raw text" }], ["error", { reason: "sheet_full" }],
+    ] as const) {
+      const lost = link.requestStateSheet("report_state");
+      mock.lastPush!.receivers.get(status)?.(reply);
+      expect(await lost).toEqual(uncertain);
+    }
+    expect(mock.pushes.filter(p => p.event === "report_state")).toHaveLength(7);
+    const pending = link.requestStateSheet("sheet_target");
+    mock.lastPush!.receivers.get("timeout")?.({});
+    expect(await pending).toEqual(refused);
+    link.close();
+    expect(await link.requestStateSheet("sheet_target")).toEqual(refused);
+  });
+
+  it("hands on only the known details of a state sheet refusal", async () => {
+    const link = new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao", stateSheet: "v1" });
+    mock.joinReceivers.get("ok")?.({ state_sheet: "v1" });
+    const send = async (error: object) => {
+      const reply = link.requestStateSheet("report_state");
+      mock.lastPush!.receivers.get("error")?.({ version: "0", ...error });
+      return await reply;
+    };
+    for (const error of [
+      { reason: "too_large", field: "reached", actual: 769, limit: 768, unit: "bytes" },
+      { reason: "stale_target", target: "none:room:lobby", revision: 0 },
+      { reason: "stale_revision", target: "none:room:lobby", revision: 4 },
+    ]) expect(await send(error)).toEqual({ ok: false, ...error });
+    expect(await send({ reason: "sheet_full", field: 3, revision: "4", limit: 1.5, note: "x" }))
+      .toStrictEqual({ ok: false, reason: "sheet_full" });
+    link.close();
   });
 
   it("sends marker events only during a supported join, preserving own rows", async () => {

@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { testStatusLineContract } from "../../agent-common/test/status_line_contract.js";
 import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test/link_tool_contract.js";
 import { expectRevisionsKeptApart, questionLink } from "../../agent-common/test/question_tool_contract.js";
+import { expectSheetTools, SHEET_TOOLS, sheetLink } from "../../agent-common/test/state_sheet_contract.js";
 import type { Envelope, OperatorAnswers, ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
 import { runCodexCli } from "../src/cli.js";
 
@@ -25,6 +26,7 @@ async function compose(
   reserve = false,
   steering = true,
   exchanges = false,
+  sheets = false,
 ) {
   const requestedApproval = vi.fn();
   const requestConversationClose = vi.fn();
@@ -42,6 +44,7 @@ async function compose(
   const linkTools = linkToolStubs();
   const link = {
     ...linkTools,
+    ...sheetLink(sheets),
     operatorQuestionsAvailable: () => questions,
     requestOperatorQuestion: vi.fn(questionLink(exchanges)),
     permissionSyncPending: () => false,
@@ -87,6 +90,7 @@ async function compose(
       instruct = () => options.onInstruction?.("instruction", ["image"]);
       expect(options.operatorQuestions).toBe("v1");
       expect(options.operatorQuestionExchanges).toBe("v1");
+      expect(options.stateSheet).toBe("v1");
       if (questions) options.onOperatorQuestionWaiting?.();
       onPermission = (envelope) => {
         requestedApproval(envelope.payload.tool_name);
@@ -157,6 +161,17 @@ it("adds question tools and preserves an early notice only on negotiation", asyn
     .toEqual(["leave_question", "withdraw_question", "my_questions"]);
   const read = await descriptors.find(d => d.name === "my_questions")!.handler({});
   expect(read.isError).not.toBe(true);
+  expect(requestedApproval).not.toHaveBeenCalled();
+});
+
+it("adds the state sheet tools only on negotiation and asks for no approval", async () => {
+  const legacy = await compose();
+  const { descriptors, link, requestedApproval } =
+    await compose(undefined, false, false, true, false, true);
+  const names = legacy.descriptors.map(d => d.name);
+  expect(descriptors.map(d => d.name).filter(name => !names.includes(name))).toEqual(SHEET_TOOLS);
+  await expectSheetTools(link, (name, args) =>
+    descriptors.find(d => d.name === name)!.handler(args));
   expect(requestedApproval).not.toHaveBeenCalled();
 });
 

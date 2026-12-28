@@ -255,6 +255,44 @@ it.each([false, true])("keeps the initial exchanges decision across rejoin (%s)"
   }
 });
 
+it.each([false, true])("keeps the initial state sheet decision across rejoin (%s)", async initial => {
+  const wire = await phoenixLoopback(
+    n => n === 1 && !initial ? {} : { state_sheet: "v1" },
+    () => ({ version: "0", target: "none:room:lobby", revision: 0 }),
+  );
+  let joins = 0;
+  const link = new ServerLink(wire.url, "sheet.peer", {
+    personaId: "p", stateSheet: "v1", onHydration: () => { joins++; },
+  });
+  try {
+    await until(() => joins === 1);
+    expect(link.stateSheetAvailable()).toBe(initial);
+    wire.drop();
+    await until(() => joins === 2);
+    expect(wire.received.filter(x => x.event === "phx_join").map(x => x.payload.state_sheet))
+      .toEqual(["v1", initial ? "v1" : undefined]);
+    expect(link.stateSheetAvailable()).toBe(initial);
+    expect((await link.requestStateSheet("sheet_target")).ok).toBe(initial);
+    expect(wire.received.filter(x => x.event === "sheet_target")).toHaveLength(initial ? 1 : 0);
+  } finally {
+    link.close();
+    await wire.close();
+  }
+});
+
+it("ends an unanswered report on close", async () => {
+  const wire = await phoenixLoopback(() => ({ state_sheet: "v1" }),
+    event => event === "report_state" ? new Promise<never>(() => {}) : {});
+  const link = new ServerLink(wire.url, "sheet.peer", { personaId: "p", stateSheet: "v1" });
+  try {
+    await until(() => link.stateSheetAvailable());
+    const report = link.requestStateSheet("report_state");
+    await until(() => wire.received.some(e => e.event === "report_state"));
+    link.close();
+    expect(await report).toEqual({ ok: false, reason: "sheet_change_unconfirmed" });
+  } finally { link.close(); await wire.close(); }
+});
+
 it("ends an unanswered question claim on close", async () => {
   const wire = await phoenixLoopback(() => ({ operator_questions: "v1" }),
     event => event === "operator_question_claim" ? new Promise<never>(() => {}) : {});

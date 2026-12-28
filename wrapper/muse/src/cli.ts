@@ -18,6 +18,7 @@ import {
   REQUEST_SESSION_RESET_TOOL_FQN,
   requestSessionResetDescriptor,
   SessionResetCoordinator,
+  stateSheetTools,
   validateRequestSessionResetInput,
   writeRedactedStderr,
   type Envelope,
@@ -255,6 +256,7 @@ export async function runMuseCli(
     buildInfo,
     noticeAttribution: "v1" as const,
     workControl: "v1" as const,
+    stateSheet: "v1" as const,
     onWorkNotice: (notice) => {
       chain = chain
         .then(async () => {
@@ -396,6 +398,7 @@ export async function runMuseCli(
         send,
         toolDescriptors: [
           ...interAgent.descriptors(),
+          ...stateSheetTools(link),
           askUserQuestionDescriptor((questions) => question.decide(questions)),
           operatorApprovalGated(
             requestSessionResetDescriptor({
