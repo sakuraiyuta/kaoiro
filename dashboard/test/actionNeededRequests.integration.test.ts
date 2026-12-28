@@ -203,7 +203,7 @@ describe("operator questions", () => {
     const status = send().nextElementSibling!;
     expect(status.getAttribute("role")).toBe("status");
     send().click(); await vi.waitFor(() => expect(status.textContent).toContain("利用できない"));
-    expect(captured.answer).toHaveBeenCalledWith(q, 2, "local");
+    expect(captured.answer).toHaveBeenCalledWith(q, 2, "local", []);
     expect(send().nextElementSibling).toBe(status);
     expect(send().disabled).toBe(false);
     h.onQuestionSnapshot?.(null); await tick();
@@ -302,7 +302,7 @@ describe("operator questions", () => {
     const h = await start();
     captured.answer.mockResolvedValueOnce({ reason: "invalid_answer" });
     send().click(); await vi.waitFor(() => expect(body()).toContain("受け付け"));
-    expect(captured.answer).toHaveBeenCalledWith(q, 0, "local");
+    expect(captured.answer).toHaveBeenCalledWith(q, 0, "local", []);
     h.onQuestionChange?.(later, []); h.onQuestionChange?.({ ...q }, []); await tick();
     get(".marker-drawer header button").click(); await tick();
     toggle().click(); await tick();
@@ -364,7 +364,7 @@ describe("operator questions", () => {
   });
 });
 
-describe("questions asked back", () => {
+describe("questions asked back, ordered or tied to a matter", () => {
   const row = (over: Partial<OperatorQuestion> = {}): OperatorQuestion => ({
     id: "older", agent_id: "a", asked_at: "2026-01-01T00:00:00Z",
     revision: 1, room_name: null, state: "open", delivery: null,
@@ -541,7 +541,8 @@ describe("questions asked back", () => {
     // Sending confirms the draft against the new revision.
     captured.answer.mockResolvedValueOnce({ reason: "invalid_answer" });
     send().click(); await settle();
-    expect(captured.answer).toHaveBeenCalledWith(row({ revision: 2 }), 0, "local");
+    expect(captured.answer).toHaveBeenCalledWith(
+      row({ revision: 2 }), 0, "local", []);
     expect(statuses()).toEqual(["回答が受け付けられませんでした。"]);
   });
 
@@ -830,6 +831,150 @@ describe("questions asked back", () => {
     h.onQuestionChange?.(answered("older", "kept", "accepted"), []);
     await tick();
     expect(body()).toMatch(/Second\?.*First\?/s);
+  });
+
+  const three = [
+    { label: "A", description: "first" }, { label: "B", description: "second" },
+    { label: "C", description: "third" },
+  ];
+  const ordering = row({
+    content: { ...q.content, order: true, options: three } });
+  const answeredWith = (order: number[]): OperatorQuestion => ({
+    ...ordering, state: "answered", delivery: "kept",
+    answer: { option: null, comment: null, order },
+  });
+  const boxes = () => [...card().querySelectorAll<HTMLInputElement>(
+    "input[type=checkbox]")];
+  const squeeze = (e: Element) => e.textContent!.replace(/\s+/g, " ").trim();
+  const labels = () => [...card().querySelectorAll("fieldset label")]
+    .map(squeeze);
+  const placed = () => squeeze(card().querySelector('fieldset [role="status"]')!);
+  const restart = () => card().querySelector<HTMLButtonElement>(".restart")!;
+  const lists = () => [...card().querySelectorAll("ol")]
+    .map(ol => [...ol.querySelectorAll("li")].map(squeeze));
+  const headed = () => [...card().querySelectorAll("h4")].map(squeeze);
+  async function place(...numbers: number[]) {
+    for (const n of numbers) { boxes()[n - 1].click(); await tick(); }
+  }
+
+  it("numbers options as they are ticked and closes a gap", async () => {
+    await start([ordering]);
+    expect(card().querySelector("legend")!.textContent)
+      .toContain("順番を付ける");
+    expect(card().querySelectorAll("input[type=radio]")).toHaveLength(0);
+    await place(3, 1, 2);
+    expect(labels()).toEqual(["2. A", "3. B", "1. C"]);
+    expect(placed()).toBe("3 件中 3 件に順番");
+    await place(3);
+    expect(labels()).toEqual(["1. A", "2. B", "C"]);
+    expect(placed()).toBe("3 件中 2 件に順番");
+    await place(3);
+    expect(labels()).toEqual(["1. A", "2. B", "3. C"]);
+    restart().click(); await tick();
+    expect(labels()).toEqual(["A", "B", "C"]);
+    expect(boxes().some(b => b.checked)).toBe(false);
+    expect(restart().disabled).toBe(true);
+  });
+
+  it("sends only a whole order, or a comment without any", async () => {
+    await start([ordering]);
+    expect(send().disabled).toBe(true);
+    await place(3);
+    expect(send().disabled).toBe(true);
+    await type(area(), "local");
+    expect(send().disabled).toBe(true);
+    restart().click(); await tick();
+    captured.answer.mockResolvedValueOnce({ reason: "invalid_answer" });
+    send().click(); await settle();
+    expect(captured.answer).toHaveBeenLastCalledWith(ordering, 0, "local", []);
+    await place(3, 1);
+    expect(send().disabled).toBe(true);
+    await place(2);
+    await type(area(), "");
+    captured.answer.mockResolvedValueOnce({ reason: "invalid_answer" });
+    send().click(); await settle();
+    expect(captured.answer).toHaveBeenLastCalledWith(
+      ordering, 0, "", [3, 1, 2]);
+    expect(labels()).toEqual(["2. A", "3. B", "1. C"]);
+  });
+
+  it("keeps the order over a reconnect and clears it on a rewrite", async () => {
+    const h = await start([ordering]);
+    await place(2, 3, 1);
+    await reconnect(h, [ordering]);
+    expect(labels()).toEqual(["3. A", "1. B", "2. C"]);
+    const rewritten = { ...ordering, revision: 2 };
+    h.onQuestionChange?.(rewritten, []); await tick();
+    expect(labels()).toEqual(["A", "B", "C"]);
+    expect(statuses()).toContain("質問が書き直されました。");
+    expect(send().disabled).toBe(true);
+  });
+
+  it("keeps the order of the losing operator beside the saved one", async () => {
+    const h = await start([ordering]);
+    await place(1, 2, 3);
+    let finish!: (reply: object) => void;
+    captured.answer.mockReturnValueOnce(new Promise(r => { finish = r; }));
+    send().click(); await tick();
+    const first = answeredWith([3, 2, 1]);
+    h.onQuestionChange?.(first, []);
+    finish({ question: first, reason: "question_final" }); await settle();
+    expect(body()).toContain("先に別の操作");
+    expect(headed()).toContain("送らなかった順番");
+    expect(lists()).toEqual([["C", "B", "A"], ["A", "B", "C"]]);
+  });
+
+  it("lists the saved order without a leftover when it was sent", async () => {
+    await start([ordering]);
+    await place(2, 1, 3);
+    const saved = answeredWith([2, 1, 3]);
+    saved.answer!.comment = "not in a hurry";
+    captured.answer.mockResolvedValueOnce({ question: saved });
+    send().click(); await settle();
+    expect(lists()).toEqual([["B", "A", "C"]]);
+    expect(headed()).not.toContain("送らなかった順番");
+    expect(card().textContent).toContain("not in a hurry");
+  });
+
+  it("names the matter, by id without a title, or says it is unknown", async () => {
+    const named = (id: string, matter?: OperatorQuestion["matter"]) => row({
+      id, content: { ...q.content, decision: id },
+      ...(matter === undefined ? {} : { matter }),
+    });
+    const h = await mountApp();
+    join(h, [peer("a")], {});
+    h.onQuestionSnapshot?.([
+      named("titled", { id: "m1", title: "<img src=x>" }),
+      named("untitled", { id: "m2", title: null }),
+      named("unread", null), named("older"),
+    ]);
+    await tick(); toggle().click(); await tick();
+    const lines = [...document.querySelectorAll(".operator-question")]
+      .map(a => a.querySelector(".matter"))
+      .map(line => line && squeeze(line));
+    expect(lines).toEqual(["質問した時の案件 · <img src=x>",
+      "質問した時の案件 · m2", "案件は分かりませんでした", null]);
+    expect(document.querySelector(".operator-question img")).toBeNull();
+  });
+
+  it("shows 20 finished questions and 20 more on request", async () => {
+    const h = await mountApp();
+    join(h, [peer("a")], {});
+    h.onQuestionSnapshot?.(Array.from({ length: 45 }, (_, i) => row({
+      id: `h${i}`, state: "closed", asked_at: "2026-01-01T00:00:00Z",
+      content: { ...q.content, decision: `number ${i}.` },
+    })));
+    await tick(); toggle().click(); await tick();
+    const shown = () => document.querySelectorAll(".operator-question");
+    const more = () => get(".more");
+    expect(shown()).toHaveLength(20);
+    expect(shown()[0].textContent).toContain("number 44.");
+    expect(shown()[19].textContent).toContain("number 25.");
+    more().click(); await tick();
+    expect(shown()).toHaveLength(40);
+    more().click(); await tick();
+    expect(shown()).toHaveLength(45);
+    expect(more()).toBeNull();
   });
 });
 

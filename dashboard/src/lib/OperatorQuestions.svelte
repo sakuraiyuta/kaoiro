@@ -2,9 +2,9 @@
   import { msg } from "./i18n/index.svelte";
   import UntrustedMarkdown from "./UntrustedMarkdown.svelte";
   import {
-    ASK_BACK_LIMIT, askedBack, type OperatorQuestions,
+    answerable, ASK_BACK_LIMIT, askedBack, type OperatorQuestions,
   } from "./operatorQuestionStore.svelte";
-  import type { KaoiroConnection } from "./protocol";
+  import type { KaoiroConnection, OperatorQuestion } from "./protocol";
 
   let { questions, agentName, send, askBack }: {
     questions: OperatorQuestions;
@@ -15,6 +15,8 @@
   const t = $derived(msg().app.questions);
   const titles = $derived(
     { open: t.open, waiting: t.waitingReply, history: t.history });
+  const HISTORY_PAGE = 20;
+  let historyShown = $state(HISTORY_PAGE);
 </script>
 
 {#snippet field(title: string, text?: string | null)}
@@ -24,13 +26,26 @@
   {/if}
 {/snippet}
 
+{#snippet ranked(title: string, order: number[],
+  options: OperatorQuestion["content"]["options"])}
+  <h4>{title}</h4>
+  <ol>
+    {#each order as n}
+      {@const option = options?.[n - 1]}
+      {#if option}<li><UntrustedMarkdown text={option.label} /></li>{/if}
+    {/each}
+  </ol>
+{/snippet}
+
 {#if questions.unavailable}
   <p role="alert">{t.unavailable}</p>
 {/if}
 {#each ["open", "waiting", "history"] as const as section}
-  {#if questions[section].length}
+  {@const all = questions[section]}
+  {#if all.length}
     <h3>{titles[section]}</h3>
-    {#each questions[section] as item (item.row.id)}
+    {#each section === "history" ? all.slice(0, historyShown) : all
+      as item (item.row.id)}
       {@const q = item.row}
       {@const c = q.content}
       {@const busy = item.notice === "sending" || item.notice === "unknown"}
@@ -45,6 +60,11 @@
           onclick={() => item.expanded = !item.expanded}>
           <span class="who">{agentName(q.agent_id)}</span>
           <span class="room">{t.room} · {q.room_name ?? msg().rooms.lobbyDefaultName}</span>
+          {#if q.matter !== undefined}
+            <span class="matter">{q.matter
+              ? `${t.matter} · ${q.matter.title ?? q.matter.id}`
+              : t.matterUnknown}</span>
+          {/if}
           {#if !item.expanded}
             <span class="decision"><UntrustedMarkdown text={c.decision} variant="inline" /></span>
           {/if}
@@ -63,9 +83,21 @@
           {@render field(t.background, c.background)}
           {#if c.options}
             <fieldset disabled={busy}>
-              <legend>{t.options}</legend>
+              <legend>{c.order && q.state === "open" ? t.orderOptions
+                : t.options}</legend>
               {#each c.options as choice, i}
-                {#if q.state === "open"}
+                {#if q.state === "open" && c.order}
+                  {@const rank = item.order.indexOf(i + 1) + 1}
+                  <label>
+                    <input type="checkbox" checked={rank > 0}
+                      aria-describedby="choice-{q.id}-{i}"
+                      onchange={() => item.order = rank
+                        ? item.order.filter(n => n !== i + 1)
+                        : [...item.order, i + 1]} />
+                    {#if rank}<span class="rank">{rank}.</span>{/if}
+                    <UntrustedMarkdown text={choice.label} variant="inline" />
+                  </label>
+                {:else if q.state === "open"}
                   <label>
                     <input type="radio" name={q.id} checked={item.option === i + 1}
                       aria-describedby="choice-{q.id}-{i}"
@@ -79,7 +111,12 @@
                   <UntrustedMarkdown text={choice.description} />
                 </div>
               {/each}
-              {#if q.state === "open"}
+              {#if q.state === "open" && c.order}
+                <p role="status">
+                  {t.placed(item.order.length, c.options.length)}</p>
+                <button type="button" class="restart" disabled={!item.order.length}
+                  onclick={() => item.order = []}>{t.startOver}</button>
+              {:else if q.state === "open"}
                 <label><input type="radio" name={q.id} checked={!item.option}
                   onchange={() => item.option = 0} />{t.none}</label>
               {/if}
@@ -103,12 +140,17 @@
             <label for={q.id}>{t.comment}</label>
             <textarea id={q.id} rows="3" bind:value={item.comment} disabled={busy}></textarea>
             <small>{t.note}</small>
-            <button class="answer" disabled={held || !(item.option || item.comment.trim())}
+            <button class="answer" disabled={held ||
+              !answerable(q, item.option, item.order, item.comment)}
               onclick={() => void questions.answer(item, send)}>{t.send}</button>
           {:else if q.answer}
-            <h4>{t.answer}</h4>
-            {#if q.answer.option && c.options?.[q.answer.option - 1]}
-              <UntrustedMarkdown text={c.options[q.answer.option - 1].label} />
+            {#if q.answer.order}
+              {@render ranked(t.answer, q.answer.order, c.options)}
+            {:else}
+              <h4>{t.answer}</h4>
+              {#if q.answer.option && c.options?.[q.answer.option - 1]}
+                <UntrustedMarkdown text={c.options[q.answer.option - 1].label} />
+              {/if}
             {/if}
             {#if q.answer.comment}<UntrustedMarkdown text={q.answer.comment} />{/if}
             {#if q.delivery === "handed_over"}<p>{t.hint}</p>{/if}
@@ -118,6 +160,10 @@
           {#if q.state !== "open" && item.comment.trim() && item.comment.trim() !== q.answer?.comment}
             <label for={q.id}>{t.unsent}</label>
             <textarea id={q.id} rows="3" readonly value={item.comment}></textarea>
+          {/if}
+          {#if q.state !== "open" && item.order.length &&
+            item.order.join() !== q.answer?.order?.join()}
+            {@render ranked(t.unsentOrder, item.order, c.options)}
           {/if}
           {#if item.askText.trim() && !questions.canAsk(q)}
             <label for="ask-{q.id}">{t.unsentAsk}</label>
@@ -145,6 +191,10 @@
         {/if}
       </article>
     {/each}
+    {#if section === "history" && all.length > historyShown}
+      <button type="button" class="more"
+        onclick={() => historyShown += HISTORY_PAGE}>{t.showMore}</button>
+    {/if}
   {/if}
 {/each}
 
@@ -155,7 +205,7 @@
   .summary { text-align: left; padding: .7rem; line-height: 1.5; }
   .summary::before { content: "+"; float: right; color: var(--c-thinking); }
   .summary[aria-expanded="true"]::before { content: "-"; }
-  .room, strong, small { display: block; color: var(--fg); font-size: .95em; }
+  .room, .matter, strong, small { display: block; color: var(--fg); font-size: .95em; }
   .decision { display: block; margin-block: .25rem; font-size: 1rem; }
   .who, strong { color: var(--c-thinking); font-weight: bold; }
   h4, legend { margin: 1rem 0 .3rem; color: var(--c-thinking); font-size: .95rem; }
@@ -165,6 +215,9 @@
   label { display: flex; gap: .5rem; align-items: center; font-weight: bold; }
   input { flex-shrink: 0; width: 1rem; margin: 0; }
   .indent { padding-left: 1.5rem; }
+  .rank { flex-shrink: 0; color: var(--c-thinking); }
+  .restart { margin-top: .35rem; }
+  .more { margin-top: .35rem; }
   [role="status"] { margin: .35rem 0 0; }
   .rewritten:empty { margin: 0; }
   .answer + [role="status"], .ask-send + [role="status"] { min-height: 2lh; }

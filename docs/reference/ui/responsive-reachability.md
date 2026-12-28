@@ -254,10 +254,12 @@ peer. It opens the browser's confirmation.
 
 Expand an [operator question](design.md#action-needed) in place, also
 on the bottom sheet. The choices, comment and send button stack
-vertically. Select **No selection** to return to a text-only answer.
+vertically. Select **No selection** to return to a text-only answer; for a
+question that asks for an order, **Start over** clears it. Options are
+ticked, never dragged, so the sheet does not move under the finger.
 **Ask back** follows below, and its text field and send button stack the
 same way. Waiting and answered questions are reached by scrolling the same
-list.
+list; **Show more** adds 20 more answered ones.
 
 ## Open Questions
 

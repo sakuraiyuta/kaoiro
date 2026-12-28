@@ -2872,12 +2872,21 @@ export interface OperatorQuestion {
     waiting: boolean; meanwhile: string;
     needed_by?: string; cost_of_change?: string;
     options?: { label: string; description: string }[];
+    /** The question asks for the options in an order. */
+    order?: true | null;
   };
   state: "open" | "answered" | "closed" | "withdrawn";
   delivery: "kept" | "handed_over" | "accepted" | "impossible" | null;
   withdraw_reason: string | null;
-  answer: { option: number | null; comment: string | null } | null;
+  answer: {
+    option: number | null; comment: string | null;
+    /** All option numbers, first to last. */
+    order?: number[] | null;
+  } | null;
   exchanges?: OperatorExchange[] | null;
+  /** The matter of the room when the question was asked. Absent: none was
+   *  open; `null`: the server could not find out. */
+  matter?: { id: string; title: string | null } | null;
 }
 
 function isExchange(x: unknown): boolean {
@@ -2900,9 +2909,14 @@ function isQuestion(q: unknown): q is OperatorQuestion {
       .every(s => s == null || text(s))
     && (c.options === undefined || (Array.isArray(c.options) &&
       c.options.every(o => policyObject(o) && text(o.label) && text(o.description))))
+    && (c.order == null || (c.order === true && Array.isArray(c.options)))
+    && (q.matter == null || (policyObject(q.matter) && text(q.matter.id)
+      && (q.matter.title === null || text(q.matter.title))))
     && (q.state === "answered" ? policyObject(q.answer)
       && (q.answer.comment === null || text(q.answer.comment))
       && (q.answer.option === null || Number.isInteger(q.answer.option))
+      && (q.answer.order == null || (Array.isArray(q.answer.order)
+        && q.answer.order.every(Number.isInteger)))
       && ["kept", "handed_over", "accepted", "impossible"].some(d => d === q.delivery)
       : q.answer === null && q.delivery === null &&
         (q.state === "open" || q.state === "closed" || q.state === "withdrawn"));
@@ -3186,8 +3200,10 @@ export interface KaoiroConnection {
    *  changes through `action_marker_changed`. Rejects with
    *  `unknown_action_marker` when it is no longer open under that id. */
   clearActionMarker: (agentId: string, id: string) => Promise<void>;
+  /** `order` is sent only for a question that asks for one. */
   answerOperatorQuestion: (
     question: OperatorQuestion, option: number, comment: string,
+    order?: number[],
   ) => Promise<{ question?: OperatorQuestion; reason?: string }>;
   /** Asks back about an open question without deciding it (issue #2053). */
   askBackOperatorQuestion: (
@@ -5913,12 +5929,17 @@ export function connectKaoiro(
       }),
     clearActionMarker: (agentId, id) =>
       pushAsync(channel, "clear_action_marker", { agent_id: agentId, id }),
-    answerOperatorQuestion: ({ id, revision }, option, comment) =>
+    answerOperatorQuestion: ({ id, revision, content }, option, comment,
+      order = []) =>
       questionRequest(questionsSupported, "answer_operator_question", id, {
         question_id: id, revision, ...(option ? { option } : {}),
+        ...(content.order && order.length ? { order } : {}),
         ...(comment.trim() ? { question_comment: comment } : {}),
         // Sent only by a view that drops a selection on a rewritten question.
         ...(questionExchangesSupported ? { knows_revisions: true } : {}),
+        // Only for an order question: every other request stays as before,
+        // because an older server refuses this field.
+        ...(content.order ? { knows_order: true } : {}),
       }, question => question.state !== "open"),
     askBackOperatorQuestion: ({ id, revision }, comment) =>
       questionRequest(questionExchangesSupported, "ask_back_operator_question",

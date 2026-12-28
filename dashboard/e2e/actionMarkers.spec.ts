@@ -13,6 +13,7 @@ async function openDashboard(
   const sent: unknown[] = [];
   const cleared: unknown[] = [];
   const answer: { question?: object; reason?: string } = {};
+  const answered: unknown[] = [];
   let send: (event: string, payload: object) => void = () => {};
   const first = marker("a",
     "<img src=https://invalid.test/pixel>".padEnd(512, "x"));
@@ -34,6 +35,7 @@ async function openDashboard(
           ...(exchanges ? { operator_question_exchanges: "v1" } : {}) },
       }]));
       if (event === "instruction") sent.push(payload);
+      if (event === "answer_operator_question") answered.push(payload);
       if (event === "clear_action_marker") cleared.push(payload);
       if (event !== "phx_join") return;
       send("snapshot", { agents: {
@@ -48,7 +50,8 @@ async function openDashboard(
     });
   });
   await page.goto("/");
-  return { sent, cleared, first, answer, send: (event: string, data: object) => send(event, data) };
+  return { sent, cleared, first, answer, answered,
+    send: (event: string, data: object) => send(event, data) };
 }
 
 for (const width of [390, 1440]) for (const locale of ["ja", "en"]) {
@@ -237,6 +240,89 @@ for (const width of [390, 1440]) for (const locale of ["ja", "en"]) {
     await shot("rewritten");
     await drawer.locator(".answer").scrollIntoViewIfNeeded();
     await shot("rewritten-answer");
+  });
+}
+
+for (const width of [390, 1440]) for (const locale of ["ja", "en"]) {
+  test(`ordering and matters at ${width}px in ${locale}`, async ({ page }, info) => {
+    const ja = locale === "ja";
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(value => localStorage.setItem("kaoiro:settings:v1",
+      JSON.stringify({ locale: value })), locale);
+    const { send, answer, answered } = await openDashboard(page, true, "idle", true);
+    await expect(page.locator(".marker-toggle")).toBeVisible();
+    send("action_marker_changed", { agent_id: agentId, markers: [] });
+    const content = {
+      decision: ja ? "展示の順番はどうしますか？" : "In which order should we show them?",
+      background: ja ? "3 つの地図を並べます。" : "Three maps go side by side.",
+      waiting: true, meanwhile: ja ? "額装" : "Framing",
+      recommendation: ja ? "古い順" : "Oldest first", order: true,
+      options: ["1870", "1920", "1970"].map(year => ({
+        label: ja ? `${year} 年の地図` : `The ${year} map`,
+        description: ja ? "市街の中心" : "The city centre",
+      })),
+    };
+    const q = { id: "maps", agent_id: agentId, state: "open", room_name: ja ? "展示" : "Exhibit",
+      revision: 1, asked_at: "2026-12-02T00:00:00Z", content,
+      matter: { id: "0b5c1c9e-0000-4000-8000-000000000001",
+        title: ja ? "春の地図展の準備" : "Preparing the spring map show" },
+      answer: null, delivery: null, withdraw_reason: null };
+    send("operator_questions_snapshot", { questions: [q] });
+    await page.locator(".marker-toggle").click();
+    const drawer = page.locator(".marker-drawer");
+    await drawer.locator(".summary").click();
+    const boxes = drawer.getByRole("checkbox");
+    const sendAnswer = drawer.locator(".answer");
+    const shot = async (name: string) => {
+      expect(await drawer.evaluate(d => d.scrollWidth <= d.clientWidth)).toBe(true);
+      for (const control of await drawer.locator("button,label").all())
+        expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await page.screenshot({ path: info.outputPath(`order-${locale}-${width}-${name}.png`) });
+    };
+    // By keyboard only: Space ticks, Tab moves to the next option.
+    await boxes.first().focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Space");
+    await expect(sendAnswer).toBeDisabled();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Space");
+    await boxes.last().focus();
+    await page.keyboard.press("Space");
+    await expect(boxes.first()).toHaveAccessibleName(
+      new RegExp(`^2\\. ${ja ? "1870" : "The 1870"}`));
+    await expect(drawer.getByText(ja ? "3 件中 3 件に順番" : "3 of 3 placed"))
+      .toBeVisible();
+    await expect(sendAnswer).toBeEnabled();
+    await boxes.first().scrollIntoViewIfNeeded();
+    await shot("placed");
+    const restart = drawer.getByRole("button",
+      { name: ja ? "最初から" : "Start over" });
+    await restart.focus();
+    await page.keyboard.press("Enter");
+    await expect(boxes.first()).not.toBeChecked();
+    await expect(sendAnswer).toBeDisabled();
+    for (const i of [2, 0, 1]) await boxes.nth(i).check();
+    answer.question = { ...q, state: "answered", delivery: "kept",
+      answer: { option: null, comment: null, order: [3, 1, 2] } };
+    await sendAnswer.click();
+    await expect(drawer.locator("ol li")).toHaveText(
+      ["1970", "1870", "1920"].map(year => new RegExp(year)));
+    expect(answered).toEqual([expect.objectContaining(
+      { order: [3, 1, 2], knows_order: true })]);
+    await drawer.locator("ol").scrollIntoViewIfNeeded();
+    await shot("answered");
+    const history = Array.from({ length: 21 }, (_, i) => ({ ...q, id: `h${i}`,
+      state: "closed", matter: i % 2 ? null : { ...q.matter, title: null } }));
+    send("operator_questions_snapshot", { questions: history });
+    await expect(drawer.locator(".summary")).toHaveCount(20);
+    await drawer.evaluate(d => d.scrollTop = 0);
+    await shot("matters");
+    const more = drawer.getByRole("button",
+      { name: ja ? "さらに表示" : "Show more" });
+    await more.scrollIntoViewIfNeeded();
+    await shot("more");
+    await more.click();
+    await expect(drawer.locator(".summary")).toHaveCount(21);
   });
 }
 
