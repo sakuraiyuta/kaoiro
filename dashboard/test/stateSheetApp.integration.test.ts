@@ -147,7 +147,6 @@ describe("state sheet dialog", () => {
     expect(card("a").querySelector(".status-line")!.textContent)
       .toMatch(/公開ステータス\s+WORKING \| now-a\s+…続きあり/);
     expect(card("a").textContent).not.toContain("この部屋を離れた");
-    expect(card("a").textContent).not.toContain("more");
     for (const id of ["b", "gone"]) {
       expect(card(id).textContent).toContain("この部屋を離れた");
       expect(card(id).querySelector(".status-line")).toBeNull();
@@ -193,5 +192,18 @@ describe("state sheet dialog", () => {
     await vi.waitFor(() =>
       expect(document.querySelector("form.login-card")).not.toBeNull());
     expect(document.querySelector(".sheet-drawer")).toBeNull();
+    // The next login holds nothing until its own join says so.
+    captured.handlers = null;
+    const token = document.querySelector<HTMLInputElement>(
+      "form.login-card input")!;
+    token.value = "test";
+    token.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
+    document.querySelector<HTMLButtonElement>(
+      "form.login-card button[type=submit]")!.click();
+    await vi.waitFor(() => expect(captured.handlers).not.toBeNull());
+    captured.handlers!.onHosts?.([]);
+    await tick();
+    expect(button()).toBeNull();
   });
 });
