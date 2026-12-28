@@ -14,7 +14,9 @@ const report = z.strictObject({
   target: z.string(),
   revision: z.number().int().min(0),
   reached: z.string().describe("Max 768 UTF-8 bytes, one line."),
-  next: z.string().optional().describe("Max 384 bytes. Omit to clear, or if your public status line says it."),
+  next: z.string().optional().describe(
+    "Max 384 bytes. Omit to clear, or if line 1 of your public status line says it.",
+  ),
   course: z.array(step).max(7).optional()
     .describe("Whole list. Omit to keep it, [] to clear it."),
 });
@@ -28,7 +30,7 @@ const REREAD = "Nothing was saved. Read sheet_target with include_row before a n
 const GUIDANCE: Record<string, string> = {
   sheet_change_unconfirmed: "The save outcome is unknown. Do not repeat automatically. " +
     "Read sheet_target with include_row first.",
-  stale_target: "The work changed. Never move an old report to the new target.",
+  stale_target: "The target changed. Read sheet_target again. Never move an old report there.",
   stale_revision: REREAD,
   sheet_busy: REREAD,
   check_expired: REREAD,

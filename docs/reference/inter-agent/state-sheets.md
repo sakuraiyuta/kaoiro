@@ -42,10 +42,10 @@ otherwise clear `next` or keep a course that should go.
 The server refuses a text over its
 [byte limits](../protocol/channels.md#wrapper-state-sheets) and never cuts it.
 
-On `stale_target` the work of the room changed. The refusal carries the
-current target, but an old report must not move there. `stale_revision`
-means that the report changed since it was read. After
-`sheet_change_unconfirmed` read the row before deciding what to send.
+On `stale_target` the target changed. Read `sheet_target` again. An old
+report must not move there. `stale_revision` means that the report changed
+since it was read. After `sheet_change_unconfirmed` read the row before
+deciding what to send.
 The wrapper never repeats a report by itself.
 
 See the [approval rules](../security/inter-agent-tool-authorization.md#default-allow-set-and-per-engine-approval-gates)
