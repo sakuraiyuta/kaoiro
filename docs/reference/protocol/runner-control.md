@@ -65,11 +65,12 @@ reaches the runner. This now covers Claude Code as well.
 | External | model and effort |
 
 A model or effort that was not picked is not recorded, so the engine default
-applies. Permissions left out are recorded with their launch defaults. A report replaces the recorded model and effort. Muse reports no saved model, so
-its restore always uses the launch model. Antigravity uses the launch model
-until one is confirmed; a live switch sends it once the permissions are
-confirmed, and before that sends nothing, so the running model stays. The standalone trial records no
-Grok permissions and nothing for Antigravity.
+applies. Permissions left out are recorded with their launch defaults. A report
+replaces the recorded model and effort. Muse reports no saved model, so its
+restore always uses the launch model. Antigravity uses the launch model until
+one is confirmed; a live switch sends it once the permissions are confirmed,
+and before that sends nothing, so the running model stays. The standalone trial
+records no Grok permissions and nothing for Antigravity.
 
 Grok reports the network access in effect, so the server keeps the requested
 value apart and sends it on restore, resume, switch and reset. A report cannot
