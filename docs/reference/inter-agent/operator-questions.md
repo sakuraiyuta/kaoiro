@@ -229,8 +229,10 @@ initial join that also negotiated `operator_question_exchanges: "v1"`.
 Without it the wrapper refuses the reply with `questions_unavailable`
 and sends nothing.
 
-All three refuse unknown fields by name before sending. A misspelled
-field would otherwise be missing from the question or read the wrong row.
+All three refuse unknown fields before sending. A misspelled field would
+otherwise be missing from the question or read the wrong row. Claude Code
+names an unknown top-level field in the refusal. Codex app-server reports
+it as `unknown_field`.
 
 - `leave_question` takes the content fields and returns `question_id`
   without waiting for an answer. On `question_too_large` the result
