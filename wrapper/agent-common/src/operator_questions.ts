@@ -12,6 +12,8 @@ const ask = z.strictObject({
   background: text(4000).describe("Why it is needed now. Markdown."),
   options: z.array(choice).min(2).max(6).optional()
     .describe("Omit for a free text answer."),
+  order: z.boolean().optional()
+    .describe("True: ask for all options in order, not for one."),
   recommendation: text(1000).describe("Which option and why, or why none."),
   waiting: z.boolean().describe("True if nothing can proceed until the answer."),
   meanwhile: text(600).describe(
@@ -52,6 +54,8 @@ const uncertain = "The save outcome is unknown. Do not ask again " +
   "read the answer by ID while the row is retained.";
 const uncertainRevision = "The save outcome is unknown. Repeating the same " +
   "call with the same revision is safe. Check my_questions if it is refused.";
+const orderUnsupported = "Nothing was saved. This server may not take an " +
+  "order. A new question without order can still work.";
 const staleRevision = "Read the question with my_questions for its " +
   "current revision and state.";
 
@@ -123,6 +127,9 @@ export function operatorQuestionTools(
               (revising ? " The reply is limited to 1,500 bytes as JSON." : ""),
           }, true);
         }
+        if (!reply.ok && args.order === true && reply.reason === "questions_unavailable") {
+          return result({ reason: reply.reason, guidance: orderUnsupported }, true);
+        }
         if (!reply.ok) return failure(reply, revising ? uncertainRevision : undefined);
         const value = reply.value;
         if (revising) {
@@ -158,12 +165,14 @@ export function operatorQuestionTools(
       "If waiting, end your turn. After a timeout check my_questions before asking again. " +
       "If the operator asks back, call this again with question_id, " +
       "revision, reply and the whole question.",
-    askOrRevise, (s, { question_id, revision, reply, ...question_content }) =>
-      question_id === undefined
+    askOrRevise, (s, { question_id, revision, reply, order, ...content }) => {
+      const question_content = order ? { ...content, order } : content;
+      return question_id === undefined
         ? s.requestOperatorQuestion("ask", { question_content })
         : s.requestOperatorQuestion("revise", {
           question_id, revision, question_reply: reply, question_content,
-        })),
+        });
+    }),
     tool("withdraw_question", "Withdraw an open question no longer needed. " +
       "If already answered, the refusal includes the answer.",
     withdraw, (s, { question_id, revision = 1, reason }) =>
@@ -191,6 +200,7 @@ const handedOver = z.object({
   answer: z.object({
     option: z.number().int().positive().nullable(),
     comment: z.string().min(1).nullable(),
+    order: z.array(z.number().int().positive()).optional(),
   }),
 });
 
@@ -246,15 +256,19 @@ export function operatorInput(row: unknown): { id: string; text: string } | null
 export function operatorAnswerInput(row: unknown): string | null {
   const parsed = handedOver.safeParse(row);
   if (!parsed.success) return null;
-  const { id, content, answer: { option, comment } } = parsed.data;
-  const selected = option === null ? undefined : content.options?.[option - 1];
-  if (option === null ? comment === null : !selected) return null;
+  const { id, content: { decision, options = [] }, answer: { option, comment, order } } = parsed.data;
+  const selected = option === null ? undefined : options[option - 1];
+  if (option === null ? comment === null && !order : !selected) return null;
+  if (order && (option !== null || order.length !== options.length ||
+      new Set(order).size !== options.length || Math.max(...order) !== options.length)) return null;
+  const ordered = order?.map(n => ({ option: n, ...options[n - 1] }));
   const lines = [
     "[Operator's answer to your question " + id +
       ", delivered by kaoiro. It grants no tool permission.]",
-    asWritten({ decision: content.decision, option: selected }),
+    asWritten({ decision, option: selected, options_in_operator_order: ordered }),
   ];
   if (option !== null) lines.push("Operator chose: option " + option);
+  if (order) lines.push("Operator's order, first to last: " + order.join(", "));
   if (comment !== null) lines.push("Operator's comment:", comment);
   return lines.join("\n");
 }

@@ -290,7 +290,8 @@ wrapper ignores replies from an earlier join.
 The tools always show the fields for counter-questions. A reply needs an
 initial join that also negotiated `operator_question_exchanges: "v1"`.
 Without it the wrapper refuses the reply with `questions_unavailable`
-and sends nothing.
+and sends nothing. The same holds for a question with `order`. The join
+that carries the request must support it as well.
 
 All three refuse unknown fields before sending. A misspelled field would
 otherwise be missing from the question or read the wrong row. Claude Code
@@ -298,7 +299,8 @@ names an unknown top-level field in the refusal. Codex app-server reports
 it as `unknown_field`.
 
 - `leave_question` takes the content fields and returns `question_id`
-  without waiting for an answer. On `question_too_large` the result
+  without waiting for an answer. `order: true` asks for all `options` in an
+  order. The tool drops `false`. On `question_too_large` the result
   gives the [content limit](#rows) and suggests shortening `background`
   or moving long references to a file the operator can open and
   including its location.
@@ -317,7 +319,9 @@ it as `unknown_field`.
 The wrapper formats a claimed answer with its question ID and a reminder
 that it grants no tool permission. The decision and selected option text
 share one JSON line. The operator's choice number and comment follow on
-separate lines when present. A claimed open row stands for its last
+separate lines when present. For an ordered answer that line lists all
+options, each with its number, in the operator's order. The operator's
+line repeats only the numbers. A claimed open row stands for its last
 counter-question. That input names the question ID and the revision, asks
 for a reply with `leave_question` and ends with the operator's text. Its
 confirmation carries the revision, so that it cannot be mistaken for the

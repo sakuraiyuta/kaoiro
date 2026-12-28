@@ -5,12 +5,15 @@ import type { ServerLink } from "@kaoiro/wrapper-core";
 type Reply = Awaited<ReturnType<ServerLink["requestOperatorQuestion"]>>;
 
 /** Stands in for a link whose initial join did or did not negotiate
- *  exchanges. The transport tests pin that it sends no such revision. */
+ *  exchanges. The transport tests pin that it sends no such revision or order. */
 export const questionLink = (exchanges: boolean) => async (
   action: string, args: Record<string, unknown> = {},
 ): Promise<Reply> => {
   if (action === "read") return { ok: true, value: { questions: [] } };
-  if (action === "revise" && !exchanges) return { ok: false, reason: "questions_unavailable" };
+  const ordered = (args.question_content as { order?: unknown } | undefined)?.order !== undefined;
+  if ((action === "revise" || ordered) && !exchanges) {
+    return { ok: false, reason: "questions_unavailable" };
+  }
   const id = args.question_id ?? "ed9db22f-1413-43ad-b11d-fb9ed8c5a116";
   return { ok: true, value: {
     question_id: id, revision: action === "revise" ? Number(args.revision) + 1 : 1,
@@ -47,6 +50,22 @@ export async function expectRevisionsKeptApart(
       }]],
       ...(exchanges ? {} : { reason: "questions_unavailable" }),
     });
+  // An order reaches the server as true or not at all.
+  const options = [{ label: "A", description: "a" }, { label: "B", description: "b" }];
+  const refused = exchanges ? {} : { reason: "questions_unavailable" };
+  expect(await send("leave_question", { ...content, options, order: false }))
+    .toEqual({ sent: [["ask", { question_content: { ...content, options } }]] });
+  expect(await send("leave_question", { ...content, options, order: true }))
+    .toEqual({ sent: [["ask", { question_content: { ...content, options, order: true } }]], ...refused });
+  expect(await send("leave_question", {
+    ...content, options, order: true, question_id, revision: 1, reply: "yes",
+  })).toEqual({
+    sent: [["revise", {
+      question_id, revision: 1, question_reply: "yes",
+      question_content: { ...content, options, order: true },
+    }]],
+    ...refused,
+  });
   expect(await send("withdraw_question", { question_id, reason: "Done", revision: 2 }))
     .toEqual({ sent: [["withdraw", { question_id, revision: 2, question_reason: "Done" }]] });
 }

@@ -2655,6 +2655,8 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     expect(link.operatorQuestionExchangesAvailable()).toBe(false);
     expect(await link.requestOperatorQuestion("revise"))
       .toEqual({ ok: false, reason: "questions_unavailable" });
+    expect(await link.requestOperatorQuestion("ask", { question_content: { order: true } }))
+      .toEqual({ ok: false, reason: "questions_unavailable" });
     expect(mock.pushes).toEqual([]);
     link.close();
   });
@@ -2679,6 +2681,33 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     expect(link.operatorQuestionExchangesAvailable()).toBe(false);
     link.close();
   });
+
+  it.each([[true, true, 2], [true, false, 1], [false, true, 0], [false, false, 0]])(
+    "sends an order only if the first join (%s) and the present one (%s) support it",
+    async (first, present, sent) => {
+      const link = new ServerLink("ws://x/wrapper", "a.agent", {
+        personaId: "ao", operatorQuestions: "v1", operatorQuestionExchanges: "v1",
+      });
+      const join = (exchanges: boolean) => mock.joinReceivers.get("ok")?.({
+        operator_questions: "v1", ...(exchanges ? { operator_question_exchanges: "v1" } : {}),
+      });
+      const asked = () => mock.pushes.filter(p => p.event === "operator_question_ask").length;
+      const ask = async (content: object) => {
+        const reply = link.requestOperatorQuestion("ask", { question_content: content });
+        mock.lastPush?.receivers.get("timeout")?.({});
+        await reply;
+      };
+      join(first);
+      await ask({ order: true });
+      emit("phx_error", {});
+      join(present);
+      await ask({ order: true });
+      expect(asked()).toBe(sent);
+      await ask({});
+      expect(asked()).toBe(sent + 1);
+      link.close();
+    },
+  );
 
   it("reports a timed-out question read as unavailable", async () => {
     const link = new ServerLink("ws://x/wrapper", "a.agent", {

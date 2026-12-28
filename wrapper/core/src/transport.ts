@@ -3220,7 +3220,10 @@ export class ServerLink {
   requestOperatorQuestion(
     action: OperatorQuestionAction, payload: Record<string, unknown> = {},
   ): Promise<OperatorQuestionReply> {
-    if (action === "revise" ? !this.operatorQuestionExchangesAvailable()
+    // An older server would refuse the order, or could not deliver one.
+    const ordered = action === "ask" && isObject(payload.question_content) &&
+      payload.question_content.order !== undefined;
+    if (action === "revise" || ordered ? !this.operatorQuestionExchangesAvailable()
       : !this.operatorQuestionsAvailable()) {
       return Promise.resolve({ ok: false, reason: "questions_unavailable" });
     }
