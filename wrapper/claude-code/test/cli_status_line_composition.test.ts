@@ -86,6 +86,7 @@ async function compose(
       expect(options.operatorQuestions).toBe("v1");
       expect(options.operatorQuestionExchanges).toBe("v1");
       expect(options.stateSheet).toBe("v1");
+      expect(options.panels).toBe("v1");
       instruction = () => options.onInstruction?.("queued", ["file"]);
       notice = () => options.onOperatorQuestionWaiting?.();
       rejoin = () => options.onHydration?.(null);
@@ -258,6 +259,9 @@ it("refuses a misspelled sheet field in the SDK and sends nothing", async () => 
     ["report_state", { ...report, nex: "lost" }, "nex"],
     ["report_state", { ...report, couse: [] }, "couse"],
     ["report_state", { ...report, agent_id: "other" }, "agent_id"],
+    ["put_panel", { target: report.target, panel_revision: 0, title: "x",
+      blocks: [{ text: "x" }], agent_id: "other" }, "agent_id"],
+    ["sheet_target", { include_pane: true }, "include_pane"],
     ["sheet_target", { include_roe: true }, "include_roe"],
     ["report_state", { ...report, next: null }, "next"],
     ["report_state", { ...report, course: null }, "course"],

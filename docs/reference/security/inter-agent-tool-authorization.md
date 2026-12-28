@@ -70,9 +70,9 @@ and broker. The messaging contract is in
   The server scopes creation to the caller, withdrawal and replies to a
   counter-question to its open questions, and reads to its records. An answer grants no tool permission.
 
-- On a supporting join Claude Code allows the two
+- On a supporting join Claude Code allows the negotiated
   [state sheet tools](../inter-agent/state-sheets.md#tools) by default. The
-  server binds both to the caller's own report in its current room, which
+  server binds them to the caller's own report and panel in its room, which
   only operators and admins see. They send no message and never change the
   status line. The other engines add no wrapper approval. Codex
   auto-approves the calls at the bridge, Grok can

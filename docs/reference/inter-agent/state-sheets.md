@@ -1,11 +1,11 @@
 ---
-title: State sheet reports
-description: The two tools an agent uses to report its progress privately, and their wrapper-channel requests.
+title: State sheet reports and panels
+description: The tools an agent uses for private reports and panels, and their wrapper-channel requests.
 status: accepted
 last_updated: 2026-12-29
 ---
 
-# State sheet reports
+# State sheet reports and panels
 
 An agent can report what it reached, its next step and its course
 ([issue #2092](https://github.com/sakuraiyuta/kaoiro/issues/2092)).
@@ -53,6 +53,27 @@ The wrapper never repeats a report by itself.
 See the [approval rules](../security/inter-agent-tool-authorization.md#default-allow-set-and-per-engine-approval-gates)
 for the default permissions.
 
+## Read-only panels
+
+The same five wrappers also register `put_panel` when the initial join
+negotiates both sheets and `panels: "v1"`. Report-only joins keep their
+original two tools. Use panels for marked comparisons or detailed steps.
+Use reports for overall progress and questions for decisions. Never include
+secrets. There is no notification, history or delete command.
+
+1. Call `sheet_target` with `include_panel: true`. It returns your own
+   `panel` and `panel_revision` (null and 0 when absent) and `drawn`.
+   If only the panel file is unavailable, `panel_unavailable: true`
+   replaces these three fields. Report reads and saves still work.
+2. Prefer Markdown for simple tables or if `drawn` is false. This hint
+   describes the client of the last recorded instruction. A client without
+   panel support sees nothing. Include the conclusion in chat either way.
+3. Call `put_panel` with the same `target`, `panel_revision`, a `title`
+   and `blocks` following the [catalog](../../adr/0093-read-only-panels.md).
+   This replaces your whole panel and returns its new revision and
+   `drawn`. The report revision is independent. After a busy, stale or
+   unconfirmed write, read the panel again before deciding what to send.
+
 ## Wrapper behavior
 
 The [wrapper channel contract](../protocol/channels.md#wrapper-state-sheets)
@@ -63,8 +84,9 @@ If the first successful join lacks the capability, later joins of that
 process no longer declare it.
 
 Before sending, the wrapper checks the connection and the capability. If
-either is missing, a read and a report both end as `sheet_unavailable` and
+either is missing, a read or write ends as `sheet_unavailable` and
 nothing was sent. After sending, it accepts only a well-formed reply on the
 same join. If that reply is lost, for example after a timeout or a rejoin,
-a read ends as `sheet_unavailable`. A report ends as
+a read ends as `sheet_unavailable`. A sent write ends as
 `sheet_change_unconfirmed`, because the server may have saved it.
+Queued writes cancelled before transmission return `sheet_not_saved`.

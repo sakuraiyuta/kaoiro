@@ -91,6 +91,7 @@ async function compose(
       expect(options.operatorQuestions).toBe("v1");
       expect(options.operatorQuestionExchanges).toBe("v1");
       expect(options.stateSheet).toBe("v1");
+      expect(options.panels).toBe("v1");
       if (questions) options.onOperatorQuestionWaiting?.();
       onPermission = (envelope) => {
         requestedApproval(envelope.payload.tool_name);
