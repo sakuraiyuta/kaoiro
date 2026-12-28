@@ -2813,7 +2813,13 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
       mock.lastPush!.receivers.get(status)?.(reply);
       expect(await lost).toEqual(uncertain);
     }
-    expect(mock.pushes.filter(p => p.event === "report_state")).toHaveLength(7);
+    // The connection can be gone before its error or close event arrives.
+    const late = link.requestStateSheet("report_state");
+    mock.connected = false;
+    mock.lastPush!.receivers.get("ok")?.(value);
+    expect(await late).toEqual(uncertain);
+    mock.connected = true;
+    expect(mock.pushes.filter(p => p.event === "report_state")).toHaveLength(8);
     const pending = link.requestStateSheet("sheet_target");
     mock.lastPush!.receivers.get("timeout")?.({});
     expect(await pending).toEqual(refused);
