@@ -1157,15 +1157,15 @@ Format 2 has at least one of these four. Format 1 has none.
 - More than 50 finished questions
 
 A single question asked while a matter is open is enough. The file rarely
-returns to format 1 by itself: a finished question leaves only when about
-200 newer ones have come. Check the format on a private backup copy before
-choosing the image.
+returns to format 1 by itself. Finished questions stay, newest first, up to
+200 and up to the byte limit, which always leaves room for 50. Once more
+than 50 stay, that alone keeps format 2. Check the format on a private
+backup copy before choosing the image.
 
 | Downgrade with format 2 | Result |
 |---|---|
 | Restore the backup volume | Later questions, exchanges and answers vanish. An input kept in the backup may have arrived since then and can arrive again. |
 | Keep the volume and use a server with only format 1 support | Format 2 disables questions alone. The file stays unchanged. Do not edit or remove it. Return to a supporting image to resume and close questions from agents revoked meanwhile. |
-| Keep the volume and use an intermediate image that knows only exchanges in format 2 | A matter, an order or more than 50 finished questions disables questions as above. Otherwise answers can still be handed over. Counter-questions wait for a supporting channel and wrapper. Without the lobby exchange capability, revised questions cannot be answered. |
 
 In format 2, check each exchange against this table. Only the last
 entry may lack a reply. An earlier delivery for the same question
@@ -1201,7 +1201,9 @@ avoid a second handover.
      Never remove an open question or a kept answer to meet them.
    - For a counter-question, change only that exchange. Leave the
      question open in place and leave the row's delivery fields alone.
-   - Set `format` to 1 only if none of the four forms above is left.
+   - Then set `format` from the four forms above: 2 if at least one is
+     there, otherwise 1. A corrected answer can add the 51st finished
+     question. For an image with only format 1 support, keep at most 50.
 
    Always preserve the file owner and mode 0600. Before starting the server,
    recount both kinds of `kept` inputs and match them to those still due.
