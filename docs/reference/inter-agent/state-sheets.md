@@ -19,6 +19,15 @@ erased.
 At debug level the server log shows the text of a report in the conversation
 log of the tool call, as with [operator questions](operator-questions.md).
 
+## Reading reports
+
+On a current sheet the bundled dashboard puts the confirmed room
+[representative](rooms.md#representatives) first and shows that report's
+course once, under the room heading with its author and time. If the
+report or membership is unknown, nobody substitutes. Other reports stay
+in name and ID order, including reports from members who left. Switching
+the choice does not change, copy or refetch the reports.
+
 ## Tools
 
 Claude Code, Codex app-server, Antigravity, Grok Build and Muse register two

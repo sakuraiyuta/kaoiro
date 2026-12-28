@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { msg } from "./i18n/index.svelte";
   import Modal from "./Modal.svelte";
   import type { KaoiroConnection } from "./protocol";
@@ -9,12 +9,13 @@
   // first ask the server how many conversations they would close and show the
   // count; cancelling sends nothing. The count is advisory (the real request
   // decides again), and the confirm button waits for it.
-  let { request, rooms, api, onClose, onDone, onReload }: {
+  let { request, rooms, candidates = [], api, onClose, onDone, onReload }: {
     request: RoomRequest;
     rooms: Room[];
+    candidates?: { id: string; name: string }[];
     api: Pick<
       KaoiroConnection,
-      "createRoom" | "renameRoom" | "deleteRoom" | "moveAgent" | "previewRoomMove" | "previewRoomDelete"
+      "setRoomRepresentative" | "createRoom" | "renameRoom" | "deleteRoom" | "moveAgent" | "previewRoomMove" | "previewRoomDelete"
     >;
     onClose: () => void;
     /** The request succeeded: close the dialog and show `notice` if any. */
@@ -42,6 +43,17 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
   let previewSeq = 0;
+  let disposed = false;
+  onDestroy(() => { disposed = true; });
+
+  let selected = $state(untrack(() =>
+    request.mode === "representative" ? request.room.representative ?? null : null));
+  const unresolved = $derived(typeof selected === "string" &&
+    !candidates.some((agent) => agent.id === selected));
+  const canChoose = $derived(request.mode === "representative" &&
+    !unresolved &&
+    rooms.some((room) => room.id === request.room.id &&
+      room.representative !== undefined));
 
   function codeOf(failure: unknown): string {
     return failure instanceof Error ? failure.message : "error";
@@ -70,6 +82,8 @@
   const title = $derived.by(() => {
     switch (request.mode) {
       case "create": return msg().rooms.createTitle;
+      case "representative":
+        return msg().rooms.representativeTitle({ name: roomName(request.room) });
       case "rename": return msg().rooms.renameTitle({ name: roomName(request.room) });
       case "move": return msg().rooms.moveTitle({ name: request.label });
       case "delete": return msg().rooms.deleteTitle({ name: roomName(request.room) });
@@ -77,6 +91,7 @@
   });
   const confirmLabel = $derived(
     request.mode === "create" ? msg().rooms.createButton
+      : request.mode === "representative" ? msg().rooms.save
       : request.mode === "rename" ? msg().rooms.renameButton
       : request.mode === "move" ? msg().rooms.moveConfirm
       : msg().rooms.deleteConfirm,
@@ -87,7 +102,9 @@
   );
   // After an unconfirmed answer the change may already be applied: read first.
   const canConfirm = $derived(
-    !busy && (error === null || !isUnconfirmed(error)) && (needsName ? name.trim() !== "" : preview.kind === "ok"),
+    !busy && (error === null || !isUnconfirmed(error)) &&
+      (request.mode === "representative" ? canChoose
+        : needsName ? name.trim() !== "" : preview.kind === "ok"),
   );
 
   async function confirm(): Promise<void> {
@@ -95,7 +112,10 @@
     busy = true;
     error = null;
     try {
-      if (request.mode === "create") {
+      if (request.mode === "representative") {
+        await api.setRoomRepresentative(request.room.id, selected);
+        if (!disposed) onDone(null);
+      } else if (request.mode === "create") {
         await api.createRoom(name.trim());
         onDone(null);
       } else if (request.mode === "rename") {
@@ -136,6 +156,28 @@
              initial-focus mechanism. -->
         <input type="text" bind:value={name} placeholder={namePlaceholder} autofocus />
       </label>
+    {:else if request.mode === "representative"}
+      <fieldset disabled={busy}>
+        <legend>{msg().rooms.representative}</legend>
+        {#if unresolved}
+          <label>
+            <input type="radio" name="choice" checked disabled />
+            <span><bdi>{selected}</bdi> {msg().rooms.unverified}</span>
+          </label>
+        {/if}
+        <label>
+          <input type="radio" name="choice" checked={selected === null}
+            onchange={() => (selected = null)} />
+          {msg().rooms.none}
+        </label>
+        {#each candidates as agent (agent.id)}
+          <label>
+            <input type="radio" name="choice" checked={selected === agent.id}
+              onchange={() => (selected = agent.id)} />
+            <span><bdi>{agent.name}</bdi> <bdi>{agent.id}</bdi></span>
+          </label>
+        {/each}
+      </fieldset>
     {:else if request.mode === "move"}
       <p>{msg().rooms.moveCurrentRoom({
         room: request.currentRoomId === null
@@ -184,7 +226,22 @@
 </Modal>
 
 <style>
-  :global(.modal-content.room-dialog) { width: min(32rem, calc(100vw - 2rem)); overflow-wrap: anywhere; }
+  :global(.modal-content.room-dialog) {
+    width: min(32rem, calc(100vw - 2rem));
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+    max-height: 90dvh;
+    overflow: auto;
+  }
+  fieldset { min-width: 0; padding: 0.5rem; }
+  fieldset label {
+    min-height: 44px;
+    flex-direction: row;
+    align-items: center;
+    margin: 0;
+  }
+  fieldset label span { min-width: 0; }
+  fieldset ~ .actions button { min-height: 44px; }
   h2 { font-size: var(--fs-h2); margin-top: 0; }
   label { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.8rem; }
   input, select { font: inherit; padding: 0.3rem 0.5rem; }

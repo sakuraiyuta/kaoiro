@@ -100,6 +100,7 @@ fixed only when the timeline is side by side; otherwise `auto-fill` is correct.
 | Card stop / restore | Operator; agent state + connection | On card | Same |
 | Card interrupt / delete | Operator; agent state + connection | On card | Same |
 | Room display-order buttons | Rooms snapshot received; confirmed rooms in live grid; operator or viewer; `settings.gridRoomControlsEnabled` | On each confirmed room separator; end buttons disabled | Same |
+| Room representative | Operator or admin, confirmed room in live grid | Visible even folded. With room controls on and the field available, open the choice dialog | Same, scrollable at 320 px |
 | Room cleanup | Connected operator; confirmed room in live grid; `settings.gridRoomControlsEnabled` | Room separator → confirmation dialog | Same |
 | Open conversations list | An open conversation exists, or rows are missing; operator or viewer | Grid's first row → expand disclosure; own scroll | Same |
 | Response timeline | Operator | Always (right pane) | handle → sheet |

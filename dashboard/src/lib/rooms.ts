@@ -8,6 +8,8 @@ export interface Room {
   id: string;
   /** Null only for a lobby nobody renamed; a client shows its own default. */
   name: string | null;
+  /** Omitted when unknown. Only null means no representative. */
+  representative?: string | null;
 }
 
 export interface RoomsSnapshot {
@@ -40,6 +42,7 @@ export interface RoomChangeResult {
 export type RoomRequest =
   | { mode: "create" }
   | { mode: "rename"; room: Room }
+  | { mode: "representative"; room: Room }
   | { mode: "move"; agentId: string; label: string; currentRoomId: string | null }
   | { mode: "delete"; room: Room };
 
@@ -54,7 +57,12 @@ function count(value: unknown): number | null {
 function parseRoom(raw: unknown): Room | null {
   if (!isRecord(raw) || typeof raw.id !== "string" || raw.id === "") return null;
   if (raw.name !== null && typeof raw.name !== "string") return null;
-  return { id: raw.id, name: raw.name };
+  const room: Room = { id: raw.id, name: raw.name };
+  const id = raw.representative_agent_id;
+  if (id === null || (typeof id === "string" && id !== "")) {
+    room.representative = id;
+  }
+  return room;
 }
 
 /** Null when the payload is not a snapshot or has no lobby: the caller keeps

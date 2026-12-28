@@ -14,6 +14,15 @@ export const rooms = {
   },
   emptyRoom: "No agents in this room",
   createButton: "Create room",
+  representative: "Representative",
+  representativeTitle: ({ name }) => `Representative for room ${name}`,
+  none: "No representative",
+  save: "Save",
+  unverified: "(cannot verify)",
+  unavailable: "Representative unavailable",
+  recovery: "The server version or size limit may prevent display. " +
+    "Only if the logs confirm a room load failure at startup, saving a lobby rename restores editing. " +
+    "Check whether recovery is needed first. Saving overwrites previous rooms, memberships and choices.",
   renameButton: "Rename",
   renameAria: ({ name }) => `Rename room ${name}`,
   deleteButton: "Delete",
@@ -69,6 +78,7 @@ export const rooms = {
     invalid_room_name:
       "The room name is not valid (it cannot be blank, contain control characters or be too long)",
     missing_room_id: "No room was given",
+    room_mismatch: "That agent is no longer in this room",
     unknown_room: "That room does not exist",
     rooms_unavailable: "The server could not save or read its rooms",
     room_change_unconfirmed:

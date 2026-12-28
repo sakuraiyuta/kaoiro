@@ -9,12 +9,14 @@
   // deleted; a group of unconfirmed rooms is not a room). `reorder` adds the
   // up/down pair (this browser's display order, not a room change, so anyone
   // may use it); a `null` side is the end of the list and is shown disabled.
-  let { room, count, onRename, onDelete, onCleanup, cleanupDisabled = false, reorder, open = true, lamp = "idle", onToggle }: {
+  let { room, count, representativeName, onChoose, onRename, onDelete, onCleanup, cleanupDisabled = false, reorder, open = true, lamp = "idle", onToggle }: {
     room: Room | "unknown";
     count: number;
     open?: boolean;
     lamp?: KnownState;
     onToggle?: (() => void) | undefined;
+    representativeName?: string | null | undefined;
+    onChoose?: (() => void) | undefined;
     onRename?: (() => void) | undefined;
     onDelete?: (() => void) | undefined;
     onCleanup?: (() => void) | undefined;
@@ -61,6 +63,12 @@
       {msg().rooms.renameButton}
     </button>
   {/if}
+  {#if onChoose}
+    <button class="choose" type="button" onclick={onChoose}
+      aria-label={msg().rooms.representativeTitle({ name: title })}>
+      {msg().rooms.representative}
+    </button>
+  {/if}
   {#if onDelete !== undefined}
     <button type="button" class="danger" onclick={onDelete} aria-label={msg().rooms.deleteAria({ name: title })}>
       {msg().rooms.deleteButton}
@@ -70,6 +78,23 @@
     <button type="button" class="danger cleanup" disabled={cleanupDisabled} onclick={onCleanup} aria-label={msg().rooms.cleanupAria({ name: title })}>
       {msg().rooms.cleanupButton}
     </button>
+  {/if}
+  {#if representativeName !== undefined && room !== "unknown"}
+    <div class="representative">
+      {#if room.representative === undefined}
+        <details>
+          <summary>{msg().rooms.unavailable}</summary>
+          {msg().rooms.recovery}
+        </details>
+      {:else if room.representative === null}
+        {msg().rooms.none}
+      {:else}
+        {msg().rooms.representative}
+        {#if representativeName}<bdi>{representativeName}</bdi>{/if}
+        <bdi>{room.representative}</bdi>
+        {#if !representativeName}{msg().rooms.unverified}{/if}
+      {/if}
+    </div>
   {/if}
   {#if count === 0}<span class="empty">{msg().rooms.emptyRoom}</span>{/if}
 </li>
@@ -102,6 +127,9 @@
     margin: 0;
     font-size: var(--fs-h2);
   }
+
+  .representative { flex-basis: 100%; min-width: 0; font-size: var(--fs-body-sm); }
+  .choose, summary { min-height: 44px; cursor: pointer; }
 
   .count, .empty {
     color: var(--fg-dim);

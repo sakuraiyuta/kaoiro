@@ -8,6 +8,7 @@ import type { SheetRow } from "../src/lib/stateSheet";
 
 const captured = vi.hoisted(() => ({
   handlers: null as KaoiroHandlers | null,
+  nominate: vi.fn(async (_id: string, _agent: string | null) => {}),
   read: vi.fn(async (_room: string, _id: string) => {}),
 }));
 
@@ -18,7 +19,7 @@ vi.mock("../src/lib/protocol", async (importOriginal) => ({
     return {
       disconnect: () => {}, reconnect: () => {}, notifyOnline: () => {},
       clearActionMarker: async () => {}, getRestoreCwd: async () => null,
-      readStateSheet: captured.read,
+      readStateSheet: captured.read, setRoomRepresentative: captured.nominate,
     };
   },
   fetchPersonaManifest: async () => ({ kind: "unavailable" }),
@@ -111,6 +112,222 @@ afterEach(async () => {
   component = null;
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
+});
+
+describe("representatives", () => {
+  const header = () => document.querySelector(".live-dashboard .room-header")!;
+  const choose = () => header().querySelector<HTMLButtonElement>(".choose");
+  const save = () => document.querySelector<HTMLButtonElement>(
+    ".room-dialog button[type=submit]")!;
+  const radios = () => [...document.querySelectorAll<HTMLInputElement>(
+    ".room-dialog input[type=radio]")];
+  function refresh(h: KaoiroHandlers, id: string | null, cut = false) {
+    h.onRoomsSnapshot?.({
+      rooms: [{ id: "lobby", name: null, representative: id }],
+      memberships: new Map([["a", "lobby"]]), incomplete: cut,
+    });
+  }
+
+  it("shows only confirmed members and respects the room controls setting", async () => {
+    const { updateSettings } = await import("../src/lib/settings.svelte");
+    const h = await start();
+    h.onStatus("connected");
+    h.onRoomsSnapshot?.({
+      rooms: [
+        { id: "lobby", name: null, representative: "constructor" },
+        { id: "r1", name: "one", representative: "a" },
+      ],
+      memberships: new Map([["a", "r1"]]), incomplete: false,
+    });
+    await tick();
+    expect(header().querySelector(".representative")!.textContent)
+      .toMatch(/constructor.*確認できません/s);
+    updateSettings({ gridRoomControlsEnabled: false });
+    try {
+      await tick();
+      expect(choose()).toBeNull();
+      expect(header().textContent).toContain("constructor");
+    } finally {
+      updateSettings({ gridRoomControlsEnabled: true });
+    }
+    await tick();
+    choose()!.click();
+    await tick();
+    expect(radios().map((r) => r.parentElement!.textContent!.trim()))
+      .toEqual([expect.stringContaining("constructor"), "代表なし", "B b"]);
+    radios()[2]!.click();
+    await tick();
+    h.onRoomsSnapshot?.({
+      rooms: [
+        { id: "lobby", name: null },
+        { id: "r1", name: "one", representative: "a" },
+      ],
+      memberships: new Map([["a", "r1"]]), incomplete: false,
+    });
+    await tick();
+    expect(save().disabled).toBe(true);
+  });
+
+  it.each(["", "a"])("keeps a missing ID until a deliberate choice '%s'",
+    async (next) => {
+      const h = await start();
+      h.onStatus("connected");
+      await tick();
+      expect(choose()).toBeNull();
+      expect(header().querySelector("details")!.textContent).toContain("上書き");
+      refresh(h, "removed");
+      await tick();
+      expect(header().textContent).toContain("removed");
+      choose()!.click();
+      await tick();
+      const [old, none, a] = radios();
+      expect(old!.checked && old!.disabled).toBe(true);
+      expect(save().disabled).toBe(true);
+      save().click();
+      expect(captured.nominate).not.toHaveBeenCalled();
+      (next ? a : none)!.click();
+      await tick();
+      save().click();
+      await tick();
+      expect(captured.nominate.mock.calls).toEqual([["lobby", next || null]]);
+      expect(header().textContent).toContain("removed");
+      refresh(h, next || null);
+      await tick();
+      expect(header().textContent).toContain(next ? "A" : "代表なし");
+    });
+
+  it.each([null, "a"])("edits a deleted lobby ID to %s", async (id) => {
+    const h = await start();
+    h.onStatus("connected");
+    h.onDirectory?.({ offline: {
+      persona: { id: "offline" }, display_name: "A", last_seen: null,
+    } });
+    refresh(h, "offline");
+    await tick();
+    choose()!.click();
+    await tick();
+    const labels = radios().map((r) => r.parentElement!.textContent!.trim());
+    expect(labels).toEqual(["代表なし", "A a", "B b", "A offline"]);
+    h.onAgentDeleted?.("offline");
+    await tick();
+    expect(header().textContent).toContain("offline");
+    expect(save().disabled).toBe(true);
+    radios()[id === null ? 1 : 2]!.click();
+    await tick();
+    save().click();
+    await tick();
+    expect(captured.nominate.mock.calls).toEqual([["lobby", id]]);
+  });
+
+  it("permits a clear with no members but stops if the field disappears", async () => {
+    const h = await start();
+    h.onStatus("connected");
+    h.onSnapshot({});
+    refresh(h, "missing");
+    await tick();
+    choose()!.click();
+    await tick();
+    expect(radios()).toHaveLength(2);
+    radios()[1]!.click();
+    await tick();
+    expect(save().disabled).toBe(false);
+    h.onRoomsSnapshot?.({
+      rooms: [{ id: "lobby", name: null }],
+      memberships: new Map(), incomplete: false,
+    });
+    await tick();
+    expect(save().disabled).toBe(true);
+  });
+
+  it("ignores a late reply after dismissing the dialog", async () => {
+    const h = await start();
+    h.onStatus("connected");
+    refresh(h, "a");
+    let finish!: () => void;
+    captured.nominate.mockReturnValueOnce(new Promise<void>((resolve) => {
+      finish = resolve;
+    }));
+    await tick();
+    choose()!.click();
+    await tick();
+    save().click();
+    await tick();
+    document.querySelector(".room-dialog")!.closest("dialog")!
+      .dispatchEvent(new Event("cancel"));
+    await tick();
+    choose()!.click();
+    await tick();
+    finish();
+    await Promise.resolve();
+    await tick();
+    expect(save()).not.toBeNull();
+  });
+
+  it("blocks a vanished selection, keeps None and closes on a viewer rejoin", async () => {
+    const h = await start();
+    h.onStatus("connected");
+    refresh(h, "b");
+    await tick();
+    choose()!.click();
+    await tick();
+    expect(radios()).toHaveLength(3);
+    expect(save().disabled).toBe(false);
+    refresh(h, "b", true);
+    await tick();
+    expect(save().disabled).toBe(true);
+    expect(radios()[0]!.disabled).toBe(true);
+    radios()[1]!.click();
+    await tick();
+    expect(save().disabled).toBe(false);
+    h.onJoined?.();
+    h.onSnapshot({ a: peer("a") });
+    refresh(h, "removed");
+    await tick();
+    expect(radios()).toHaveLength(0);
+    expect(choose()).toBeNull();
+    expect(header().textContent).not.toContain("removed");
+  });
+
+  it("pins only the current member's report and renders the course once", async () => {
+    const h = await start();
+    refresh(h, "b");
+    const plan = report("b", { course: [
+      { name: "<img src=x>", state: "done" },
+      { name: "next", state: "active" },
+    ] });
+    answer(h, "lobby", "none:room:lobby", [plan, report("a")]);
+    await open();
+    const first = () => room("lobby").querySelector("ul > li")!.getAttribute("data-agent");
+    const course = () => room("lobby").querySelector(".leading-course");
+    expect(first()).toBe("b");
+    expect(course()!.textContent).toContain("name-b");
+    expect(course()!.querySelector("time")!.dateTime).toBe(plan.reported_at);
+    expect(course()!.querySelector("img")).toBeNull();
+    expect(course()!.textContent).toMatch(/<img src=x>.*next/s);
+    expect(card("b").querySelector("ol")).toBeNull();
+    const reads = captured.read.mock.calls.length;
+    for (const id of ["missing", null, "a", "b"]) {
+      refresh(h, id, id === "b");
+      await tick();
+      expect(first()).toBe("a");
+      expect(course()).toBeNull();
+      expect(card("b").querySelector("ol")).not.toBeNull();
+    }
+    refresh(h, "b");
+    await tick();
+    expect(captured.read).toHaveBeenCalledTimes(reads);
+    expect(first()).toBe("b");
+    h.onSheetMatters?.([{ id: "m2", room_id: "lobby", title: "Next" }]);
+    await tick();
+    expect(course()).toBeNull();
+    answer(h, "lobby", "m2", [report("a")]);
+    await tick();
+    expect(first()).toBe("a");
+    h.onSheetChange?.({ room_id: "lobby", target: "m2", row: plan, removed: [] });
+    await tick();
+    expect(first()).toBe("b");
+    expect(course()).not.toBeNull();
+  });
 });
 
 describe("state sheet dialog", () => {

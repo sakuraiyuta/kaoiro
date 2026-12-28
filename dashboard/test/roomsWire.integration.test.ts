@@ -1,7 +1,7 @@
 import "./isolation.setup";
 // @vitest-environment jsdom
 // Issue #537 on the real phoenix client: the snapshot reaches the handler
-// parsed, the six room requests leave with the right frame, and each settles on
+// parsed, room requests leave with the right frame, and each settles on
 // what the server answered. Only the WebSocket is a fake; it answers every push
 // from a table the test sets.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -99,6 +99,25 @@ describe("rooms_snapshot", () => {
     expect(snapshot.incomplete).toBe(true);
   });
 
+  it("keeps missing distinct from explicit null and an unresolved ID", async () => {
+    const onRoomsSnapshot = vi.fn();
+    const { ws } = await connect({ onRoomsSnapshot });
+    push(ws, "rooms_snapshot", {
+      version: "0", memberships: {},
+      rooms: [
+        { id: "lobby", name: null, representative_agent_id: "old" },
+        { id: "r", name: "Empty", representative_agent_id: null },
+        { id: "s", name: "Missing", representative_agent_id: "" },
+        { id: "t", name: "Bad", representative_agent_id: 0 },
+      ],
+    });
+    expect(onRoomsSnapshot.mock.calls[0]![0].rooms).toStrictEqual([
+      { id: "lobby", name: null, representative: "old" },
+      { id: "r", name: "Empty", representative: null },
+      { id: "s", name: "Missing" }, { id: "t", name: "Bad" },
+    ]);
+  });
+
   it("ignores a payload it cannot vouch for", async () => {
     const onRoomsSnapshot = vi.fn();
     const { ws } = await connect({ onRoomsSnapshot });
@@ -136,6 +155,27 @@ describe("open_conversations_snapshot (issue #536)", () => {
 });
 
 describe("room requests", () => {
+  it.each([null, "h.a"])("sends an explicit choice %s", async (id) => {
+    const { conn, ws } = await connect();
+    const event = "set_room_representative";
+    FakeWebSocket.replies.set(event, { status: "ok",
+      response: { room_id: "r1", representative_agent_id: id } });
+    const sent = conn.setRoomRepresentative("r1", id);
+    await settle();
+    await sent;
+    expect(sentFrame(ws, event)?.payload).toEqual({
+      version: "0", room_id: "r1", agent_id: id,
+    });
+    for (const response of [null, { room_id: "r1" },
+      { room_id: "other", representative_agent_id: id }]) {
+      FakeWebSocket.replies.set(event, { status: "ok", response });
+      const check = expect(conn.setRoomRepresentative("r1", id))
+        .rejects.toThrow("invalid_reply");
+      await settle();
+      await check;
+    }
+  });
+
   it("send the frame the server documents and resolve on its reply", async () => {
     FakeWebSocket.replies.set("create_room", { status: "ok", response: { room: { id: "r1", name: "Review" } } });
     FakeWebSocket.replies.set("rename_room", { status: "ok", response: { room: { id: "r1", name: "Docs" } } });

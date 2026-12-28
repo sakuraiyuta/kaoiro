@@ -24,6 +24,7 @@ afterEach(async () => {
 
 function makeApi() {
   return {
+    setRoomRepresentative: vi.fn(async (_room: string, _id: string | null) => {}),
     createRoom: vi.fn(async (name: string) => ({ id: "new", name })),
     renameRoom: vi.fn(async (id: string, name: string) => ({ id, name })),
     deleteRoom: vi.fn(async () => ({ closedCount: 1, movedCount: 2 })),
