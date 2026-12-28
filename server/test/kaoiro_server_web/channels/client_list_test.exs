@@ -208,7 +208,7 @@ defmodule KaoiroServerWeb.ClientListTest do
     missed =
       try do
         # Instructions still tell what this client draws.
-        drawing = %{"name" => "App", "version" => "1", "features" => ["panels.v1"]}
+        drawing = %{"name" => "App", "version" => "1", "features" => ["x", "panels.v1"]}
 
         with_log(fn ->
           assert ClientList.register(%{"client_declaration" => drawing}) == ["panels.v1"]
