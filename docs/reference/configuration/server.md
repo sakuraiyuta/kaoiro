@@ -71,8 +71,11 @@ The same requirements apply to `operator_questions.json`. The file must
 be a regular file. Symbolic links are rejected. Compose places
 it at `/var/lib/kaoiro/operator_questions.json`. The file first appears
 on a successful change. Protect it and its backups like conversation text.
-The document uses format 2 exactly while any retained question has
-[exchanges](../inter-agent/operator-questions.md#exchanges). Otherwise
+The document uses format 2 exactly while a retained question has
+[exchanges](../inter-agent/operator-questions.md#exchanges), a
+[matter](../inter-agent/operator-questions.md#matter) (also `null`) or asks
+for an [order](../inter-agent/operator-questions.md#an-order-as-the-answer),
+or while it holds more than 50 finished questions. Otherwise
 it uses format 1. A server that understands only format 1 leaves a
 format 2 file unchanged and disables operator questions.
 See [first deployment and recovery](../../operations/server-update-and-rollback.md#operator-question-recovery).

@@ -307,6 +307,48 @@ defmodule KaoiroServerWeb.OperatorQuestionClientTest do
     refute_push @changed, _, 0
   end
 
+  test "an order needs a client that knows it, and nothing else changes", %{binding: b} do
+    {:ok, row} = OperatorQuestions.agent(b, {:ask, Map.put(@content, "order", true)})
+    plain = ask(b)
+    s = client("op")
+    snapshot([row, plain])
+    id = row["id"]
+    order = %{"order" => [2, 1], "knows_order" => true}
+
+    for {fields, reason} <- [
+          {%{"option" => 1}, "order_unsupported"},
+          {%{"question_comment" => "Later"}, "order_unsupported"},
+          {%{"order" => [2, 1]}, "order_unsupported"},
+          {%{order | "order" => [2]}, "invalid_answer"},
+          {%{order | "order" => "21"}, "invalid_answer"},
+          {Map.put(order, "option", 1), "invalid_answer"}
+        ] do
+      assert_reply answer(s, id, fields), :error, %{reason: ^reason}
+    end
+
+    for value <- [false, "true", 1, nil] do
+      assert_reply answer(s, id, %{order | "knows_order" => value}), :error, %{
+        reason: "invalid_payload",
+        fields: ["knows_order"]
+      }
+    end
+
+    assert_reply answer(s, plain["id"], order), :error, %{reason: "invalid_answer"}
+    refute_push @changed, _, 0
+
+    assert_reply answer(s, id, Map.put(order, "question_comment", "No hurry")),
+                 :ok,
+                 %{"question" => final},
+                 TestTimeouts.durable_reply()
+
+    assert %{"option" => nil, "comment" => "No hurry", "order" => [2, 1]} = final["answer"]
+
+    assert_reply answer(s, id, %{order | "order" => [1, 2]}), :error, %{
+      reason: "question_final",
+      question: ^final
+    }
+  end
+
   test "a demotion at rename keeps the exchange but hides both reply and push", %{binding: b} do
     %{"id" => id} = row = ask(b)
     s = client("op")

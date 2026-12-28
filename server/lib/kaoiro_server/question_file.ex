@@ -29,7 +29,14 @@ defmodule KaoiroServer.QuestionFile do
     WholeFile.replace(path, bytes, io)
   end
 
-  defp format(rows), do: if(Enum.any?(rows, &Map.has_key?(&1, "exchanges")), do: 2, else: 1)
+  # Format 1 is exactly what v2026.12.28.1 can read.
+  defp format(rows) do
+    finished = Enum.count(rows, &(not QuestionRules.active?(&1)))
+    if finished > 50 or Enum.any?(rows, &extended?/1), do: 2, else: 1
+  end
+
+  defp extended?(%{"content" => %{"order" => _}}), do: true
+  defp extended?(row), do: Map.has_key?(row, "exchanges") or Map.has_key?(row, "matter")
 
   defp decode(%{"format" => version, "questions" => rows} = doc)
        when map_size(doc) == 2 and is_list(rows) do
@@ -46,6 +53,7 @@ defmodule KaoiroServer.QuestionFile do
     true = MatterFile.id?(row["id"]) and KaoiroServerWeb.AgentId.valid?(row["agent_id"])
     true = is_binary(row["room_id"]) and row["room_id"] != ""
     true = is_nil(Map.fetch!(row, "room_name")) or is_binary(row["room_name"])
+    matter!(Map.get(row, "matter"))
     exchanges!(row)
     stamp!(row["asked_at"])
     content = row["content"]
@@ -82,7 +90,12 @@ defmodule KaoiroServer.QuestionFile do
       } ->
         stamp!(at)
         stamp!(answer["at"])
-        params = %{"option" => answer["option"], "question_comment" => answer["comment"]}
+
+        params = %{
+          "option" => answer["option"],
+          "question_comment" => answer["comment"],
+          "order" => answer["order"]
+        }
 
         {:ok, ^answer} =
           QuestionRules.answer(content, Map.reject(params, &is_nil(elem(&1, 1))), answer["at"])
@@ -95,8 +108,20 @@ defmodule KaoiroServer.QuestionFile do
     end
   end
 
+  # Only the form. A stricter rule for titles must not make a stored file
+  # unreadable.
+  defp matter!(nil), do: :ok
+
+  defp matter!(%{"id" => id, "title" => title} = matter) when map_size(matter) == 2 do
+    true = MatterFile.id?(id)
+
+    true =
+      is_nil(title) or
+        (byte_size(title) in 1..256 and not Regex.match?(~r/[\x00-\x1f\x7f]/, title))
+  end
+
   defp exchanges!(%{"exchanges" => entries} = row) do
-    14 = map_size(row)
+    14 = map_size(Map.delete(row, "matter"))
     true = QuestionRules.room_for_exchanges?(row)
     true = length(entries) in 1..3
 
@@ -125,7 +150,7 @@ defmodule KaoiroServer.QuestionFile do
   end
 
   defp exchanges!(row) do
-    13 = map_size(row)
+    13 = map_size(Map.delete(row, "matter"))
     1 = row["revision"]
   end
 

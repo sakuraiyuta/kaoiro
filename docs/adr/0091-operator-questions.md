@@ -55,3 +55,24 @@ We chose format 2 only while an exchange remained in the file. This kept
 a deployment alone from making the file unreadable on a downgrade.
 The owner and the new reader had to arrive together so that restart
 cleanup could never leave a revoked agent's counter-question pending.
+
+## Addendum on orders and matters
+
+An agent can ask for all options in an [order](../reference/inter-agent/operator-questions.md#an-order-as-the-answer).
+We refused incomplete orders because a forgotten option would have read as
+the last one. A question asks for one option or for an order, never for
+both. An older dashboard would have shown such a question as a choice of
+one, so every answer to it needs an acknowledgment. An older wrapper would
+have dropped the order and passed on the comment, so an ordered answer
+waits for a connection that supports it. Neither the exchange capability
+nor format 2 had been released. We widened both instead of adding others.
+
+Each question keeps the [matter](../reference/inter-agent/operator-questions.md#matter)
+that was open when it was asked. The server sets it, so agents still get no
+record of matters. The asking channel reads it before the owner takes the
+question. A slow matter history then delays only that agent, and a failed
+read leaves the matter unknown and the question saved. The price is a gap
+in which a matter can close or the agent can move. We accepted that
+without a mechanism against it. We raised the number of finished questions
+from 50 to 200 and bounded their bytes, so that a snapshot still fits one
+frame. Copies per matter would have needed a store of their own.

@@ -6,6 +6,7 @@ defmodule KaoiroServer.OperatorQuestionsTest do
   alias KaoiroServer.{
     DeliveryStates,
     InterAgentReplyBasis,
+    Matters,
     QuestionFile,
     OperatorQuestions,
     PlannedDisconnects,
@@ -25,6 +26,11 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     "meanwhile" => "Paused"
   }
   @answer %{"question_comment" => "Proceed."}
+  @order Map.merge(@content, %{
+           "order" => true,
+           "options" => for(n <- 1..3, do: %{"label" => "L#{n}", "description" => "D"})
+         })
+  @ordered %{"order" => [3, 1, 2], "knows_order" => true}
   @agent "asking.agent"
 
   setup %{tmp_dir: dir} do
@@ -229,7 +235,7 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     pid = start(path)
 
     [first | _] =
-      for _ <- 1..50 do
+      for _ <- 1..200 do
         id = ask(pid, b)
         {:ok, _} = OperatorQuestions.agent(b, {:withdraw, id, 1, "Done"}, pid)
         id
@@ -501,7 +507,7 @@ defmodule KaoiroServer.OperatorQuestionsTest do
       assert {:ok, nil} = take_input(pid, b)
     end
 
-    for _ <- 1..50, do: OperatorQuestions.agent(b, {:withdraw, ask(pid, b), 1, "x"}, pid)
+    for _ <- 1..200, do: OperatorQuestions.agent(b, {:withdraw, ask(pid, b), 1, "x"}, pid)
     assert {:error, :unknown_question} = revise(pid, b, answered)
   end
 
@@ -625,23 +631,61 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     Jason.encode!(%{"format" => 1, "questions" => fragments})
   end
 
-  test "only retained exchanges change the bytes of format 1", %{path: path, binding: b} do
+  defp format(path), do: Jason.decode!(File.read!(path))["format"]
+
+  test "each new form alone makes the file format 2, the last one gone format 1 again",
+       %{path: path, binding: b} do
     pid = start(path)
-    id = ask(pid, b)
+    plain = ask(pid, b)
+    answer(pid, b)
     %{"questions" => rows} = view(pid)
     assert File.read!(path) == legacy_bytes(rows)
-    assert {:ok, _} = OperatorQuestions.ask_back(id, 1, "?", pid)
-    assert Jason.decode!(File.read!(path))["format"] == 2
-    assert {:ok, _} = OperatorQuestions.agent(b, {:withdraw, id, 1, "x"}, pid)
+    other = Path.join(Path.dirname(path), "other")
+    save = &QuestionFile.save(%{path: other, io: fn op, args -> apply(:file, op, args) end}, &1)
 
-    for _ <- 1..50 do
-      assert {:ok, _} = OperatorQuestions.agent(b, {:withdraw, ask(pid, b), 1, "x"}, pid)
+    alone = fn row ->
+      :ok = save.([hd(rows), row, List.last(rows)])
+      format(other)
     end
 
-    %{"questions" => rows} = view(pid)
-    assert length(rows) == 50
-    assert File.read!(path) == legacy_bytes(rows)
+    assert {:ok, asked} = OperatorQuestions.ask_back(plain, 1, "?", pid)
+    assert alone.(asked) == 2
+    assert format(path) == 2
+    assert {:ok, ordered} = OperatorQuestions.agent(b, {:ask, @order}, pid)
+    refute Map.has_key?(ordered, "matter")
+    assert alone.(ordered) == 2
+    {:ok, %{"matter" => %{"id" => matter}}} = open("lobby", "Release")
+    assert {:ok, %{"matter" => %{}} = linked} = OperatorQuestions.agent(b, {:ask, @content}, pid)
+    assert alone.(linked) == 2
+    assert alone.(%{linked | "matter" => nil}) == 2
+    assert alone.(Map.delete(linked, "matter")) == 1
+    {:ok, _} = Matters.request("close_matter", %{"matter_id" => matter})
+    assert {:ok, last} = OperatorQuestions.agent(b, {:ask, @content}, pid)
+    assert alone.(last) == 1
+    assert format(path) == 2
+
+    :ok = save.(rows)
+    assert File.read!(other) == legacy_bytes(rows)
   end
+
+  test "more than 50 finished questions need format 2", %{path: path, binding: b} do
+    pid = start(path)
+    finish = fn -> OperatorQuestions.agent(b, {:withdraw, ask(pid, b), 1, "x"}, pid) end
+    for _ <- 1..50, do: assert({:ok, _} = finish.())
+    ask(pid, b)
+    %{"questions" => rows} = view(pid)
+    assert File.read!(path) == legacy_bytes(rows)
+    assert {:ok, _} = finish.()
+    %{"questions" => rows} = view(pid)
+    assert length(rows) == 52
+    assert format(path) == 2
+    assert %{"questions" => ^rows} = view(restart(path))
+    File.write!(path, legacy_bytes(rows))
+    assert_stopped(path, :invalid)
+  end
+
+  defp open(room, title),
+    do: Matters.request("open_matter", %{"room_id" => room, "title" => title})
 
   test "an exchange in the middle of the list still requires format 2",
        %{path: path, binding: b} do
@@ -673,7 +717,7 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     [replied] = revised["exchanges"]
     invalid(path, open, 1)
     invalid(path, Map.put(open, "extra", 0))
-    invalid(path, %{open | "room_name" => String.duplicate("a", 1_500)})
+    invalid(path, %{open | "room_name" => String.duplicate("a", 2_000)})
     invalid(path, %{open | "exchanges" => []})
     invalid(path, %{open | "exchanges" => [entry, entry]})
     invalid(path, %{open | "exchanges" => List.duplicate(replied, 4), "revision" => 5})
@@ -731,7 +775,7 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     choice = %{"label" => blank, "description" => blank}
     content = Map.put(content, "options", [choice, choice])
 
-    # Two asking backs, then a withdrawal of another question and an answer.
+    # One rewritten, one withdrawn and one answered question.
     id = ask(pid, b)
     {:ok, _} = OperatorQuestions.ask_back(id, 1, "?", pid)
     {:ok, _} = OperatorQuestions.agent(b, {:revise, id, 1, "Because", @content}, pid)
@@ -761,6 +805,357 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     assert %{"questions" => [_, _, ^last]} = view(restart(path))
   end
 
+  test "refuse every form that this server does not write", %{path: path, binding: b} do
+    load = fn row ->
+      File.write!(path, Jason.encode!(%{"format" => 2, "questions" => [row]}))
+      QuestionFile.load(path, &apply(:file, &1, &2))
+    end
+
+    pid = start(path)
+    {:ok, open} = OperatorQuestions.agent(b, {:ask, @order}, pid)
+    {:ok, final} = OperatorQuestions.answer(open["id"], 1, @ordered, pid)
+    link = %{"id" => Rooms.new_id(), "title" => "Release"}
+
+    for matter <- [
+          nil,
+          link,
+          %{link | "title" => nil},
+          %{link | "title" => String.duplicate("\u200B", 85)}
+        ],
+        row <- [open, final] do
+      row = Map.put(row, "matter", matter)
+      assert load.(row) == [row]
+      invalid(path, row, 1)
+    end
+
+    for bad <- [
+          false,
+          %{},
+          Map.delete(link, "title"),
+          Map.put(link, "goal", nil),
+          %{link | "id" => "lobby"},
+          %{link | "id" => nil},
+          %{link | "title" => ""},
+          %{link | "title" => 1},
+          %{link | "title" => "a\nb"},
+          %{link | "title" => "\d"},
+          %{link | "title" => String.duplicate("x", 257)}
+        ] do
+      invalid(path, Map.put(open, "matter", bad))
+    end
+
+    invalid(path, open, 1)
+    invalid(path, final, 1)
+    content = open["content"]
+
+    for bad <- [%{content | "order" => false}, Map.delete(content, "options")] do
+      invalid(path, %{open | "content" => bad})
+    end
+
+    given = final["answer"]
+    comment = %{Map.delete(given, "order") | "comment" => "None"}
+    assert [_] = load.(%{final | "answer" => comment})
+
+    for bad <- [
+          Map.delete(given, "order"),
+          %{given | "order" => nil},
+          %{given | "order" => [1, 2]},
+          %{given | "order" => [1, 2, 2]},
+          %{given | "order" => [1.0, 2, 3]},
+          %{given | "option" => 1},
+          %{comment | "option" => 1}
+        ] do
+      invalid(path, %{final | "answer" => bad})
+    end
+
+    # An order in a question that did not ask for one.
+    plain = %{final | "content" => Map.delete(content, "order")} |> Map.put("matter", nil)
+    invalid(path, plain)
+    assert [_] = load.(%{plain | "answer" => %{comment | "option" => 1}})
+  end
+
+  test "a question keeps the matter that was open, whatever happens later",
+       %{path: path, binding: b} do
+    {:ok, %{room_id: first}} = Rooms.create("First")
+    {:ok, _} = Rooms.change({:move, @agent, first})
+    pid = start(path)
+    {:ok, before} = OperatorQuestions.agent(b, {:ask, @content}, pid)
+    refute Map.has_key?(before, "matter")
+    {:ok, %{"matter" => %{"id" => matter}}} = open(first, "Release")
+    # Another room's matter is none of its business.
+    {:ok, _} = open("lobby", "Elsewhere")
+    {:ok, row} = OperatorQuestions.agent(b, {:ask, @content}, pid)
+    link = %{"id" => matter, "title" => "Release"}
+    assert %{"matter" => ^link, "room_id" => ^first, "room_name" => "First"} = row
+
+    args = %{"matter_id" => matter}
+    {:ok, _} = Matters.request("update_matter", Map.put(args, "title", "Renamed"))
+    {:ok, _} = Matters.request("close_matter", args)
+    {:ok, late} = OperatorQuestions.agent(b, {:ask, @content}, pid)
+    refute Map.has_key?(late, "matter")
+    {:ok, _} = open(first, "Next")
+    {:ok, _} = Rooms.change({:move, @agent, "lobby"})
+    {:ok, _} = Rooms.change({:delete, first})
+
+    pid = restart(path)
+    id = row["id"]
+    {:ok, _} = OperatorQuestions.ask_back(id, 1, "?", pid)
+    assert {:ok, %{"matter" => ^link}} = revise(pid, b, id)
+    params = Map.put(@answer, "knows_revisions", true)
+    assert {:ok, %{"matter" => ^link}} = OperatorQuestions.answer(id, 2, params, pid)
+    assert {:ok, %{"id" => ^id, "matter" => ^link}} = claim(restart(path), b)
+  end
+
+  # Each request must reach the held process before the next step.
+  defp queued(pid, pattern, count, tries \\ 1_000)
+  defp queued(_, _, _, 0), do: flunk("requests did not arrive")
+
+  defp queued(pid, request, count, tries) do
+    {:messages, messages} = Process.info(pid, :messages)
+    callers = for {:"$gen_call", {from, _}, r} <- messages, request.(r), do: from
+
+    if length(callers) >= count do
+      callers
+    else
+      Process.sleep(1)
+      queued(pid, request, count, tries - 1)
+    end
+  end
+
+  defp lookup?(request), do: match?({:open_in, _}, request)
+
+  defp ask_task(pid, b),
+    do: Task.async(fn -> OperatorQuestions.agent(b, {:ask, @content}, pid) end)
+
+  test "room and matter are read before the owner takes the question",
+       %{path: path, binding: b} do
+    matters = Process.whereis(Matters)
+    {:ok, %{room_id: other}} = Rooms.create("Other")
+    pid = start(path)
+
+    held = fn process, steps ->
+      :sys.suspend(process)
+
+      try do
+        steps.()
+      after
+        :sys.resume(process)
+      end
+    end
+
+    # Room read, then a move, and the matter of the first room opens in between.
+    {open, asked} =
+      held.(matters, fn ->
+        open = Task.async(fn -> open("lobby", "Opened") end)
+        queued(matters, &match?({:open, _, _, _}, &1), 1)
+        asked = ask_task(pid, b)
+        queued(matters, &lookup?/1, 1)
+        {:ok, _} = Rooms.change({:move, @agent, other})
+        {open, asked}
+      end)
+
+    assert {:ok, %{"matter" => %{"id" => matter}}} = Task.await(open)
+    {:ok, _} = Rooms.change({:move, @agent, "lobby"})
+
+    assert {:ok, %{"room_id" => "lobby", "matter" => %{"id" => ^matter, "title" => "Opened"}}} =
+             Task.await(asked)
+
+    # Read, then renamed and closed before the save.
+    args = %{"matter_id" => matter}
+
+    asked =
+      held.(pid, fn ->
+        asked = ask_task(pid, b)
+        queued(pid, &match?({:agent, _, {:ask, _, _}}, &1), 1)
+        {:ok, _} = Matters.request("update_matter", Map.put(args, "title", "Renamed"))
+        {:ok, _} = Matters.request("close_matter", args)
+        asked
+      end)
+
+    assert {:ok, %{"matter" => %{"id" => ^matter, "title" => "Opened"}}} = Task.await(asked)
+
+    # Closed before it is read.
+    {:ok, %{"matter" => %{"id" => next}}} = open("lobby", "Next")
+
+    {close, asked} =
+      held.(matters, fn ->
+        close = Task.async(fn -> Matters.request("close_matter", %{"matter_id" => next}) end)
+        queued(matters, &match?({:close, _}, &1), 1)
+        asked = ask_task(pid, b)
+        queued(matters, &lookup?/1, 1)
+        {close, asked}
+      end)
+
+    assert {:ok, _} = Task.await(close)
+    assert {:ok, row} = Task.await(asked)
+    refute Map.has_key?(row, "matter")
+  end
+
+  test "a held matter history delays only those who ask, for half a second",
+       %{path: path, binding: b} do
+    pid = start(path)
+    kept = answer(pid, b)
+    id = ask(pid, b)
+    asking = for n <- 1..10, do: bind("asking.#{n}")
+    matters = Process.whereis(Matters)
+    :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "operator_questions")
+    :sys.suspend(matters)
+
+    log =
+      capture_log(fn ->
+        try do
+          started = System.monotonic_time(:millisecond)
+          tasks = Enum.map(asking, &ask_task(pid, &1))
+          callers = queued(matters, &lookup?/1, 10)
+          # The owner is not among those who wait.
+          assert Enum.sort(callers) == Enum.sort(Enum.map(tasks, & &1.pid))
+          assert {:ok, _} = OperatorQuestions.answer(id, 1, @answer, pid)
+          assert {:ok, %{"id" => ^kept}} = claim(pid, b)
+          assert {:ok, [_, _]} = OperatorQuestions.agent(b, {:read, nil}, pid)
+
+          for {:ok, row} <- Task.await_many(tasks, 30_000) do
+            assert Map.fetch!(row, "matter") == nil
+          end
+
+          assert System.monotonic_time(:millisecond) - started >= 500
+        after
+          :sys.resume(matters)
+        end
+      end)
+
+    assert length(String.split(log, "matter of a new question unknown")) == 11
+    # The answer and the claim were saved before the first question.
+    changed = for _ <- 1..3, do: assert_receive({:operator_question_changed, %{"question" => _}})
+
+    assert [%{"id" => ^id}, %{"id" => ^kept}, %{"matter" => nil}] =
+             Enum.map(changed, &elem(&1, 1)["question"])
+
+    assert %{"questions" => rows} = view(restart(path))
+    assert length(rows) == 12
+  end
+
+  test "questions do not need the matter history", %{path: path, binding: b} do
+    pid = start(path)
+    file = Application.fetch_env!(:kaoiro_server, :matters_path)
+    :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, Matters)
+    assert {:ok, %{"matter" => nil}} = OperatorQuestions.agent(b, {:ask, @content}, pid)
+    File.write!(file, "bad")
+    {:ok, _} = Supervisor.restart_child(KaoiroServer.Supervisor, Matters)
+    assert {:ok, %{"matter" => nil}} = OperatorQuestions.agent(b, {:ask, @content}, pid)
+    assert format(path) == 2
+  end
+
+  for change <- [:revoke, :takeover] do
+    test "the owner checks the binding after the lookup: #{change}", %{path: path, binding: b} do
+      pid = start(path)
+      ask(pid, b)
+      before = File.read!(path)
+      matters = Process.whereis(Matters)
+      :sys.suspend(matters)
+
+      task =
+        try do
+          task = ask_task(pid, b)
+          queued(matters, &lookup?/1, 1)
+          # A rejoin of the same generation mints a new token.
+          interfere(unquote(change))
+          task
+        after
+          :sys.resume(matters)
+        end
+
+      reason = if unquote(change) == :revoke, do: :agent_revoked, else: :agent_leaving
+      assert {:error, ^reason} = Task.await(task)
+      assert File.read!(path) == before
+    end
+  end
+
+  test "a question from a connection that was only lost can still be saved", %{path: path} do
+    parent = self()
+    {child, ref} = spawn_monitor(fn -> send(parent, {:bound, bind(@agent)}) end)
+    assert_receive {:bound, b}, TestTimeouts.store_step()
+    assert_receive {:DOWN, ^ref, :process, ^child, :normal}, TestTimeouts.store_step()
+    pid = start(path)
+    id = ask(pid, b)
+    assert {:error, :agent_leaving} = claim(pid, b)
+    assert {:ok, [%{"id" => ^id}]} = OperatorQuestions.agent(bind(@agent), {:read, nil}, pid)
+  end
+
+  test "titles from an older matter file never stop a question", %{path: path, binding: b} do
+    file = Application.fetch_env!(:kaoiro_server, :matters_path)
+    escaped = String.duplicate("\\", 64)
+
+    for {title, copied} <- [
+          {"", nil},
+          {"\u3164", nil},
+          {String.duplicate("x", 65), nil},
+          {String.duplicate(<<1>>, 256), nil},
+          {" padded ", nil},
+          {String.duplicate("😀", 64), String.duplicate("😀", 64)},
+          {escaped, escaped}
+        ] do
+      matter = Rooms.new_id()
+
+      stored = %{
+        "id" => matter,
+        "title" => title,
+        "room_id" => "lobby",
+        "room_name" => nil,
+        "goal" => nil,
+        "opened_at" => "2026-01-01T00:00:00.000000Z",
+        "closed_at" => nil
+      }
+
+      :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, Matters)
+      bytes = Jason.encode!(%{"format" => 1, "matters" => [stored]})
+      File.write!(file, bytes)
+      {:ok, _} = Supervisor.restart_child(KaoiroServer.Supervisor, Matters)
+
+      pid = start(path)
+      {:ok, %{"id" => id} = row} = OperatorQuestions.agent(b, {:ask, @content}, pid)
+      assert row["matter"] == %{"id" => matter, "title" => copied}
+      assert {:ok, _} = OperatorQuestions.ask_back(id, 1, "?", pid)
+      assert {:ok, final} = OperatorQuestions.answer(id, 1, @answer, restart(path))
+      assert %{"questions" => [^final]} = view(restart(path))
+      assert final["matter"] == row["matter"]
+      assert File.read!(file) == bytes
+      stop_supervised!(OperatorQuestions)
+      File.rm!(path)
+    end
+  end
+
+  test "an ordered answer waits for a connection that can carry it", %{path: path, binding: b} do
+    :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "operator_questions:" <> @agent)
+    pid = start(path)
+    {:ok, %{"id" => id}} = OperatorQuestions.agent(b, {:ask, @order}, pid)
+    assert {:error, :order_unsupported} = OperatorQuestions.answer(id, 1, @answer, pid)
+    before = File.read!(path)
+
+    for bad <- [%{@ordered | "order" => [1, 2]}, Map.put(@ordered, "option", 1)] do
+      assert {:error, :invalid_answer} = OperatorQuestions.answer(id, 1, bad, pid)
+    end
+
+    assert File.read!(path) == before
+    assert {:ok, final} = OperatorQuestions.answer(id, 1, @ordered, pid)
+    # The first of two competing answers wins.
+    late = %{@ordered | "order" => [1, 2, 3]}
+    assert {:error, :question_final, ^final} = OperatorQuestions.answer(id, 1, late, pid)
+
+    assert_receive {:operator_question_waiting, @agent, :ordered_answer},
+                   TestTimeouts.store_step()
+
+    pid = restart(path)
+
+    assert_receive {:operator_question_waiting, @agent, :ordered_answer},
+                   TestTimeouts.store_step()
+
+    assert {:ok, nil} = claim(pid, b)
+    normal = answer(pid, b)
+    assert {:ok, %{"id" => ^normal}} = claim(pid, b)
+    assert {:ok, %{"id" => ^id, "answer" => %{"order" => [3, 1, 2]}}} = take_input(pid, b)
+    assert {:ok, nil} = take_input(restart(path), b)
+  end
+
   test "loaded names at either side of the reserve still allow later answers",
        %{path: path} do
     agent = String.duplicate("a", 256)
@@ -779,7 +1174,7 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     value = fill.(text, 1_500)
     params = %{"knows_revisions" => true, "question_comment" => fill.(text, 5_000)}
 
-    for n <- [821, 822, 1_000] do
+    for n <- [1_471, 1_472, 1_800] do
       initial = %{
         row
         | "room_id" => Rooms.new_id(),
@@ -792,7 +1187,7 @@ defmodule KaoiroServer.OperatorQuestionsTest do
       pid = start(path)
 
       revision =
-        if n == 821 do
+        if n == 1_471 do
           for rev <- 1..3 do
             assert {:ok, _} = OperatorQuestions.ask_back(id, rev, value, pid)
             assert {:ok, %{"id" => ^id}} = take_input(pid, b)
@@ -810,7 +1205,7 @@ defmodule KaoiroServer.OperatorQuestionsTest do
       later = answer(pid, b)
       pid = restart(path)
       assert {:ok, %{"id" => ^id} = handed} = claim(pid, b)
-      if n == 821, do: assert(byte_size(Jason.encode!(handed)) == 31_000)
+      if n == 1_471, do: assert(byte_size(Jason.encode!(handed)) == 31_650)
       pid = restart(path)
       assert {:ok, _} = OperatorQuestions.agent(b, {:accepted, id}, pid)
       assert {:ok, %{"id" => ^later}} = claim(pid, b)

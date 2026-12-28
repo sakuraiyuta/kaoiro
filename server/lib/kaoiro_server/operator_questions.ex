@@ -11,6 +11,7 @@ defmodule KaoiroServer.OperatorQuestions do
     AgentStates,
     DeliveryStates,
     InterAgentReplyBasis,
+    Matters,
     PlannedDisconnects,
     QuestionFile,
     QuestionRules,
@@ -41,7 +42,37 @@ defmodule KaoiroServer.OperatorQuestions do
     call(server, {:agent, binding, {:claim, deadline, exchanges?}})
   end
 
+  # Read here, so that a slow matter history delays only the agent that asks.
+  # The owner checks the binding afterwards.
+  def agent(binding, {:ask, raw}, server) do
+    with {:ok, place} <- place(elem(binding, 0)),
+         do: call(server, {:agent, binding, {:ask, place, raw}})
+  end
+
   def agent(binding, command, server), do: call(server, {:agent, binding, command})
+
+  defp place(agent) do
+    case Rooms.snapshot() do
+      {:ok, rooms} ->
+        %{"id" => id, "name" => name} = Rooms.wire(rooms, Rooms.room_of(rooms, agent))
+        place = %{"room_id" => id, "room_name" => name}
+
+        case Matters.link(id) do
+          {:ok, nil} ->
+            {:ok, place}
+
+          {:ok, matter} ->
+            {:ok, Map.put(place, "matter", matter)}
+
+          {:error, _} ->
+            Logger.warning("operator questions: matter of a new question unknown")
+            {:ok, Map.put(place, "matter", nil)}
+        end
+
+      :unavailable ->
+        {:error, :questions_unavailable}
+    end
+  end
 
   def ask_back(id, revision, text, server \\ __MODULE__),
     do: call(server, {:ask_back, id, revision, text})
@@ -229,20 +260,10 @@ defmodule KaoiroServer.OperatorQuestions do
     end
   end
 
-  defp agent_request(rows, agent, {:ask, raw}) do
-    case Rooms.snapshot() do
-      {:ok, rooms} ->
-        room = Rooms.wire(rooms, Rooms.room_of(rooms, agent))
-        QuestionRules.change(rows, {:ask, Rooms.new_id(), agent, room, raw}, now())
-
-      :unavailable ->
-        {:error, :questions_unavailable}
-    end
-  end
-
   defp agent_request(rows, agent, command) do
     change =
       case command do
+        {:ask, place, raw} -> {:ask, Rooms.new_id(), agent, place, raw}
         {:withdraw, id, rev, reason} -> {:withdraw, agent, id, rev, reason}
         {:revise, id, rev, reply, content} -> {:revise, agent, id, rev, reply, content}
         {:claim, _, exchanges?} -> {:claim, agent, exchanges?}

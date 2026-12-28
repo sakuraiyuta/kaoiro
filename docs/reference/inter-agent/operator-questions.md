@@ -17,7 +17,8 @@ that hold a call open.
 
 On `agents:lobby`, look for `operator_questions: "v1"` in the join reply.
 The additional capability `operator_question_exchanges: "v1"` enables
-asking back. Only operators and admins receive these capabilities. The
+asking back and stands for [ordered answers](#an-order-as-the-answer).
+Only operators and admins receive these capabilities. The
 server checks the current role on each request, before returning its
 result and on each push. Room membership grants no access. Use flat
 `version: "0"` on these events.
@@ -27,7 +28,7 @@ result and on each push. Room membership grants no access. Use flat
   snapshot on join and on startup. A snapshot with `{unavailable: true}`
   instead of rows disables both requests until recovery. It also arrives
   if the owner loses track of whether a save succeeded.
-  Allow about 7.8 MB for 250 rows of up to 31,000 bytes each, plus framing.
+  Allow about 8 MB for up to 400 rows, including framing.
   Check the receive limit of your WebSocket library before joining.
 - On `operator_question_changed` replace or insert `question` by ID, then
   drop every ID in `removed`. The owner orders snapshots and changes.
@@ -38,7 +39,8 @@ result and on each push. Room membership grants no access. Use flat
   leaves `open`. An answered row still has `final_at: null` while kept.
 - Send `answer_operator_question` with `question_id`, integer `revision`
   and either `option` (1-based index), `question_comment` (nonblank
-  text), or both. Omit unused fields. Conversation messages never count
+  text), or both. A question with `content.order` takes an
+  [order](#an-order-as-the-answer) instead of an option. Omit unused fields. Conversation messages never count
   as answers. Only clients that follow the draft rules above may send
   `knows_revisions: true`. Other values are invalid. The field is
   optional on revision 1 and required on later revisions.
@@ -73,35 +75,88 @@ character gives `invalid_answer` on an answer and `invalid_payload` on a
 counter-question. Render all text as untrusted Markdown.
 
 Other reasons are `forbidden`, `unknown_question`, `stale_revision`,
-`revision_unsupported`, `invalid_answer`, `invalid_payload` (with `fields`),
+`revision_unsupported`, `order_unsupported`, `invalid_answer`,
+`invalid_payload` (with `fields`),
 `question_too_large`, `agent_revoked`, `questions_unavailable` and
 `question_not_saved`.
+
+### An order as the answer
+
+With `content.order: true` the agent asks for all options in an order. Such
+a question never takes an `option`, and no other question takes an `order`.
+
+- Send `order`, a list of all option numbers (from 1), each once, first to
+  last. A comment can go with it or stand alone.
+- Send `knows_order: true` with every answer to such a question, also with
+  a comment alone. Only a client that shows that an order is asked for,
+  sends a complete one and shows the `order` of an answer may send it.
+  Other values are invalid.
+- Leave both fields out for any other question. An older server refuses
+  them as unknown keys.
+- On a rewrite, clear the draft order like the option.
+
+Without `knows_order` expect `order_unsupported`, checked after
+`stale_revision`, `question_final` and `revision_unsupported`. An `option`,
+or an order with a number missing, repeated or out of range, gives
+`invalid_answer`. If two answers compete, the first one wins. Keep the
+draft of the other.
+
+A client that does not know this field shows the question like a choice of
+one option, and an ordered answer as its comment alone. The server cannot
+tell which client reads.
 
 ## Rows
 
 Each row has `id` (UUIDv4), `agent_id`, `room_id` and nullable `room_name`
 at the time of asking, `revision` (starts at 1), `asked_at`, `content`, `state`,
 `final_at`, `withdraw_reason`, `answer`, `delivery` and `delivery_at`.
-Times are UTC ISO 8601. Inapplicable fields are null.
+Times are UTC ISO 8601. Inapplicable fields are null. `matter` can be
+[present as well](#matter).
 
 - `content` contains `decision`, `background`, `recommendation`, boolean
   `waiting` and `meanwhile`. When waiting, describe what has stopped.
   Otherwise describe what goes on and include `needed_by` and
   `cost_of_change`. Dates are for display. Optional `options` has two
-  to six entries with `label` and `description`.
+  to six entries with `label` and `description`. `order` is present only
+  as `true` and needs options.
 - `open` can become `withdrawn` with a reason, `closed` on deletion or
   revocation, or `answered` with `answer` containing nullable `option`,
-  nullable `comment` and `at`. Display all text as untrusted.
+  nullable `comment` and `at`. The key `order` exists only if an order was
+  given. `option` is null then. Display all text as untrusted.
 - An answer starts as `kept`. The server saves `handed_over` before
   releasing the answer once. Receipt stays unknown until `accepted`.
   An agent can still read it. Deletion or revocation makes a kept
   answer `impossible`.
 
 Active rows (open and kept) are limited to 10 per agent and 200 total.
-The newest 50 other rows remain, ordered by completion (`final_at`).
+Of the other rows the newest 200 remain, ordered by completion
+(`final_at`), as long as their JSON has at most 1,585,000 bytes together.
+At least 50 always fit. Older ones are gone, also for a closed matter.
 The encoded JSON limits in bytes are 15,000 for content, 5,000 for a
 comment and 2,000 for a withdrawal reason. A row without exchanges
 has a 24,000-byte limit.
+
+### Matter
+
+`matter` names the [matter](matters.md) that was open in the agent's room
+when the server read it for the question. The server sets it once. Neither
+the agent nor a client can name it.
+
+| Value | Meaning |
+|---|---|
+| Key absent | No matter was open, or the question is older than this field |
+| `{id, title}` | The matter, with its title at that time |
+| `{id, title: null}` | Its stored title could not be entered today. Show the ID |
+| `null` | The server could not find out within 500 ms |
+
+Closing or renaming the matter, a move, a deleted room, a rewrite and an
+answer leave it alone. Closing a matter leaves its open questions open. To
+show the questions of a matter, select the retained rows by `matter.id`.
+
+Room and matter are read one after the other before the question is
+saved. A matter can close in between, or open in a room that the agent has
+just left. Agents get no `matter` in any reply, because they get no
+[record of matters](../../adr/0090-room-matters.md).
 
 ### Invisible text
 
@@ -131,9 +186,9 @@ The row's own delivery still describes the answer. An entry may be
 
 Both `text` and `reply` allow 1,500 JSON bytes each. Before accepting the
 first exchange the server reserves room for three full exchanges, the
-largest content and the longest answer through handover. A long room
+matter, the largest content and the longest answer through handover. A long room
 name in stored data can exceed this budget. The row limit with
-exchanges is 31,000 bytes. An answer to revision 2 or higher from a
+exchanges is 31,700 bytes. An answer to revision 2 or higher from a
 client unaware of revisions fails with `revision_unsupported` before
 saving. A wrong revision still gives `stale_revision`.
 
@@ -146,13 +201,21 @@ the same value on the join reply. Other connections receive no notice
 and requests fail with `questions_unavailable`. All question events carry
 flat `version: "0"`. The server takes the agent ID from the channel.
 The owner verifies the delivery binding and checks for revocation on
-every request, including reads and confirmations.
+every request, including reads and confirmations. For a new question the
+channel first reads the room and its matter. That delays only this
+connection, by up to 500 ms each.
 
 To handle exchanges, declare `operator_question_exchanges: "v1"` as well
 and require both echoes. Only such connections can revise a question,
 receive hints for counter-questions, claim them or confirm their
 delivery. Connections with only the first capability still get answers,
 including answers on rows with exchanges.
+
+The same capability covers ordered answers. Without it, a question with
+`order` is refused with `questions_unavailable`. A connection without it
+gets no hint for an answer with an order, and its claim skips it. The
+answer stays `kept` until a supporting connection claims it. An answer to
+such a question with only a comment is an ordinary answer.
 
 | Event | Request | Success |
 |---|---|---|
