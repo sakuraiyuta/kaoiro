@@ -760,8 +760,9 @@ operators and admins see Connected clients next to Users in Settings >
 Administration. Opening the tab or pressing Refresh fetches a snapshot.
 Each connection has its own row, even when names match. The list marks
 the current connection and shows self-reported details as plain text.
-Unnamed connections are text-only. The server currently recognizes no
-extra features. If registration failed, reload the page to see the list.
+Unnamed connections are text-only. `panels.v1` appears as "Panels", and a
+feature this dashboard has no label for appears under its raw name. If
+registration failed, reload the page to see the list.
 
 ### Buttons
 

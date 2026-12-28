@@ -202,7 +202,7 @@ it("loads clients on entry or refresh and discards old results and errors", asyn
   const section = () => target.querySelector("section.clients");
   const text = () => section()?.textContent;
   const refresh = () => section()!.querySelector("button")!.click();
-  const named = { name: "<b>App</b>", version: "v2", features: ["extra.v1"] };
+  const named = { name: "<b>App</b>", version: "v2", features: ["panels.v1", "extra.v1"] };
   const own = { self: true, declaration: named };
   const other = { self: false, declaration: null };
 
@@ -227,11 +227,12 @@ it("loads clients on entry or refresh and discards old results and errors", asyn
   expect(text()).toContain(t.unnamedClient);
   expect(text()).toContain("<b>App</b> v2");
   expect(section()?.querySelector("b")).toBeNull();
-  expect(text()).toContain("extra.v1");
+  expect(text()).toContain("パネル, extra.v1");
   setLocale("en");
   await tick();
   expect(text()).toContain("This connection");
   expect(text()).toContain("Unnamed client (text only)");
+  expect(text()).toContain("Panels, extra.v1");
   expect(requests).toHaveLength(3);
   refresh();
   await tick();
