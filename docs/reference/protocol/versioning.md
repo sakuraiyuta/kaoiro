@@ -103,9 +103,9 @@ the wrapper's sole send point `#pushVersioned` adds flat `version`. The server's
 best-effort. `wrapper_build_info` is sent after every join/rejoin from the wrapper's own
 generated artifact; it is not inferred from runner identity.
 
-The [wrapper sheet events](channels.md#wrapper-state-sheets) `sheet_target`
-and `report_state` use the same flat version and best-effort receiver
-check. Each join negotiates `state_sheet: "v1"` separately.
+The [wrapper sheet events](channels.md#wrapper-state-sheets) `sheet_target`,
+`report_state` and `put_panel` use the same flat version and best-effort receiver
+check. Each join negotiates `state_sheet: "v1"` and optionally `panels: "v1"`.
 
 The [operator question events](../inter-agent/operator-questions.md#wrapper-channel)
 `operator_question_ask`, `operator_question_revise`,
@@ -130,7 +130,7 @@ existing `delivery_status_request` accepts an optional message key.
 `wrapper_build_info` / `status_line_snapshot` / `status_line` / `status_line_settings` /
 `action_marker_snapshot` / `action_marker_changed` /
 `operator_questions_snapshot` / `operator_question_changed` /
-`state_sheet_snapshot` / `state_sheet_changed` / `state_sheet_reset` /
+`state_sheet_snapshot` / `state_sheet_changed` / `panel_changed` / `state_sheet_reset` /
 `matters_snapshot` / `rooms_snapshot` / `open_conversations_snapshot` / `delivery_policy_changed`) receive flat
 `version` from server `push_versioned/3`. Internal PubSub and runner claims are not wire SoT.
 

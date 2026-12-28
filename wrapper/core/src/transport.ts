@@ -287,6 +287,7 @@ export const WRAPPER_CONTROL_EVENT_POLICY = {
   operator_question_accepted: "versioned",
   sheet_target: "versioned",
   report_state: "versioned",
+  put_panel: "versioned",
   action_marker_raise: "versioned",
   action_marker_withdraw: "versioned",
   status_line_get: "versioned",
@@ -354,6 +355,7 @@ export type StateSheetReply =
   | {
       ok: false; reason: string; field?: string; unit?: string; target?: string;
       actual?: number; limit?: number; revision?: number;
+      panel_revision?: number; expected?: string;
     };
 
 export interface ServerLinkOptions {
@@ -363,6 +365,7 @@ export interface ServerLinkOptions {
   onOperatorQuestionWaiting?: () => void;
   /** Lets this agent report its state on the private sheet of its room. */
   stateSheet?: "v1";
+  panels?: "v1";
   deliveryPolicy?: DeliveryPolicyController;
   interAgentReplyBasis?: "v1";
   noticeAttribution?: "v1";
@@ -1687,6 +1690,7 @@ export class ServerLink {
   }
   #failReplyBasis(terminal: boolean, releaseWaiters: boolean): void {
     this.#replyBasisGeneration++;
+    this.#dropSheetQueue();
     this.#replyBasisMode = "pending";
     this.#noticeAttributionMode = "pending";
     this.#onNoticeAttributionMode?.("pending");
@@ -1753,6 +1757,9 @@ export class ServerLink {
   #operatorQuestions = false;
   #operatorQuestionExchanges = false;
   #stateSheet = false;
+  #panels = false;
+  #sheetActive = false;
+  readonly #sheetWaiting: (() => void)[] = [];
   readonly #joinRequests = new Set<Push>();
   #actionMarkerSupported = false;
   #statusLineSupported = false;
@@ -1815,6 +1822,7 @@ export class ServerLink {
       ...(options.operatorQuestionExchanges
         ? { operator_question_exchanges: options.operatorQuestionExchanges }
         : {}),
+      ...(options.panels ? { panels: options.panels } : {}),
       ...(options.stateSheet ? { state_sheet: options.stateSheet } : {}),
       persona_id: options.personaId,
       ...(this.#deliveryPolicy === undefined ? {} : { delivery_policy: "v1" }),
@@ -2195,6 +2203,9 @@ export class ServerLink {
           isObject(reply) && reply.operator_question_exchanges === "v1";
         this.#stateSheet = joinParams.state_sheet === "v1" &&
           isObject(reply) && reply.state_sheet === "v1";
+        this.#panels = this.#stateSheet && joinParams.panels === "v1" &&
+          isObject(reply) && reply.panels === "v1";
+        if (firstJoin && !this.#panels) delete joinParams.panels;
         // Phoenix reuses these params on rejoin. A session started without
         // question or sheet tools must not acquire the capability during a server upgrade.
         if (firstJoin && !this.#operatorQuestions) delete joinParams.operator_questions;
@@ -2204,6 +2215,7 @@ export class ServerLink {
         if (firstJoin && !this.#stateSheet) delete joinParams.state_sheet;
         firstJoin = false;
         this.#replyBasisGeneration++;
+        this.#dropSheetQueue();
         this.#replyBasisMode = isObject(reply) && reply.inter_agent_reply_basis === "v1" ? "v1" : "legacy";
         options.onReplyBasisMode?.(this.#replyBasisMode);
         this.#noticeAttributionMode = isObject(reply) && reply.notice_attribution === "v1" ? "v1" : "legacy";
@@ -3276,28 +3288,73 @@ export class ServerLink {
       this.#socket.isConnected() && this.#channel.state === "joined";
   }
 
-  /** Reads this agent's report target or replaces its own report. */
+  panelsAvailable(): boolean {
+    return this.#panels && this.stateSheetAvailable();
+  }
+
+  #dropSheetQueue(): void {
+    this.#sheetActive = false;
+    // Generation has advanced. Resolve every waiter as unsent.
+    for (const run of this.#sheetWaiting.splice(0)) run();
+  }
+
+  /** Serialize all three operations on one join. The transport timeout
+   *  starts only when the request reaches the front. */
   requestStateSheet(
-    event: "sheet_target" | "report_state", payload: Record<string, unknown> = {},
+    event: "sheet_target" | "report_state" | "put_panel",
+    payload: Record<string, unknown> = {},
+    signal?: AbortSignal,
   ): Promise<StateSheetReply> {
+    const join = this.#replyBasisGeneration;
+    const panel = event === "put_panel" || Object.hasOwn(payload, "include_panel");
+    const available = () => panel ? this.panelsAvailable() : this.stateSheetAvailable();
     const unavailable: StateSheetReply = { ok: false, reason: "sheet_unavailable" };
-    if (!this.stateSheetAvailable()) return Promise.resolve(unavailable);
-    return this.#requestOnJoin<StateSheetReply>(
-      event, payload, () => this.stateSheetAvailable(),
-      event === "sheet_target" ? unavailable : { ok: false, reason: "sheet_change_unconfirmed" },
-      (reason, value) => {
-        const details: Record<string, string | number> = {};
-        for (const key of ["field", "unit", "target"]) {
-          const text = value[key];
-          if (typeof text === "string") details[key] = text;
+    const unsent: StateSheetReply = event === "sheet_target"
+      ? unavailable : { ok: false, reason: "sheet_not_saved" };
+    if (!available()) return Promise.resolve(unavailable);
+    if (this.#sheetWaiting.length >= 4) {
+      return Promise.resolve({ ok: false, reason: "sheet_busy" });
+    }
+    return new Promise(resolve => {
+      const next = () => {
+        if (join !== this.#replyBasisGeneration) return;
+        this.#sheetActive = false;
+        this.#sheetWaiting.shift()?.();
+      };
+      const run = () => {
+        if (join !== this.#replyBasisGeneration || !available() || signal?.aborted) {
+          resolve(unsent);
+          next();
+          return;
         }
-        for (const key of ["actual", "limit", "revision"]) {
-          const number = value[key];
-          if (Number.isSafeInteger(number)) details[key] = number as number;
-        }
-        return { ok: false, reason, ...details };
-      },
-    );
+        this.#sheetActive = true;
+        const lost: StateSheetReply = event === "sheet_target"
+          ? unavailable : { ok: false, reason: "sheet_change_unconfirmed" };
+        this.#requestOnJoin<StateSheetReply>(
+          event, payload, available, lost,
+          (reason, value) => {
+            const details: Record<string, string | number> = {};
+            for (const key of ["field", "unit", "target", "expected"]) {
+              const text = value[key];
+              if (typeof text === "string") details[key] = text;
+            }
+            for (const key of ["actual", "limit", "revision", "panel_revision"]) {
+              const number = value[key];
+              if (Number.isSafeInteger(number)) details[key] = number as number;
+            }
+            return { ok: false, reason, ...details };
+          },
+        ).then(reply => {
+          next();
+          resolve(reply);
+        }, () => {
+          next();
+          resolve(lost);
+        });
+      };
+      if (this.#sheetActive) this.#sheetWaiting.push(run);
+      else run();
+    });
   }
 
   raiseActionNeeded(reason: string): Promise<ActionMarkerResult> {

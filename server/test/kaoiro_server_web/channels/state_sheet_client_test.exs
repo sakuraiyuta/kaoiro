@@ -39,8 +39,8 @@ defmodule KaoiroServerWeb.StateSheetClientTest do
     {:ok, caps, s} = join(socket, "agents:lobby", %{})
 
     if token == "view",
-      do: refute(Map.has_key?(caps, :state_sheet)),
-      else: assert(caps.state_sheet == "v1")
+      do: refute(Map.has_key?(caps, :state_sheet) or Map.has_key?(caps, :panels)),
+      else: assert(caps.state_sheet == "v1" and caps.panels == "v1")
 
     s
   end
@@ -124,7 +124,8 @@ defmodule KaoiroServerWeb.StateSheetClientTest do
              "room_id" => "lobby",
              "request_id" => id,
              "target" => @gap,
-             "rows" => []
+             "rows" => [],
+             "panels" => []
            }
 
     assert_push @changed,
@@ -175,9 +176,60 @@ defmodule KaoiroServerWeb.StateSheetClientTest do
       end)
 
     assert_reply a, :ok, result
-    assert result == %{"version" => "0", "room_id" => room, "target" => target, "rows" => [row]}
+
+    assert result == %{
+             "version" => "0",
+             "room_id" => room,
+             "target" => target,
+             "rows" => [row],
+             "panels" => []
+           }
+
     assert_reply b, :error, %{reason: "unknown_matter"}
     refute_push @snapshot, _, 0
+  end
+
+  defp panel(target) do
+    {:panel,
+     %{
+       "target" => target,
+       "panel_revision" => 0,
+       "panel_content" => %{"title" => "Panel", "blocks" => [%{"text" => @private}]}
+     }}
+  end
+
+  test "panel-only sheets publish projections and scope a lost panel file", %{b: b} do
+    target = open("lobby")
+    s = client("op")
+    assert {:ok, _} = StateSheets.agent(b, panel(target))
+
+    assert_push "panel_changed", %{
+      "version" => "0",
+      "room_id" => "lobby",
+      "target" => ^target,
+      "row" => row,
+      "removed" => []
+    }
+
+    assert Enum.sort(Map.keys(row)) == ~w(agent_id reported_at revision surface text title)
+
+    assert %{
+             "agent_id" => @author,
+             "revision" => 1,
+             "title" => "Panel",
+             "surface" => %{"createSurface" => %{"surfaceId" => "panel"}}
+           } = row
+
+    assert row["text"] =~ @private
+    req = live(s)
+    assert_push @snapshot, %{"request_id" => ^req, "panels" => [^row], "rows" => []}
+    send(s.channel_pid, {:panel_unavailable, {"lobby", target}})
+    assert_push "panel_changed", %{"target" => ^target, "unavailable" => true}
+    {:ok, _} = Matters.request("close_matter", %{"matter_id" => target})
+    assert_reply closed(s, target), :ok, %{"panels" => [^row], "rows" => []}
+    path = Application.fetch_env!(:kaoiro_server, :state_sheets_path)
+    File.write!(Path.join(path, "p-m-#{target}.json"), "broken")
+    assert_reply closed(s, target), :ok, %{"panels" => "unavailable", "rows" => []}
   end
 
   test "viewer has no subscription or parsing oracle", %{b: b} do
@@ -195,6 +247,7 @@ defmodule KaoiroServerWeb.StateSheetClientTest do
     {:ok, _} = StateSheets.agent(b, report(@gap))
     :sys.get_state(s.channel_pid)
     refute_push @changed, _, 0
+    refute_push "panel_changed", _, 0
   end
 
   test "demotion during reads withholds the snapshot, private reply and subsequent pushes", %{
@@ -215,9 +268,11 @@ defmodule KaoiroServerWeb.StateSheetClientTest do
 
     assert_reply r, :error, %{reason: "forbidden"}
     {:ok, _} = StateSheets.agent(b, report("none:closed:" <> target))
+    {:ok, _} = StateSheets.agent(b, panel("none:closed:" <> target))
     :sys.get_state(s.channel_pid)
     refute_push @snapshot, _, 0
     refute_push @changed, _, 0
+    refute_push "panel_changed", _, 0
   end
 
   test "owner death invalidates outstanding requests, later reads and new joins until reset" do
@@ -318,7 +373,7 @@ defmodule KaoiroServerWeb.StateSheetClientTest do
     s = client("op")
     topic = "agents:lobby"
     row = %{"reached" => "\"\\", "course" => [], "display_name" => ""}
-    view = %{target: @gap, room_id: "lobby", rows: [row]}
+    view = %{target: @gap, room_id: "lobby", rows: [row], panels: []}
 
     paused(fn owner ->
       for extra <- [0, 1], kind <- [:room, :closed] do
@@ -409,7 +464,10 @@ defmodule KaoiroServerWeb.StateSheetClientTest do
           {:messages, messages} = Process.info(owner, :messages)
 
           for {:"$gen_call", from, {:read, _}} <- messages do
-            GenServer.reply(from, {:ok, %{room_id: "lobby", target: @gap, rows: [bad]}})
+            GenServer.reply(
+              from,
+              {:ok, %{room_id: "lobby", target: @gap, rows: [bad], panels: []}}
+            )
           end
 
           assert_push @snapshot, %{"request_id" => ^id, "unavailable" => true}

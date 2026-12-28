@@ -3,7 +3,7 @@ defmodule KaoiroServerWeb.SheetAgentEvents do
 
   import Phoenix.Channel, only: [reply: 2, socket_ref: 1]
   import Phoenix.Socket, only: [assign: 3]
-  alias KaoiroServer.{InterAgentReplyBasis, StateSheets}
+  alias KaoiroServer.{InterAgentReplyBasis, OperatorView, StateSheets}
   alias KaoiroServerWeb.SheetEvents
 
   # Stay below the wrapper's ten seconds, allowing for a burst of saves.
@@ -30,6 +30,10 @@ defmodule KaoiroServerWeb.SheetAgentEvents do
       is_nil(socket.ref) or not is_map(payload) ->
         reject(socket, :invalid_payload)
 
+      not socket.assigns.panels and
+          (kind == :panel or (kind == :read and Map.has_key?(payload, "include_panel"))) ->
+        reject(socket, :panel_unavailable)
+
       true ->
         case parse(kind, Map.delete(payload, "version")) do
           {:ok, command} ->
@@ -44,18 +48,25 @@ defmodule KaoiroServerWeb.SheetAgentEvents do
 
   defp parse(:read, params) do
     cond do
-      Map.keys(params) -- ["include_row"] != [] ->
+      Map.keys(params) -- ~w(include_row include_panel) != [] ->
         {:error, "unknown_field"}
 
-      not Map.has_key?(params, "include_row") ->
-        {:ok, :target}
+      not is_boolean(Map.get(params, "include_row", false)) ->
+        {:error, "include_row"}
 
-      is_boolean(params["include_row"]) ->
-        {:ok, if(params["include_row"], do: :own, else: :target)}
+      not is_boolean(Map.get(params, "include_panel", false)) ->
+        {:error, "include_panel"}
 
       true ->
-        {:error, "include_row"}
+        mode = if params["include_row"], do: :own, else: :target
+        {:ok, if(params["include_panel"], do: {:with_panel, mode}, else: mode)}
     end
+  end
+
+  defp parse(:panel, params) do
+    if Map.keys(params) -- ~w(target panel_revision panel_content) == [],
+      do: {:ok, {:panel, params}},
+      else: {:error, "unknown_field"}
   end
 
   defp parse(:write, params) do
@@ -72,17 +83,18 @@ defmodule KaoiroServerWeb.SheetAgentEvents do
       pid ->
         a = socket.assigns
         binding = {a.agent_id, a.delivery_generation, owner, a.delivery_incarnation}
+        deadline = System.monotonic_time(:millisecond) + @timeout
         id = StateSheets.request(pid, {:agent, binding, command})
         timer = Process.send_after(self(), {:sheet_timeout, id}, @timeout)
         # Neither report contents nor the binding travel with deferred routing data.
-        request = {id, pid, kind, socket_ref(socket), timer}
+        request = {id, pid, kind, socket_ref(socket), {timer, deadline}}
         {:noreply, assign(socket, :sheet_request, request)}
     end
   end
 
   def finish(socket, id, msg) do
     case socket.assigns[:sheet_request] do
-      {^id, pid, kind, ref, timer} ->
+      {^id, pid, kind, ref, {timer, deadline}} ->
         Process.cancel_timer(timer)
 
         result =
@@ -97,6 +109,8 @@ defmodule KaoiroServerWeb.SheetAgentEvents do
               Process.demonitor(id, [:flush])
               lost(kind)
           end
+
+        result = hint(result, socket.assigns.agent_id, deadline)
 
         response =
           if InterAgentReplyBasis.sheets?(socket.assigns.agent_id, self()),
@@ -115,7 +129,21 @@ defmodule KaoiroServerWeb.SheetAgentEvents do
     end
   end
 
-  defp lost(:write), do: {:error, :sheet_change_unconfirmed}
+  defp hint({:ok, %{hint_room: room} = view}, id, deadline) do
+    remaining = deadline - System.monotonic_time(:millisecond)
+    drawn = draws?(id, room, remaining) and System.monotonic_time(:millisecond) < deadline
+    {:ok, Map.put(Map.delete(view, :hint_room), :drawn, drawn)}
+  end
+
+  defp hint(result, _, _), do: result
+
+  defp draws?(id, room, remaining) do
+    OperatorView.draws?(id, room, "panels.v1", remaining)
+  catch
+    _, _ -> false
+  end
+
+  defp lost(kind) when kind in [:write, :panel], do: {:error, :sheet_change_unconfirmed}
   defp lost(:read), do: {:error, :sheet_unavailable}
   defp reject(socket, reason), do: {:reply, wire({:error, reason}), socket}
 
@@ -129,6 +157,6 @@ defmodule KaoiroServerWeb.SheetAgentEvents do
        do: {:error, Map.merge(SheetEvents.error(reason), fields)}
 
   defp wire({:error, reason})
-       when reason in ~w(invalid_payload sheet_busy sheet_unavailable sheet_change_unconfirmed agent_leaving agent_revoked stale_target sheet_full revision_exhausted check_expired sheet_not_saved)a,
+       when reason in ~w(invalid_payload sheet_busy panel_unavailable sheet_unavailable sheet_change_unconfirmed agent_leaving agent_revoked stale_target sheet_full revision_exhausted check_expired sheet_not_saved)a,
        do: {:error, SheetEvents.error(reason)}
 end
