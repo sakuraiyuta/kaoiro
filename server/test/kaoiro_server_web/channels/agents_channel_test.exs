@@ -641,7 +641,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
 
     def handle_cast({:record, id, nil, cwd, engine, snapshot}, test) do
       Process.put(:seed, {cwd, engine, snapshot})
-      send(test, {:attempted_seed, id, snapshot})
+      send(test, {:attempted_seed, id, engine, snapshot})
       {:noreply, test}
     end
 
@@ -669,14 +669,18 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
         "engine" => "sample-engine",
         "persona" => "ao",
         "cwd" => "/home/user/proj",
-        "model" => "small",
         "room_id" => room
       }
 
-      for reads <- [:partial, :nothing] do
+      model = %{"model" => "small"}
+
+      for {reads, picks, saved} <- [
+            {:partial, model, Map.put(model, "model_source", "launch")},
+            {:nothing, %{}, nil}
+          ] do
         GenServer.cast(@failed_store, {:reads, reads})
-        ref = push(operator, "spawn", payload)
-        id = assert_launch_rollback(@failed_store, ref)
+        ref = push(operator, "spawn", Map.merge(payload, picks))
+        id = assert_launch_rollback(@failed_store, ref, saved)
         refute_broadcast "spawn", _
         assert AgentDirectory.get(id) == nil
         assert {:ok, %{members: members}} = Rooms.snapshot()
@@ -687,16 +691,16 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     end
   end
 
-  defp assert_launch_rollback(SessionPointers, ref) do
+  defp assert_launch_rollback(SessionPointers, ref, saved) do
     assert_reply ref, :error, %{reason: "persistence_failed"}
-    assert_receive {:attempted_seed, id, %{"model" => "small"}}
+    assert_receive {:attempted_seed, id, "sample-engine", ^saved}
     assert_receive {:rolled_back, ^id}
     assert {:ok, nil} = KaoiroServer.DeliveryPolicies.get(id)
     assert :dets.lookup(KaoiroServer.DeliveryPolicies, {:counter, id}) == []
     id
   end
 
-  defp assert_launch_rollback(KaoiroServer.DeliveryPolicies, ref) do
+  defp assert_launch_rollback(KaoiroServer.DeliveryPolicies, ref, _saved) do
     assert_reply ref, :error, %{reason: "policy_unknown"}
     assert_receive {:delivery_seed, id, %{engine: "sample-engine", cwd: "/home/user/proj"}}
     assert SessionPointers.get(id) == nil
@@ -716,13 +720,23 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     on_exit(fn -> Supervisor.restart_child(KaoiroServer.Supervisor, SessionPointers) end)
     start_supervised!({FailingLaunchStore, {SessionPointers, self()}})
 
-    for {reads, picks} <- [{:partial, %{"model" => "small"}}, {:nothing, %{}}],
+    for {reads, asked} <- [
+          {:partial, %{"room_id" => room, "model" => "small"}},
+          {:nothing, %{"room_id" => room}},
+          {:nothing, %{}}
+        ],
         engine <- engines do
       GenServer.cast(SessionPointers, {:reads, reads})
-      launch = Map.merge(launch(host, engine), Map.put(picks, "room_id", room))
-      ref = push(operator, "spawn", launch)
+      asked = Map.put(asked, "sandbox", "read-only")
+      ref = push(operator, "spawn", Map.merge(launch(host, engine), asked))
       assert_reply(ref, :error, %{reason: "persistence_failed"})
-      assert_receive {:attempted_seed, id, _}
+      assert_receive {:attempted_seed, id, ^engine, attempted}
+      attempted = attempted || %{}
+      assert Map.has_key?(attempted, "antigravity_launch") == (engine == "antigravity")
+      seed = Map.get(attempted, "antigravity_launch", attempted)
+      assert seed["model"] == asked["model"]
+      sandbox = if engine in ~w(codex antigravity grok), do: "read-only"
+      assert seed["sandbox"] == sandbox
       assert_receive {:rolled_back, ^id}
       refute_broadcast("spawn", _)
       assert AgentDirectory.get(id) == nil
@@ -767,6 +781,13 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
         saved = SessionPointers.get(id)
         expected_engine = engine || "claude-code"
         assert %{engine: ^expected_engine, session_id: nil, cwd: "/home/user/proj"} = saved
+
+        if engine == "codex" do
+          defaults = %{"sandbox" => "workspace-write", "network_access" => false}
+          assert Map.drop(saved.snapshot, ~w(model model_source)) == defaults
+        end
+
+        if engine == "antigravity", do: assert(%{"antigravity_launch" => %{}} = saved.snapshot)
 
         for {kind, mfa} <- steps do
           assert_receive message when elem(message, 0) == :trace
