@@ -1426,8 +1426,10 @@ describe("inter-agent history replay (#102)", () => {
       };
       const expected = parseHistoryPayload(base);
       expect(expected).toStrictEqual({
-        histories: { "agent-a": [message] },
-        clearWatermarks: { "agent-b": "2026-07-23T15:00:00Z" },
+        histories: Object.assign(Object.create(null), { "agent-a": [message] }),
+        clearWatermarks: Object.assign(Object.create(null), {
+          "agent-b": "2026-07-23T15:00:00Z",
+        }),
         projectionEpoch: "epoch-1",
         incomplete: true,
       });
