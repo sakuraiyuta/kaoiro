@@ -641,7 +641,8 @@ replies above the recommendation, also after the question ends. After three
 rounds a line replaces the button. When a question is rewritten, drafts keep
 their text, the selection is cleared and the card says so at its top, also
 for the first list after a reconnect. A send refused because of that holds
-both sends until the new text arrives. Your question back is cleared only by
+both sends until the new text arrives. A reconnect ends that hold: the list
+after it is authoritative. Your question back is cleared only by
 the success of that very send, unedited; otherwise the text stays.
 
 **Answered questions** shows the saved answer and delivery status, as

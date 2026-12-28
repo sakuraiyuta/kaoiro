@@ -127,6 +127,8 @@ export class OperatorQuestions {
     this.asking.clear();
     this.canAskBack = false;
     this.hide();
+    // The list after a reconnect is authoritative, also on an older revision.
+    for (const draft of this.drafts.values()) draft.staleAt = undefined;
   }
 
   private hide() {

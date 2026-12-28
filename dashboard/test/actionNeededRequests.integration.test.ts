@@ -733,6 +733,7 @@ describe("questions asked back", () => {
         state: "answered", delivery: "kept",
         answer: { option: null, comment: "local" } }) });
       await settle();
+      expect([send()?.disabled, askSend()?.disabled]).not.toContain(false);
       if (end !== "success") h.onQuestionChange?.(q, []); await tick();
       for (const button of [send(), askSend()])
         expect(button?.disabled ?? true).toBe(true);
@@ -749,15 +750,43 @@ describe("questions asked back", () => {
     expect(askArea()).toHaveProperty("value", "Why?");
   });
 
-  it("clears a sent question back that succeeds while the list is away", async () => {
-    const h = await start();
-    const finish = await sendingAsk();
-    h.onQuestionSnapshot?.(null); await tick();
-    finish({ question: asked }); await settle();
-    h.onQuestionSnapshot?.([revised, other]); await tick();
-    askToggle().click(); await tick();
-    expect(askArea()).toHaveProperty("value", "");
-  });
+  it.each(["while", "after"])(
+    "clears a sent question back that succeeds %s the list is away", async when => {
+      const h = await start();
+      const finish = await sendingAsk();
+      h.onQuestionSnapshot?.(null); await tick();
+      if (when === "after") h.onQuestionSnapshot?.([q, other]);
+      finish({ question: asked }); await settle();
+      h.onQuestionSnapshot?.([revised, other]); await tick();
+      askToggle().click(); await tick();
+      expect(askArea()).toHaveProperty("value", "");
+    });
+
+  // S5: the refusal holds although no card shows the question at that moment.
+  it.each(["answer", "question back"])(
+    "holds both sends for a stale %s that arrives while the list is away", async kind => {
+      const h = await start();
+      await draft();
+      let reply!: (value: object) => void;
+      (kind === "answer" ? captured.answer : captured.askBack)
+        .mockReturnValueOnce(new Promise(r => { reply = r; }));
+      (kind === "answer" ? send() : askSend()).click(); await tick();
+      h.onQuestionSnapshot?.(null); await tick();
+      reply({ reason: "stale_revision" }); await settle();
+      h.onQuestionSnapshot?.([q]); await tick();
+      expect([send().disabled, askSend().disabled]).toEqual([true, true]);
+    });
+
+  it.each(["at once", "after an outage"])(
+    "sends again after a reconnect %s that brings the refused revision", async when => {
+      const h = await start();
+      await draft();
+      captured.answer.mockResolvedValueOnce({ reason: "stale_revision" });
+      send().click(); await settle();
+      if (when === "after an outage") h.onQuestionSnapshot?.(null);
+      await reconnect(h, [q, other]);
+      expect([send().disabled, askSend().disabled]).toEqual([false, false]);
+    });
 
   it.each([
     ["the server takes none", (h: KaoiroHandlers) => reconnect(h, [q, other], false)],
