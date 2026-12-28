@@ -529,7 +529,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
   def handle_info(msg, socket)
       when elem(msg, 0) in [:state_sheet_changed, :state_sheet_unavailable] do
     SheetEvents.protect(fn -> sheet_notice(socket, msg) end, fn ->
-      sheet_unavailable(socket, %{})
+      sheet_push(socket, "state_sheet_reset", %{})
     end)
 
     {:noreply, socket}

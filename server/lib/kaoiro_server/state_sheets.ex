@@ -121,9 +121,6 @@ defmodule KaoiroServer.StateSheets do
     with {:ok, rows} <- load(state, key) do
       case command do
         {:report, report} ->
-          report(state, binding, key, rooms, rows, report)
-
-        {:report_with_hint, report} ->
           case report(state, binding, key, rooms, rows, report) do
             {:error, reason} when reason in [:stale_target, :stale_revision] ->
               # A refusal is not permission to disclose the old room or

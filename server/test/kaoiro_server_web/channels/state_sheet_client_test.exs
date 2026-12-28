@@ -398,7 +398,9 @@ defmodule KaoiroServerWeb.StateSheetClientTest do
     log =
       capture_log(fn ->
         send(s.channel_pid, {:state_sheet_changed, {"lobby", @gap}, bad, []})
-        assert_push @snapshot, %{"unavailable" => true}
+        assert_push @reset, reset
+        assert reset == %{"version" => "0"}
+        refute_push @snapshot, _, 0
 
         paused(fn owner ->
           id = live(s)
@@ -416,9 +418,15 @@ defmodule KaoiroServerWeb.StateSheetClientTest do
 
         next = live(s)
         assert_push @snapshot, %{"request_id" => ^next, "rows" => []}
+        refute_push @reset, _, 0
+
+        Application.put_env(:kaoiro_server, :client_tokens, "op:viewer")
+        send(s.channel_pid, {:state_sheet_changed, {"lobby", @gap}, bad, []})
+        :sys.get_state(s.channel_pid)
+        refute_push @reset, _, 0
       end)
 
-    assert length(Regex.scan(~r/state_sheets channel event failed/, log)) == 3
+    assert length(Regex.scan(~r/state_sheets channel event failed/, log)) == 4
     refute log =~ @private
     refute log =~ @gap
   end

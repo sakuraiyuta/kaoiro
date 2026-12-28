@@ -60,7 +60,7 @@ defmodule KaoiroServerWeb.SheetAgentEvents do
 
   defp parse(:write, params) do
     if Map.keys(params) -- ~w(target revision sheet_content) == [],
-      do: {:ok, {:report_with_hint, params}},
+      do: {:ok, {:report, params}},
       else: {:error, "unknown_field"}
   end
 
