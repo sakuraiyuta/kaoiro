@@ -621,12 +621,12 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
 
     def init(test), do: {:ok, test}
 
-    # Reads back everything except the picks, as a partial write would.
-    def handle_call({:get, id}, _from, test) do
-      {id, cwd, engine, snapshot} = Process.get(:seed, {id, nil, nil, nil})
-      snapshot = snapshot && Map.drop(snapshot, ["model", "antigravity_launch"])
-      pointer = %{session_id: nil, cwd: cwd, engine: engine, snapshot: snapshot}
-      {:reply, if(snapshot || !id, do: pointer), test}
+    # Reads back nothing, or with `:partial` everything except the picks.
+    def handle_call({:get, _id}, _from, test) do
+      {cwd, engine, snapshot} = Process.get(:seed, {nil, nil, nil})
+      kept = Map.drop(snapshot || %{}, ["model", "antigravity_launch"])
+      pointer = %{session_id: nil, cwd: cwd, engine: engine, snapshot: kept}
+      {:reply, if(Process.get(:reads) == :partial and snapshot != nil, do: pointer), test}
     end
 
     def handle_call({:ensure, id, _policy}, _from, test) do
@@ -640,8 +640,13 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     end
 
     def handle_cast({:record, id, nil, cwd, engine, snapshot}, test) do
-      Process.put(:seed, {id, cwd, engine, snapshot})
+      Process.put(:seed, {cwd, engine, snapshot})
       send(test, {:attempted_seed, id, snapshot})
+      {:noreply, test}
+    end
+
+    def handle_cast({:reads, reads}, test) do
+      Process.put(:reads, reads)
       {:noreply, test}
     end
   end
@@ -668,14 +673,17 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
         "room_id" => room
       }
 
-      ref = push(operator, "spawn", payload)
-      id = assert_launch_rollback(@failed_store, ref)
-      refute_broadcast "spawn", _
-      assert AgentDirectory.get(id) == nil
-      assert {:ok, %{members: members}} = Rooms.snapshot()
-      refute Map.has_key?(members, id)
-      refute id in AgentActivity.pending_ids()
-      refute TokenDenylist.revoked?(id)
+      for reads <- [:partial, :nothing] do
+        GenServer.cast(@failed_store, {:reads, reads})
+        ref = push(operator, "spawn", payload)
+        id = assert_launch_rollback(@failed_store, ref)
+        refute_broadcast "spawn", _
+        assert AgentDirectory.get(id) == nil
+        assert {:ok, %{members: members}} = Rooms.snapshot()
+        refute Map.has_key?(members, id)
+        refute id in AgentActivity.pending_ids()
+        refute TokenDenylist.revoked?(id)
+      end
     end
   end
 
@@ -708,11 +716,13 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     on_exit(fn -> Supervisor.restart_child(KaoiroServer.Supervisor, SessionPointers) end)
     start_supervised!({FailingLaunchStore, {SessionPointers, self()}})
 
-    for engine <- engines do
-      launch = Map.merge(launch(host, engine), %{"room_id" => room, "model" => "small"})
+    for {reads, picks} <- [{:partial, %{"model" => "small"}}, {:nothing, %{}}],
+        engine <- engines do
+      GenServer.cast(SessionPointers, {:reads, reads})
+      launch = Map.merge(launch(host, engine), Map.put(picks, "room_id", room))
       ref = push(operator, "spawn", launch)
       assert_reply(ref, :error, %{reason: "persistence_failed"})
-      assert_receive {:attempted_seed, id, %{}}
+      assert_receive {:attempted_seed, id, _}
       assert_receive {:rolled_back, ^id}
       refute_broadcast("spawn", _)
       assert AgentDirectory.get(id) == nil
@@ -731,33 +741,40 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     operator = join_as(:operator)
     pid = operator.channel_pid
 
-    calls = [
-      {KaoiroServer.DeliveryPolicies, :ensure, 2},
-      {SessionPointers, :record_launch, 4},
-      {SessionPointers, :fetch, 1},
-      {KaoiroServerWeb.Endpoint, :broadcast, 3}
+    fetch = {SessionPointers, :fetch, 1}
+
+    steps = [
+      call: {KaoiroServer.DeliveryPolicies, :ensure, 2},
+      call: {SessionPointers, :record_launch, 4},
+      call: fetch,
+      return_from: fetch,
+      call: {KaoiroServerWeb.Endpoint, :broadcast, 3}
     ]
+
+    calls = Keyword.values(steps)
 
     writes =
       for name <- ~w(record record_snapshot)a, arity <- 2..5, do: {SessionPointers, name, arity}
 
     for mfa <- calls ++ writes, do: :erlang.trace_pattern(mfa, true, [])
+    :erlang.trace_pattern(fetch, [{:_, [], [{:return_trace}]}], [])
     :erlang.trace(pid, true, [:call, :arity, {:tracer, self()}])
 
     try do
-      for engine <- [nil | engines] do
-        launch = Map.put(launch(host, engine), "model", "small")
+      for engine <- [nil | engines], picks <- [%{"model" => "small"}, %{}] do
+        launch = Map.merge(launch(host, engine), picks)
         assert_reply push(operator, "spawn", launch), :ok, %{"agent_id" => id}
+        saved = SessionPointers.get(id)
+        expected_engine = engine || "claude-code"
+        assert %{engine: ^expected_engine, session_id: nil, cwd: "/home/user/proj"} = saved
 
-        for expected <- calls do
-          assert_receive {:trace, ^pid, :call, actual}
-          assert actual == expected
+        for {kind, mfa} <- steps do
+          assert_receive message when elem(message, 0) == :trace
+          assert [:trace, ^pid, ^kind, ^mfa | returned] = Tuple.to_list(message)
+          if kind == :return_from, do: assert(returned == [{:ok, saved}])
         end
 
-        refute_received {:trace, ^pid, :call, _}
-        expected_engine = engine || "claude-code"
-        pointer = SessionPointers.get(id)
-        assert %{engine: ^expected_engine, session_id: nil, cwd: "/home/user/proj"} = pointer
+        refute_received {:trace, ^pid, _, _}
       end
     after
       :erlang.trace(pid, false, [:call])

@@ -629,8 +629,8 @@ healthy work with the turn.
   display. Confirmed permission control determines the saved permissions.
   Until the complete permission tuple is saved, cold restore uses the
   operator's launch permissions when recorded, subject to host limits.
-  The recorded launch model fills in on restore and live switch until a
-  model is confirmed.
+  The recorded launch model fills in on restore until a model is confirmed,
+  and on a live switch once the permissions are confirmed.
   See [permission switch evidence](antigravity-events.md#permission-switch-evidence).
 - Resume checks for `reset_session` and `switch_session` compare effective
   network access on both sides. `danger-full-access` makes the effective
