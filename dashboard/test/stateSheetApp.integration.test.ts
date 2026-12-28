@@ -524,8 +524,14 @@ describe("read-only panels", () => {
     const h = await start();
     answer(h, "r1", "m1", [report("a")], [panel("a", 1)]);
     await open();
+    // A new revision is drawn in a new context, even with the same content.
+    const table = frame("a").querySelector("table")!;
     h.onPanelChange?.({ room_id: "r1", target: "m1", removed: [],
-      row: panel("a", 0, { revision: 2 }) });
+      row: panel("a", 1, { revision: 2 }) });
+    await tick();
+    expect(table.isConnected).toBe(false);
+    h.onPanelChange?.({ room_id: "r1", target: "m1", removed: [],
+      row: panel("a", 0, { revision: 3 }) });
     await tick();
     expect(frame("a").querySelector("table")).toBeNull();
     expect(frame("a").querySelector("p[dir]")!.textContent).toBe("One");
