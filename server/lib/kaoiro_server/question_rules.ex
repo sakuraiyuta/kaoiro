@@ -1,7 +1,8 @@
 defmodule KaoiroServer.QuestionRules do
   @moduledoc """
   Operator questions in owner order. The list also records the order of
-  answers and completions across restart, even when the clock goes back.
+  counter-questions, answers and completions across restart, even when
+  the clock goes back.
   Accepting a delivery never changes its place in the finished history.
   """
   alias KaoiroServer.MarkdownText

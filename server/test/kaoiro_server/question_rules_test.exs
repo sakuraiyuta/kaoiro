@@ -329,6 +329,37 @@ defmodule KaoiroServer.QuestionRulesTest do
     end
   end
 
+  test "two counter-questions are claimed in exchange order, even at the same time" do
+    {rows, a} = ask([], "a")
+    {rows, b} = ask(rows, "a")
+    {:ok, rows, _, []} = change(rows, {:ask_back, b, 1, "B?"}, @now)
+    {:ok, rows, _, []} = change(rows, {:ask_back, a, 1, "A?"}, @now)
+    assert {:ok, rows, %{"id" => ^b}, []} = change(rows, {:claim, "a", true}, @now)
+    assert {:ok, _, %{"id" => ^a}, []} = change(rows, {:claim, "a", true}, @now)
+  end
+
+  test "the exchange keeps the time of each event independently" do
+    {rows, id} = ask([], "a")
+    {:ok, pending, row, []} = change(rows, {:ask_back, id, 1, "Why?"}, "asked")
+    [entry] = row["exchanges"]
+    assert %{"at" => "asked", "delivery_at" => "asked", "replied_at" => nil} = entry
+
+    {:ok, claimed, row, []} = change(pending, {:claim, "a", true}, "claimed")
+    handed = %{entry | "delivery" => "handed_over", "delivery_at" => "claimed"}
+    assert row["exchanges"] == [handed]
+    {:ok, accepted, row, []} = change(claimed, {:accepted, "a", id, 1}, "accepted")
+    received = %{handed | "delivery" => "accepted", "delivery_at" => "accepted"}
+    assert row["exchanges"] == [received]
+
+    {:ok, _, row, []} = change(accepted, {:revise, "a", id, 1, "OK", @question}, "revised")
+    assert row["exchanges"] == [%{received | "reply" => "OK", "replied_at" => "revised"}]
+    {:ok, _, row, []} = change(pending, {:withdraw, "a", id, 1, "Done"}, "cancelled")
+
+    assert row["exchanges"] == [
+             %{entry | "delivery" => "not_needed", "delivery_at" => "cancelled"}
+           ]
+  end
+
   test "claim in input order, skipping exchanges for an older connection" do
     {rows, first} = ask([], "a")
     {rows, second} = ask(rows, "a")
@@ -422,6 +453,7 @@ defmodule KaoiroServer.QuestionRulesTest do
       revised =
         Enum.reduce(1..3, rows, fn rev, acc ->
           pending = step(acc, put_elem(back, 2, rev))
+          assert {:error, :already_asked_back} = change(pending, put_elem(back, 2, rev), @now)
           revise = {:revise, agent, id, rev, value, full}
 
           assert {:error, :question_too_large} =
