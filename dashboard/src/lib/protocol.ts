@@ -44,6 +44,10 @@ import {
 } from "./rooms";
 import { parseOpenConversations, type OpenConversations } from "./openConversations";
 import {
+  parseMattersSnapshot, parseSheetChange, parseSheetSnapshot,
+  type SheetChange, type SheetFailure, type SheetMatter, type SheetSnapshot,
+} from "./stateSheet";
+import {
   parseStatusLine,
   parseStatusLineHistory,
   parseStatusLineSettings,
@@ -2908,6 +2912,13 @@ export interface KaoiroHandlers {
   onQuestionJoin?: (supported: boolean, askBack?: boolean) => void;
   onQuestionSnapshot?: (rows: OperatorQuestion[] | null) => void;
   onQuestionChange?: (row: OperatorQuestion, removed: string[]) => void;
+  /** Whether this join reads matters and state sheets (issue #2092). */
+  onSheetJoin?: (supported: boolean) => void;
+  onSheetMatters?: (matters: SheetMatter[] | null) => void;
+  onSheetSnapshot?: (snapshot: SheetSnapshot) => void;
+  onSheetChange?: (change: SheetChange) => void;
+  onSheetFailure?: (failure: SheetFailure) => void;
+  onSheetReset?: () => void;
   onStatus: (status: ConnectionStatus) => void;
   /** The lobby channel completed a join — the opening edge of the
    *  "join → this connection's `history` push" window (ADR-0051 D4 step 1).
@@ -3182,6 +3193,9 @@ export interface KaoiroConnection {
   askBackOperatorQuestion: (
     question: OperatorQuestion, comment: string,
   ) => Promise<{ question?: OperatorQuestion; reason?: string }>;
+  /** Asks for a room's sheet; the rows arrive as `onSheetSnapshot` with the
+   *  same request id. Resolves when the server accepts the request. */
+  readStateSheet: (roomId: string, requestId: string) => Promise<void>;
   /** Answers a pending permission_request; rejects like sendInstruction. */
   sendPermissionDecision: (
     agentId: string,
@@ -4531,6 +4545,10 @@ export const CLIENT_EVENT_VERSION_POLICY = {
   action_marker_changed: "checked",
   operator_questions_snapshot: "checked",
   operator_question_changed: "checked",
+  matters_snapshot: "checked",
+  state_sheet_snapshot: "checked",
+  state_sheet_changed: "checked",
+  state_sheet_reset: "checked",
   status_line: "checked",
   status_line_settings: "checked",
   rooms_snapshot: "checked",
@@ -4782,6 +4800,7 @@ export function connectKaoiro(
   let actionMarkerSupported = false;
   let questionsSupported = false;
   let questionExchangesSupported = false;
+  let sheetsSupported = false;
   let restoreCwdSupported = false;
   let clientListSupported = false;
   function setClientListSupport(available: boolean) {
@@ -4794,6 +4813,7 @@ export function connectKaoiro(
     setClientListSupport(false);
     actionMarkerSupported = false;
     questionsSupported = questionExchangesSupported = false;
+    sheetsSupported = false;
     handlers.onActionMarkerUnavailable?.();
     policyReady = false;
     policyGeneration++;
@@ -5013,6 +5033,26 @@ export function connectKaoiro(
           isQuestion(p.question) && Array.isArray(p.removed) &&
           p.removed.every(id => typeof id === "string"))
         handlers.onQuestionChange?.(p.question, p.removed);
+    });
+    bindServerEvent(c, "matters_snapshot", (p: unknown) => {
+      if (!sheetsSupported || c !== channel) return;
+      const matters = parseMattersSnapshot(p);
+      if (matters !== undefined) handlers.onSheetMatters?.(matters);
+    });
+    bindServerEvent(c, "state_sheet_snapshot", (p: unknown) => {
+      if (!sheetsSupported || c !== channel) return;
+      const frame = parseSheetSnapshot(p);
+      if (frame === null) return;
+      if ("rows" in frame) handlers.onSheetSnapshot?.(frame.rows);
+      else handlers.onSheetFailure?.(frame.failure);
+    });
+    bindServerEvent(c, "state_sheet_changed", (p: unknown) => {
+      if (!sheetsSupported || c !== channel) return;
+      const change = parseSheetChange(p);
+      if (change !== null) handlers.onSheetChange?.(change);
+    });
+    bindServerEvent(c, "state_sheet_reset", () => {
+      if (sheetsSupported && c === channel) handlers.onSheetReset?.();
     });
     bindServerEvent(c, "action_marker_snapshot", (payload: unknown) => {
       if (!actionMarkerSupported || c !== channel) return;
@@ -5284,6 +5324,9 @@ export function connectKaoiro(
       questionExchangesSupported = questionsSupported &&
         policyObject(reply) && reply.operator_question_exchanges === "v1";
       handlers.onQuestionJoin?.(questionsSupported, questionExchangesSupported);
+      sheetsSupported = policyObject(reply) && reply.matters === "v1" &&
+        reply.state_sheet === "v1";
+      handlers.onSheetJoin?.(sheetsSupported);
       actionMarkerSupported = policyObject(reply) && reply.action_marker === "v1";
       handlers.onActionMarkerJoin?.(
         actionMarkerSupported,
@@ -5881,6 +5924,14 @@ export function connectKaoiro(
       questionRequest(questionExchangesSupported, "ask_back_operator_question",
         id, { question_id: id, revision, question_comment: comment },
         question => question.state !== "open" || !!question.exchanges?.length),
+    readStateSheet: (roomId, requestId) => {
+      if (!sheetsSupported || channel.state !== "joined" ||
+          !socket.isConnected()) {
+        return Promise.reject(new Error("unavailable"));
+      }
+      return pushAsync(channel, "read_state_sheet",
+        { room_id: roomId, request_id: requestId });
+    },
     closeConversation: (conversationId) =>
       pushAsync(channel, "close_conversation", {
         conversation_id: conversationId,

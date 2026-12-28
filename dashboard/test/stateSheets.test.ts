@@ -1,0 +1,275 @@
+import "./isolation.setup";
+// Issue #2092: which rows the dashboard holds, and when it asks again.
+import { describe, expect, it, vi } from "vitest";
+import type { SheetMatter, SheetRow } from "../src/lib/stateSheet";
+import { StateSheets } from "../src/lib/stateSheetStore.svelte";
+
+const matter = (
+  id: string, room: string, title = id,
+): SheetMatter => ({ id, room_id: room, title });
+
+const row = (agent: string, over: Partial<SheetRow> = {}): SheetRow => ({
+  agent_id: agent, display_name: agent.toUpperCase(),
+  reported_at: "2026-12-29T00:00:00Z", revision: 1, reached: `${agent} ok`,
+  course: [], ...over,
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
+function setup() {
+  const reads: { room: string; id: string; reply: ReturnType<typeof deferred<void>> }[] = [];
+  const wire = {
+    readStateSheet: vi.fn((room: string, id: string) => {
+      const reply = deferred<void>();
+      reads.push({ room, id, reply });
+      return reply.promise;
+    }),
+  };
+  const store = new StateSheets(() => wire);
+  store.join(true);
+  const last = (room: string) =>
+    reads.filter((read) => read.room === room).at(-1)!;
+  const rows = (room: string) =>
+    store.sections.find((s) => s.roomId === room)!.rows.map((r) => r.agent_id);
+  const status = (room: string) =>
+    store.sections.find((s) => s.roomId === room)!.status;
+  const baseline = (room: string, agents: string[], target?: string) =>
+    store.applySnapshot({
+      room_id: room, request_id: last(room).id,
+      target: target ?? store.matters?.get(room)?.id ?? `none:room:${room}`,
+      rows: agents.map((agent) => row(agent)),
+    });
+  return { store, wire, reads, last, rows, status, baseline };
+}
+
+// Two rooms with a live list each.
+function live() {
+  const env = setup();
+  env.store.setRooms(["lobby", "r1"]);
+  env.store.applyMatters([matter("m-lobby", "lobby")]);
+  env.baseline("lobby", ["a"]);
+  env.baseline("r1", ["b"]);
+  env.wire.readStateSheet.mockClear();
+  return env;
+}
+
+describe("loading", () => {
+  it("waits for the first matters snapshot, then reads shown rooms once", () => {
+    const { store, wire, reads } = setup();
+    store.setRooms(["lobby", "r1"]);
+    expect(wire.readStateSheet).not.toHaveBeenCalled();
+    store.applyMatters([]);
+    expect(reads.map((read) => read.room)).toEqual(["lobby", "r1"]);
+    store.setRooms(["lobby", "r1", "r2"]);
+    expect(reads.map((read) => read.room)).toEqual(["lobby", "r1", "r2"]);
+  });
+
+  it("reads nothing on a server without the capability", () => {
+    const { store, wire } = setup();
+    store.join(false);
+    store.setRooms(["lobby"]);
+    store.applyMatters([matter("m", "lobby")]);
+    expect(wire.readStateSheet).not.toHaveBeenCalled();
+    expect(store.sections).toEqual([]);
+  });
+
+  it("shows the lobby and listed rooms, not a room only a matter names",
+    () => {
+      const { store, reads } = setup();
+      store.applyMatters([matter("m-gone", "gone")]);
+      expect(reads.map((read) => read.room)).toEqual(["lobby"]);
+    });
+
+  it("drops a room that is no longer listed", () => {
+    const { store } = live();
+    store.setRooms(["lobby"]);
+    expect(store.sections.map((s) => s.roomId)).toEqual(["lobby"]);
+  });
+});
+
+describe("baselines", () => {
+  it("shows rows by name, then by agent id", () => {
+    const { store, last } = setup();
+    store.applyMatters([]);
+    store.applySnapshot({
+      room_id: "lobby", request_id: last("lobby").id,
+      target: "none:room:lobby",
+      rows: [
+        row("z", { display_name: "Ann" }), row("b", { display_name: "Bo" }),
+        row("a", { display_name: "Ann" }),
+      ],
+    });
+    expect(store.sections[0]!.rows.map((r) => r.agent_id))
+      .toEqual(["a", "z", "b"]);
+  });
+
+  it("takes only the latest read of a room", () => {
+    const { store, baseline, last, rows } = live();
+    const old = last("lobby").id;
+    store.applyMatters([matter("m-new", "lobby")]);
+    store.applySnapshot({
+      room_id: "lobby", request_id: old, target: "m-new", rows: [row("x")],
+    });
+    expect(rows("lobby")).toEqual([]);
+    baseline("lobby", ["y"]);
+    expect(rows("lobby")).toEqual(["y"]);
+  });
+
+  it("leaves a list for another target unconfirmed, without asking again",
+    () => {
+      const { store, wire, baseline, status } = setup();
+      store.applyMatters([matter("m", "lobby")]);
+      wire.readStateSheet.mockClear();
+      baseline("lobby", ["a"], "none:room:lobby");
+      expect(status("lobby")).toBe("unconfirmed");
+      expect(wire.readStateSheet).not.toHaveBeenCalled();
+    });
+
+  it("takes a matter list for no gap", () => {
+    const { store, baseline, status } = setup();
+    store.applyMatters([]);
+    baseline("lobby", ["a"], "m-other");
+    expect(status("lobby")).toBe("unconfirmed");
+    store.applyMatters([]);
+    baseline("lobby", ["a"], "none:closed:m-other");
+    expect(status("lobby")).toBe("ready");
+  });
+
+  it("rejects the gap read before a matter was opened and closed", () => {
+    const { store, baseline, last, status } = setup();
+    store.applyMatters([]);
+    const gap = last("lobby").id;
+    store.applyMatters([matter("m", "lobby")]);
+    store.applyMatters([]);
+    store.applySnapshot({
+      room_id: "lobby", request_id: gap, target: "none:room:lobby", rows: [],
+    });
+    expect(status("lobby")).toBe("unconfirmed");
+    baseline("lobby", [], "none:closed:m");
+    expect(status("lobby")).toBe("ready");
+  });
+});
+
+describe("matter changes", () => {
+  it("reads again only the room whose open matter changed", () => {
+    const { store, wire, rows } = live();
+    store.applyMatters([matter("m2", "lobby")]);
+    expect(wire.readStateSheet.mock.calls.map(([room]) => room))
+      .toEqual(["lobby"]);
+    expect(rows("lobby")).toEqual([]);
+    expect(rows("r1")).toEqual(["b"]);
+  });
+
+  it("keeps the lists through a title or goal edit", () => {
+    const { store, wire, rows } = live();
+    store.applyMatters([matter("m-lobby", "lobby", "new")]);
+    expect(wire.readStateSheet).not.toHaveBeenCalled();
+    expect(rows("lobby")).toEqual(["a"]);
+    expect(store.sections[0]!.matter!.title).toBe("new");
+  });
+
+  it("clears the views when matters cannot be read, and reads on recovery",
+    () => {
+      const { store, wire } = live();
+      store.applyMatters(null);
+      expect(store.sections).toEqual([]);
+      expect(store.mattersUnavailable).toBe(true);
+      store.applyMatters([]);
+      expect(wire.readStateSheet.mock.calls.map(([room]) => room))
+        .toEqual(["lobby", "r1"]);
+    });
+});
+
+describe("changes", () => {
+  const change = (
+    room: string, target: string, agent: string, removed: string[] = [],
+  ) => ({
+    room_id: room, target,
+    row: row(agent, { reached: "new" }), removed,
+  });
+
+  it("removes the listed ids, then replaces the author's row", () => {
+    const { store, rows } = live();
+    store.applyChange(change("lobby", "m-lobby", "c"));
+    store.applyChange(change("lobby", "m-lobby", "a", ["c"]));
+    expect(rows("lobby")).toEqual(["a"]);
+    expect(store.sections[0]!.rows[0]!.reached).toBe("new");
+  });
+
+  it("waits for the baseline", () => {
+    const { store, rows, status } = setup();
+    store.applyMatters([matter("m", "lobby")]);
+    store.applyChange(change("lobby", "m", "a"));
+    expect(status("lobby")).toBe("unconfirmed");
+    expect(rows("lobby")).toEqual([]);
+  });
+
+  it("reads again only the room a change for another target names", () => {
+    const { store, wire, rows, status } = live();
+    store.applyChange(change("lobby", "m-other", "c"));
+    expect(wire.readStateSheet.mock.calls.map(([room]) => room))
+      .toEqual(["lobby"]);
+    expect(status("lobby")).toBe("unconfirmed");
+    expect(rows("r1")).toEqual(["b"]);
+    store.applyChange(change("lobby", "m-other", "d"));
+    expect(wire.readStateSheet).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("failures", () => {
+  it("marks the read that failed, not an older one", async () => {
+    const { store, last, status } = live();
+    store.applyMatters([matter("m2", "lobby")]);
+    const older = last("lobby");
+    store.applyMatters([]);
+    older.reply.reject(new Error("timeout"));
+    await Promise.resolve();
+    expect(status("lobby")).toBe("unconfirmed");
+    last("lobby").reply.reject(new Error("forbidden"));
+    await Promise.resolve();
+    expect(status("lobby")).toBe("unavailable");
+  });
+
+  it("applies each unavailable form to what it covers", () => {
+    const { store, baseline, last, rows, status } = live();
+    store.applyFailure({ room_id: "lobby", request_id: "other" });
+    expect(rows("lobby")).toEqual(["a"]);
+    store.applyFailure({ room_id: "lobby", target: "m-other" });
+    expect(rows("lobby")).toEqual(["a"]);
+    store.applyFailure({ room_id: "lobby", target: "m-lobby" });
+    expect(status("lobby")).toBe("unavailable");
+    baseline("lobby", ["late"]);
+    expect(rows("lobby")).toEqual([]);
+    expect(rows("r1")).toEqual(["b"]);
+
+    store.applyFailure({});
+    expect(status("r1")).toBe("unavailable");
+    store.applySnapshot({
+      room_id: "r1", request_id: last("r1").id, target: "none:room:r1",
+      rows: [row("late")],
+    });
+    expect(rows("r1")).toEqual([]);
+  });
+
+  it("clears every held list on a reset and reads again", () => {
+    const { store, wire, rows, status } = live();
+    store.applyReset();
+    expect(wire.readStateSheet.mock.calls.map(([room]) => room))
+      .toEqual(["lobby", "r1"]);
+    expect(rows("lobby")).toEqual([]);
+    expect(status("r1")).toBe("unconfirmed");
+  });
+
+  it("holds nothing after a new join or an ended one", () => {
+    const { store } = live();
+    store.reset();
+    expect(store.sections).toEqual([]);
+    expect(store.matters).toBeNull();
+    expect(store.supported).toBe(false);
+  });
+});

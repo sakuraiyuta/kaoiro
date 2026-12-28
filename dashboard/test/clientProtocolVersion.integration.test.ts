@@ -43,6 +43,7 @@ class AckingWebSocket {
   static markerReply: Record<string, string> = {};
   static questions = true;
   static exchanges = true;
+  static sheets = true;
   static CONNECTING = 0;
   static OPEN = 1;
   static CLOSING = 2;
@@ -96,6 +97,8 @@ class AckingWebSocket {
         ...(AckingWebSocket.exchanges
           ? { operator_question_exchanges: "v1" } : {}),
         ...(AckingWebSocket.restoreCwd ? { restore_cwd: "v1" } : {}),
+        ...(AckingWebSocket.sheets
+          ? { matters: "v1", state_sheet: "v1" } : {}),
       };
       const response = event === "get_restore_cwd"
         ? AckingWebSocket.restoreReply
@@ -181,6 +184,18 @@ const question = {
 const SERVER_EVENT_PAYLOADS: Record<keyof typeof CLIENT_EVENT_VERSION_POLICY, Record<string, unknown>> = {
   operator_questions_snapshot: { questions: [question] },
   operator_question_changed: { question, removed: ["old"] },
+  matters_snapshot: { matters: [] },
+  state_sheet_snapshot: {
+    room_id: "lobby", request_id: "r", target: "none:room:lobby", rows: [],
+  },
+  state_sheet_changed: {
+    room_id: "lobby", target: "none:room:lobby", removed: [],
+    row: {
+      agent_id: "a", display_name: "A", reported_at: "2026-12-29T00:00:00Z",
+      revision: 1, reached: "r", course: [],
+    },
+  },
+  state_sheet_reset: {},
   snapshot: { agents: {} },
   delivery_policy_changed: { agent_id: "test", delivery_policy: { policy: "unknown", confirmed: false, pending: false, wrapper_support: false } },
   task_snapshot: { tasks: {} },
@@ -388,6 +403,11 @@ const PUSH_CASES: ReadonlyArray<{
     fire: (c) => c.listClients(),
   },
   {
+    method: "readStateSheet",
+    event: "read_state_sheet",
+    fire: (c) => void c.readStateSheet("lobby", "r-1").catch(() => {}),
+  },
+  {
     method: "listUsers",
     event: "list_users",
     fire: (c) => c.listUsers(),
@@ -462,6 +482,7 @@ beforeEach(() => {
   AckingWebSocket.markerReply = {};
   AckingWebSocket.questions = true;
   AckingWebSocket.exchanges = true;
+  AckingWebSocket.sheets = true;
   vi.useFakeTimers();
 });
 
@@ -699,7 +720,7 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
   const events = (): Array<keyof typeof CLIENT_EVENT_VERSION_POLICY> =>
     Object.keys(CLIENT_EVENT_VERSION_POLICY).sort() as Array<keyof typeof CLIENT_EVENT_VERSION_POLICY>;
 
-  it("T3-1: policy の30種すべてで欠落をwarnし、受信を継続する", async () => {
+  it("T3-1: policy の34種すべてで欠落をwarnし、受信を継続する", async () => {
     const { ws } = await connectAndJoin();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -709,14 +730,14 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
       injectServerPush(ws, event, withoutVersion);
     }
 
-    expect(warn).toHaveBeenCalledTimes(30);
+    expect(warn).toHaveBeenCalledTimes(34);
     for (const event of events()) {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining(`${event}: server declared protocol version (absent)`));
     }
     warn.mockRestore();
   });
 
-  it("T3-2: policy の30種すべてで一致versionは無警告", async () => {
+  it("T3-2: policy の34種すべてで一致versionは無警告", async () => {
     const { ws } = await connectAndJoin();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -728,7 +749,7 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
     warn.mockRestore();
   });
 
-  it("T3-3: policy の30種すべてで不一致versionをwarnし、受信を継続する", async () => {
+  it("T3-3: policy の34種すべてで不一致versionをwarnし、受信を継続する", async () => {
     const { ws } = await connectAndJoin();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -736,14 +757,14 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
       injectServerPush(ws, event, { ...SERVER_EVENT_PAYLOADS[event], version: "9" });
     }
 
-    expect(warn).toHaveBeenCalledTimes(30);
+    expect(warn).toHaveBeenCalledTimes(34);
     for (const event of events()) {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining(`${event}: server declared protocol version "9"`));
     }
     warn.mockRestore();
   });
 
-  it("T3-4: policy の30種すべてを一回ずつだけ bind する", async () => {
+  it("T3-4: policy の34種すべてを一回ずつだけ bind する", async () => {
     const on = vi.spyOn(Channel.prototype, "on");
     const { conn } = await connectAndJoin();
     const registrations = on.mock.calls
