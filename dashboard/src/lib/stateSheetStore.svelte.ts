@@ -3,14 +3,19 @@
 import { LOBBY_ID } from "./rooms";
 import { randomUUID } from "./uuid";
 import type {
-  SheetChange, SheetFailure, SheetMatter, SheetRow, SheetSnapshot,
+  PanelChange, SheetChange, SheetFailure, SheetMatter, SheetPanel, SheetRow,
+  SheetSnapshot,
 } from "./stateSheet";
 
 export interface SheetWire {
   readStateSheet: (roomId: string, requestId: string) => Promise<void>;
 }
 
-type Baseline = { target: string; rows: SheetRow[] };
+type Baseline = {
+  target: string;
+  rows: SheetRow[];
+  panels: SheetPanel[] | null | undefined;
+};
 // One read of one room. A later read replaces it, so a reply or a snapshot
 // of an older one finds another object and changes nothing.
 type Read = { readonly id: string };
@@ -32,6 +37,8 @@ export interface RoomSection {
   matter: SheetMatter | null;
   status: "ready" | "unconfirmed" | "unavailable";
   rows: SheetRow[];
+  /** `null` when the panels cannot be read; absent from a server without them. */
+  panels: SheetPanel[] | null | undefined;
 }
 
 const byName = (a: SheetRow, b: SheetRow) =>
@@ -62,6 +69,7 @@ export class StateSheets {
       status: sheet.baseline ? "ready"
         : sheet.failed ? "unavailable" : "unconfirmed",
       rows: sheet.baseline ? [...sheet.baseline.rows].sort(byName) : [],
+      panels: sheet.baseline?.panels,
     })));
 
   /** A join replaced the previous one, or ended: nothing held carries over. */
@@ -104,12 +112,12 @@ export class StateSheets {
   }
 
   applySnapshot(snapshot: SheetSnapshot): void {
-    const { room_id, request_id, target, rows } = snapshot;
+    const { room_id, request_id, target, rows, panels } = snapshot;
     const sheet = this.#sheets.get(room_id);
     if (!sheet || sheet.read?.id !== request_id) return;
     // A baseline for another target stays unconfirmed; no retry loop.
     if (!this.#expects(room_id, target)) return;
-    sheet.baseline = { target, rows };
+    sheet.baseline = { target, rows, panels };
     sheet.failed = false;
   }
 
@@ -123,9 +131,28 @@ export class StateSheets {
     }
     const gone = new Set([...removed, row.agent_id]);
     sheet.baseline = {
-      target,
+      ...held,
       rows: [...held.rows.filter((r) => !gone.has(r.agent_id)), row],
     };
+  }
+
+  applyPanelChange(change: PanelChange): void {
+    const sheet = this.#sheets.get(change.room_id);
+    const held = sheet?.baseline;
+    if (!sheet || !held) return;
+    if (held.target !== change.target) {
+      this.#readRoom(change.room_id, sheet);
+      return;
+    }
+    if ("unavailable" in change) {
+      sheet.baseline = { ...held, panels: null };
+      return;
+    }
+    // Without a readable list, one row would pose as all of them.
+    if (!held.panels) return;
+    const gone = new Set([...change.removed, change.row.agent_id]);
+    sheet.baseline = { ...held,
+      panels: [...held.panels.filter((p) => !gone.has(p.agent_id)), change.row] };
   }
 
   applyFailure(failure: SheetFailure): void {

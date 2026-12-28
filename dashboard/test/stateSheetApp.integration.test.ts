@@ -4,7 +4,9 @@ import "./isolation.setup";
 import { mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Envelope, KaoiroHandlers } from "../src/lib/protocol";
-import type { SheetRow } from "../src/lib/stateSheet";
+import type { SheetPanel, SheetRow } from "../src/lib/stateSheet";
+import panelCases from "../../protocol/fixtures/panels-v1.json" with
+  { type: "json" };
 
 const captured = vi.hoisted(() => ({
   handlers: null as KaoiroHandlers | null,
@@ -74,11 +76,23 @@ const card = (id: string) => sheet().querySelector(`[data-agent="${id}"]`)!;
 // Answers the read of one room with rows for its current target.
 function answer(
   h: KaoiroHandlers, roomId: string, target: string, rows: SheetRow[],
+  panels?: SheetPanel[] | null,
 ) {
   const [, id] = captured.read.mock.calls
     .filter(([at]) => at === roomId).at(-1)!;
-  h.onSheetSnapshot?.({ room_id: roomId, request_id: id, target, rows });
+  h.onSheetSnapshot?.({ room_id: roomId, request_id: id, target, rows,
+    ...(panels === undefined ? {} : { panels }) });
 }
+
+// One of the two shared examples, drawn for an author.
+const panel = (
+  agent: string, index: number, over: Partial<SheetPanel> = {},
+): SheetPanel => ({
+  agent_id: agent, reported_at: "2026-12-29T09:05:00+09:00", revision: 1,
+  title: panelCases[index]!.panel_content.title,
+  surface: panelCases[index]!.surface, text: panelCases[index]!.text,
+  ...over,
+});
 
 async function open(): Promise<void> {
   button()!.click();
@@ -447,5 +461,86 @@ describe("state sheet dialog", () => {
     captured.handlers!.onHosts?.([]);
     await tick();
     expect(button()).toBeNull();
+  });
+});
+
+describe("read-only panels", () => {
+  const squeeze = (e: Element) => e.textContent!.replace(/\s+/g, " ").trim();
+  const frames = () => [...sheet().querySelectorAll(".panel")];
+  const frame = (id: string) =>
+    sheet().querySelector(`[data-panel="${id}"]`)!;
+
+  it("draws a table and numbered steps below the reports", async () => {
+    const h = await start();
+    answer(h, "r1", "m1", [report("a")], [panel("a", 1)]);
+    await open();
+    const drawn = frame("a");
+    expect(squeeze(drawn.querySelector(".meta")!))
+      .toBe("表示専用 name-a a 2026-12-29 00:05 UTC");
+    expect(drawn.querySelector("h5")!.textContent).toBe('Drafts "A" | B');
+    expect([...drawn.querySelectorAll("th")].map(squeeze))
+      .toEqual(["Draft", "Time", "Risk"]);
+    expect([...drawn.querySelectorAll("tbody tr")]
+      .map((tr) => [...tr.querySelectorAll("td")].map(squeeze)))
+      .toEqual([["A", "+ short", "− high"], ["B", "= same", "low"]]);
+    expect([...drawn.querySelectorAll("ol li")].map(squeeze))
+      .toEqual(["完了 Plan", "進行中 Test a | b", "予定 Ship"]);
+    expect(drawn.querySelector(".scroll")!.getAttribute("tabindex")).toBe("0");
+    expect(drawn.compareDocumentPosition(card("a")) &
+      Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  });
+
+  it("shows panels in a room without reports, by author", async () => {
+    const h = await start();
+    answer(h, "r1", "m1", [], [panel("z", 0), panel("b", 0)]);
+    await open();
+    expect(room("r1").textContent).toContain("報告はまだありません");
+    expect(frames().map((f) => squeeze(f.querySelector(".meta")!))).toEqual([
+      "表示専用 B b 2026-12-29 00:05 UTC",
+      "表示専用 z 2026-12-29 00:05 UTC",
+    ]);
+  });
+
+  it("shows other shapes as literal text and unsafe text as a notice", async () => {
+    const h = await start();
+    const markup = "<a href=http://x.test>x</a> **bold** http://y.test";
+    answer(h, "r1", "m1", [], [
+      panel("a", 0, { surface: {}, text: `Title: "t"\n${markup}` }),
+      panel("b", 0, { surface: {}, text: "safe\u202eunsafe" }),
+      panel("c", 0, { title: "t\u2028u" }),
+    ]);
+    await open();
+    expect([...frame("a").querySelectorAll(".fallback")].map(squeeze))
+      .toEqual(['Title: "t"', markup]);
+    expect(frame("b").textContent).toContain("安全に表示できない");
+    expect(frame("b").textContent).not.toContain("unsafe");
+    expect(frame("c").querySelector("h5")).toBeNull();
+    expect(frame("c").querySelector(".fallback")).not.toBeNull();
+    expect(sheet().querySelectorAll(".panel a, .panel img, .panel button"))
+      .toHaveLength(0);
+  });
+
+  it("draws a new revision afresh and keeps the reports on failure", async () => {
+    const h = await start();
+    answer(h, "r1", "m1", [report("a")], [panel("a", 1)]);
+    await open();
+    h.onPanelChange?.({ room_id: "r1", target: "m1", removed: [],
+      row: panel("a", 0, { revision: 2 }) });
+    await tick();
+    expect(frame("a").querySelector("table")).toBeNull();
+    expect(frame("a").querySelector("p[dir]")!.textContent).toBe("One");
+    h.onPanelChange?.({ room_id: "r1", target: "m1", unavailable: true });
+    await tick();
+    expect(frames()).toHaveLength(0);
+    expect(room("r1").textContent).toContain("パネルを読めません");
+    expect(card("a").textContent).toContain("reached-a");
+  });
+
+  it("shows no panel area for a server without panels", async () => {
+    const h = await start();
+    answer(h, "r1", "m1", [report("a")]);
+    await open();
+    expect(frames()).toHaveLength(0);
+    expect(room("r1").textContent).not.toContain("パネル");
   });
 });

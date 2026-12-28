@@ -604,6 +604,16 @@ or the status line. The list is not stored: a reconnect, logout or role
 change drops it, and reading a closed matter is not offered here
 ([protocol](../protocol/channels.md#state-sheets)).
 
+A server with `panels: "v1"` adds [read-only panels](../../adr/0093-read-only-panels.md)
+below the reports, also in a room without any, and this page declares
+`panels.v1`. Each frame shows **Read only**, the author and the UTC time,
+in neutral colours with no badge, button or link. A surface of the fixed
+catalog shape is drawn as headings, a table and numbered steps; anything
+else shows as literal text, and text that holds control or bidirectional
+characters is replaced by a notice. Long words wrap, a wide table scrolls
+inside its frame (also by keyboard), and stacked marks are cut at their
+cell. When the panels cannot be read, a line says so and the reports stay.
+
 ### Action needed
 
 The operator/admin header counts open markers (including those for

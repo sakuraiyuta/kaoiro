@@ -44,6 +44,7 @@ class AckingWebSocket {
   static questions = true;
   static exchanges = true;
   static sheets = true;
+  static panels = true;
   static CONNECTING = 0;
   static OPEN = 1;
   static CLOSING = 2;
@@ -99,6 +100,7 @@ class AckingWebSocket {
         ...(AckingWebSocket.restoreCwd ? { restore_cwd: "v1" } : {}),
         ...(AckingWebSocket.sheets
           ? { matters: "v1", state_sheet: "v1" } : {}),
+        ...(AckingWebSocket.panels ? { panels: "v1" } : {}),
       };
       const response = event === "get_restore_cwd"
         ? AckingWebSocket.restoreReply
@@ -196,6 +198,13 @@ const SERVER_EVENT_PAYLOADS: Record<keyof typeof CLIENT_EVENT_VERSION_POLICY, Re
     },
   },
   state_sheet_reset: {},
+  panel_changed: {
+    room_id: "lobby", target: "none:room:lobby", removed: [],
+    row: {
+      agent_id: "a", reported_at: "2026-12-29T00:00:00Z", revision: 1,
+      title: "t", surface: {}, text: "t",
+    },
+  },
   snapshot: { agents: {} },
   delivery_policy_changed: { agent_id: "test", delivery_policy: { policy: "unknown", confirmed: false, pending: false, wrapper_support: false } },
   task_snapshot: { tasks: {} },
@@ -485,6 +494,7 @@ beforeEach(() => {
   AckingWebSocket.questions = true;
   AckingWebSocket.exchanges = true;
   AckingWebSocket.sheets = true;
+  AckingWebSocket.panels = true;
   vi.useFakeTimers();
 });
 
@@ -498,7 +508,9 @@ it("declares only product data and forgets support on channel loss and replaceme
   const version = clientBuildIdentity.version;
   const check = (ws: AckingWebSocket, version: string) =>
     expect(ws.sent.find(f => f.event === "phx_join")?.payload).toEqual({
-      client_declaration: { name: "kaoiro-dashboard", version, features: [] },
+      client_declaration: {
+        name: "kaoiro-dashboard", version, features: ["panels.v1"],
+      },
     });
   const closes = vi.spyOn(Channel.prototype, "onClose");
   // Capture the dashboard's reply handler before the first channel leaves.
@@ -722,7 +734,7 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
   const events = (): Array<keyof typeof CLIENT_EVENT_VERSION_POLICY> =>
     Object.keys(CLIENT_EVENT_VERSION_POLICY).sort() as Array<keyof typeof CLIENT_EVENT_VERSION_POLICY>;
 
-  it("T3-1: policy の34種すべてで欠落をwarnし、受信を継続する", async () => {
+  it("T3-1: policy の35種すべてで欠落をwarnし、受信を継続する", async () => {
     const { ws } = await connectAndJoin();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -732,14 +744,14 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
       injectServerPush(ws, event, withoutVersion);
     }
 
-    expect(warn).toHaveBeenCalledTimes(34);
+    expect(warn).toHaveBeenCalledTimes(35);
     for (const event of events()) {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining(`${event}: server declared protocol version (absent)`));
     }
     warn.mockRestore();
   });
 
-  it("T3-2: policy の34種すべてで一致versionは無警告", async () => {
+  it("T3-2: policy の35種すべてで一致versionは無警告", async () => {
     const { ws } = await connectAndJoin();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -751,7 +763,7 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
     warn.mockRestore();
   });
 
-  it("T3-3: policy の34種すべてで不一致versionをwarnし、受信を継続する", async () => {
+  it("T3-3: policy の35種すべてで不一致versionをwarnし、受信を継続する", async () => {
     const { ws } = await connectAndJoin();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -759,14 +771,14 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
       injectServerPush(ws, event, { ...SERVER_EVENT_PAYLOADS[event], version: "9" });
     }
 
-    expect(warn).toHaveBeenCalledTimes(34);
+    expect(warn).toHaveBeenCalledTimes(35);
     for (const event of events()) {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining(`${event}: server declared protocol version "9"`));
     }
     warn.mockRestore();
   });
 
-  it("T3-4: policy の34種すべてを一回ずつだけ bind する", async () => {
+  it("T3-4: policy の35種すべてを一回ずつだけ bind する", async () => {
     const on = vi.spyOn(Channel.prototype, "on");
     const { conn } = await connectAndJoin();
     const registrations = on.mock.calls
@@ -816,6 +828,29 @@ it("routes the sheet pushes and reads only on a join with both", async () => {
     expect(await read).toBe(sheets ? undefined : "unavailable");
     expect(appFrames(ws).map((frame) => frame.payload)).toEqual(sheets
       ? [{ version: "0", room_id: "lobby", request_id: "r-1" }] : []);
+    conn.disconnect();
+  }
+});
+
+it("routes panel pushes only on a join with sheets and panels", async () => {
+  vi.useFakeTimers();
+  for (const [sheets, panels] of [[true, true], [true, false], [false, true]]) {
+    AckingWebSocket.instances = [];
+    AckingWebSocket.sheets = sheets!;
+    AckingWebSocket.panels = panels!;
+    const h = { ...makeHandlers(), onSheetJoin: vi.fn(),
+      onPanelChange: vi.fn() };
+    const { conn, ws } = await connectAndJoin(h);
+    for (const payload of [SERVER_EVENT_PAYLOADS.panel_changed, {
+      room_id: "lobby", target: "none:room:lobby", unavailable: true },
+    { room_id: "lobby", target: "none:room:lobby", row: {}, removed: [] }]) {
+      injectServerPush(ws, "panel_changed", { ...payload, version: "0" });
+    }
+    expect(h.onPanelChange.mock.calls).toEqual(sheets && panels ? [
+      [{ room_id: "lobby", target: "none:room:lobby",
+        row: SERVER_EVENT_PAYLOADS.panel_changed!.row, removed: [] }],
+      [{ room_id: "lobby", target: "none:room:lobby", unavailable: true }],
+    ] : []);
     conn.disconnect();
   }
 });

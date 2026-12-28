@@ -44,8 +44,9 @@ import {
 } from "./rooms";
 import { parseOpenConversations, type OpenConversations } from "./openConversations";
 import {
-  parseMattersSnapshot, parseSheetChange, parseSheetSnapshot,
-  type SheetChange, type SheetFailure, type SheetMatter, type SheetSnapshot,
+  parseMattersSnapshot, parsePanelChange, parseSheetChange,
+  parseSheetSnapshot, type PanelChange, type SheetChange, type SheetFailure,
+  type SheetMatter, type SheetSnapshot,
 } from "./stateSheet";
 import {
   parseStatusLine,
@@ -2931,6 +2932,7 @@ export interface KaoiroHandlers {
   onSheetMatters?: (matters: SheetMatter[] | null) => void;
   onSheetSnapshot?: (snapshot: SheetSnapshot) => void;
   onSheetChange?: (change: SheetChange) => void;
+  onPanelChange?: (change: PanelChange) => void;
   onSheetFailure?: (failure: SheetFailure) => void;
   onSheetReset?: () => void;
   onStatus: (status: ConnectionStatus) => void;
@@ -4566,6 +4568,7 @@ export const CLIENT_EVENT_VERSION_POLICY = {
   state_sheet_snapshot: "checked",
   state_sheet_changed: "checked",
   state_sheet_reset: "checked",
+  panel_changed: "checked",
   status_line: "checked",
   status_line_settings: "checked",
   rooms_snapshot: "checked",
@@ -4818,6 +4821,7 @@ export function connectKaoiro(
   let questionsSupported = false;
   let questionExchangesSupported = false;
   let sheetsSupported = false;
+  let panelsSupported = false;
   let restoreCwdSupported = false;
   let clientListSupported = false;
   function setClientListSupport(available: boolean) {
@@ -4830,7 +4834,7 @@ export function connectKaoiro(
     setClientListSupport(false);
     actionMarkerSupported = false;
     questionsSupported = questionExchangesSupported = false;
-    sheetsSupported = false;
+    sheetsSupported = panelsSupported = false;
     handlers.onActionMarkerUnavailable?.();
     policyReady = false;
     policyGeneration++;
@@ -5067,6 +5071,11 @@ export function connectKaoiro(
       if (!sheetsSupported || c !== channel) return;
       const change = parseSheetChange(p);
       if (change !== null) handlers.onSheetChange?.(change);
+    });
+    bindServerEvent(c, "panel_changed", (p: unknown) => {
+      if (!panelsSupported || c !== channel) return;
+      const change = parsePanelChange(p);
+      if (change !== null) handlers.onPanelChange?.(change);
     });
     bindServerEvent(c, "state_sheet_reset", () => {
       if (sheetsSupported && c === channel) handlers.onSheetReset?.();
@@ -5318,7 +5327,8 @@ export function connectKaoiro(
       client_declaration: {
         name: "kaoiro-dashboard",
         version: isValidBuildVersion(version) ? version : "unknown",
-        features: [],
+        // This page shows panels and draws every part of parts list v1.
+        features: ["panels.v1"],
       },
     });
     // A replaced channel can still finish leaving after its successor joins.
@@ -5343,6 +5353,8 @@ export function connectKaoiro(
       handlers.onQuestionJoin?.(questionsSupported, questionExchangesSupported);
       sheetsSupported = policyObject(reply) && reply.matters === "v1" &&
         reply.state_sheet === "v1";
+      panelsSupported = sheetsSupported &&
+        policyObject(reply) && reply.panels === "v1";
       handlers.onSheetJoin?.(sheetsSupported);
       actionMarkerSupported = policyObject(reply) && reply.action_marker === "v1";
       handlers.onActionMarkerJoin?.(

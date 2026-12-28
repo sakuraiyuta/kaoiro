@@ -15,4 +15,7 @@ export const stateSheet = {
   unavailable: "The state sheet cannot be read",
   mattersUnavailable: "Matter information cannot be read",
   empty: "No reports yet",
+  readOnly: "Read only",
+  panelsUnavailable: "The panels cannot be read",
+  panelUnsafe: "This panel is not shown because it cannot be drawn safely",
 } satisfies Messages["stateSheet"];

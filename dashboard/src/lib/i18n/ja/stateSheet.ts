@@ -13,4 +13,7 @@ export const stateSheet = {
   unavailable: "状態シートを読めません",
   mattersUnavailable: "案件の情報を読めません",
   empty: "報告はまだありません",
+  readOnly: "表示専用",
+  panelsUnavailable: "パネルを読めません",
+  panelUnsafe: "このパネルは安全に表示できないため、内容を省きました",
 };

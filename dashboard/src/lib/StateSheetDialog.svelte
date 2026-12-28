@@ -4,15 +4,17 @@
   import { formatRelative } from "./relativeTime";
   import { roomName, type Room } from "./rooms";
   import { headOmitted, headOmittedText, type StatusLineView } from "./statusLine";
+  import SheetPanelView from "./SheetPanelView.svelte";
   import type { RoomSection, StateSheets } from "./stateSheetStore.svelte";
 
-  let { sheets, rooms, statusLineOf, isHere, onClose }: {
+  let { sheets, rooms, statusLineOf, isHere, agentName, onClose }: {
     sheets: StateSheets;
     /** In the order the grid shows them. */
     rooms: Room[];
     statusLineOf: (agentId: string) => StatusLineView;
     /** Null when the dashboard cannot tell. */
     isHere: (agentId: string, roomId: string) => boolean | null;
+    agentName: (agentId: string) => string;
     onClose: () => void;
   } = $props();
 
@@ -28,6 +30,16 @@
     const id = rooms.find((room) => room.id === section.roomId)?.representative;
     if (!id || !isHere(id, section.roomId)) return;
     return section.rows.find((row) => row.agent_id === id);
+  }
+
+  // A panel carries only the ID of its author.
+  function panelsOf(section: RoomSection) {
+    return (section.panels ?? []).map((panel) => {
+      const name = section.rows.find((r) => r.agent_id === panel.agent_id)
+        ?.display_name ?? agentName(panel.agent_id);
+      return { panel, name: name === panel.agent_id ? null : name };
+    }).sort((a, b) =>
+      (a.name ?? a.panel.agent_id).localeCompare(b.name ?? b.panel.agent_id));
   }
 
   const stamp = (iso: string) => {
@@ -148,6 +160,13 @@
           {/each}
         </ul>
       {/if}
+      <!-- Only a confirmed list carries panels, so none show before it. -->
+      {#if section.panels === null}
+        <p role="status">{msg().stateSheet.panelsUnavailable}</p>
+      {/if}
+      {#each panelsOf(section) as { panel, name } (panel.agent_id)}
+        <SheetPanelView {panel} author={name} />
+      {/each}
     </section>
   {/each}
 </Modal>

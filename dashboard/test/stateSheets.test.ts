@@ -1,7 +1,9 @@
 import "./isolation.setup";
 // Issue #2092: which rows the dashboard holds, and when it asks again.
 import { describe, expect, it, vi } from "vitest";
-import type { SheetMatter, SheetRow } from "../src/lib/stateSheet";
+import {
+  parseSheetSnapshot, type SheetMatter, type SheetPanel, type SheetRow,
+} from "../src/lib/stateSheet";
 import { StateSheets } from "../src/lib/stateSheetStore.svelte";
 
 const matter = (
@@ -203,6 +205,74 @@ describe("changes", () => {
     expect(rows("r1")).toEqual(["b"]);
     store.applyChange(change("lobby", "m-other", "d"));
     expect(wire.readStateSheet).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("panels", () => {
+  const panel = (agent: string, revision = 1): SheetPanel => ({
+    agent_id: agent, reported_at: "2026-12-29T00:00:00Z", revision,
+    title: "t", surface: {}, text: "t",
+  });
+  const held = (store: StateSheets) =>
+    store.sections[0]!.panels?.map((p) => [p.agent_id, p.revision]);
+  const change = (target: string, agent: string, removed: string[] = []) =>
+    ({ room_id: "lobby", target, row: panel(agent, 2), removed });
+  function withPanels(panels?: SheetPanel[] | null) {
+    const env = live();
+    env.store.applyMatters([matter("m2", "lobby")]);
+    env.store.applySnapshot({
+      room_id: "lobby", request_id: env.last("lobby").id, target: "m2",
+      rows: [row("a")], ...(panels === undefined ? {} : { panels }),
+    });
+    env.wire.readStateSheet.mockClear();
+    return env;
+  }
+
+  it("removes the listed ids, then replaces the author's panel", () => {
+    const { store } = withPanels([panel("a"), panel("b")]);
+    store.applyPanelChange(change("m2", "a", ["b"]));
+    expect(held(store)).toEqual([["a", 2]]);
+    store.applyChange({ room_id: "lobby", target: "m2", row: row("c"),
+      removed: [] });
+    expect(held(store)).toEqual([["a", 2]]);
+  });
+
+  it("waits for a baseline and reads again for another target", () => {
+    const { store, wire } = withPanels([panel("a")]);
+    store.applyPanelChange(change("m-other", "a"));
+    expect(wire.readStateSheet.mock.calls.map(([room]) => room))
+      .toEqual(["lobby"]);
+    store.applyPanelChange(change("m2", "b"));
+    expect(store.sections[0]!.panels).toBeUndefined();
+  });
+
+  it("keeps the reports when only the panels become unavailable", () => {
+    const { store, rows } = withPanels([panel("a")]);
+    store.applyPanelChange(
+      { room_id: "lobby", target: "m2", unavailable: true });
+    expect(store.sections[0]!.panels).toBeNull();
+    expect(rows("lobby")).toEqual(["a"]);
+    // One later row must not pose as the whole list.
+    store.applyPanelChange(change("m2", "a"));
+    expect(store.sections[0]!.panels).toBeNull();
+  });
+
+  it("shows nothing for a server without panels", () => {
+    const { store } = withPanels();
+    store.applyPanelChange(change("m2", "a"));
+    expect(store.sections[0]!.panels).toBeUndefined();
+  });
+
+  it.each([
+    ["a list", [panel("a")], [panel("a")]],
+    ["unavailable", "unavailable", null],
+    ["a broken row", [{ agent_id: "a" }], null],
+    ["no key", undefined, undefined],
+  ])("reads the snapshot panels as %s", (_, panels, expected) => {
+    const frame = parseSheetSnapshot({ room_id: "lobby", request_id: "r",
+      target: "t", rows: [], ...(panels === undefined ? {} : { panels }) });
+    expect((frame as { rows: { panels?: unknown } }).rows.panels)
+      .toEqual(expected);
   });
 });
 

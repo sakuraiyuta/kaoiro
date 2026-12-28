@@ -1335,6 +1335,7 @@
         onSheetMatters: (matters) => stateSheets.applyMatters(matters),
         onSheetSnapshot: (snapshot) => stateSheets.applySnapshot(snapshot),
         onSheetChange: (change) => stateSheets.applyChange(change),
+        onPanelChange: (change) => stateSheets.applyPanelChange(change),
         onSheetFailure: (failure) => stateSheets.applyFailure(failure),
         onSheetReset: () => stateSheets.applyReset(),
         onActionMarkerJoin: (supported, clear) => {
@@ -2581,6 +2582,7 @@
     rooms={sheetRooms}
     statusLineOf={(id) => statusLines.view(id)}
     isHere={sheetPresence}
+    agentName={agentDisplayName}
     onClose={() => (showStateSheet = false)}
   />
 {/if}

@@ -18,13 +18,30 @@ export interface SheetRow {
   course: SheetStep[];
 }
 
+/** One author's read-only panel (issue #2094). */
+export interface SheetPanel {
+  agent_id: string;
+  reported_at: string;
+  revision: number;
+  title: string;
+  /** Checked where it is drawn; see panel.ts. */
+  surface: unknown;
+  text: string;
+}
+
 /** The rows of one target: a matter, or the time between two matters. */
 export interface SheetSnapshot {
   room_id: string;
   request_id: string;
   target: string;
   rows: SheetRow[];
+  /** `null` when the panels cannot be read; absent from a server without them. */
+  panels?: SheetPanel[] | null;
 }
+
+export type PanelChange =
+  | { room_id: string; target: string; row: SheetPanel; removed: string[] }
+  | { room_id: string; target: string; unavailable: true };
 
 export interface SheetChange {
   room_id: string;
@@ -62,6 +79,26 @@ function isRow(row: unknown): row is SheetRow {
     row.course.every(isStep);
 }
 
+function isPanel(row: unknown): row is SheetPanel {
+  return policyObject(row) && isText(row.agent_id) &&
+    isText(row.reported_at) && Number.isSafeInteger(row.revision) &&
+    isText(row.title) && isText(row.text) && "surface" in row;
+}
+
+// A broken list says nothing about the reports, so only the panels fail.
+const panelsOf = (raw: unknown) =>
+  raw === undefined ? undefined
+    : Array.isArray(raw) && raw.every(isPanel) ? raw : null;
+
+export function parsePanelChange(raw: unknown): PanelChange | null {
+  if (!policyObject(raw) || !isText(raw.room_id) || !isText(raw.target))
+    return null;
+  const { room_id, target, row, removed } = raw;
+  if (raw.unavailable === true) return { room_id, target, unavailable: true };
+  return isPanel(row) && Array.isArray(removed) && removed.every(isText)
+    ? { room_id, target, row, removed } : null;
+}
+
 function isMatter(row: unknown): row is SheetMatter {
   return policyObject(row) && isText(row.id) && isText(row.room_id) &&
     isText(row.title);
@@ -80,9 +117,11 @@ export function parseSheetSnapshot(
     return { failure: {} };
   }
   const { room_id, request_id, target, rows } = raw;
+  const panels = panelsOf(raw.panels);
   return isText(room_id) && isText(request_id) && isText(target) &&
     Array.isArray(rows) && rows.every(isRow)
-    ? { rows: { room_id, request_id, target, rows } }
+    ? { rows: { room_id, request_id, target, rows,
+      ...(panels === undefined ? {} : { panels }) } }
     : null;
 }
 
