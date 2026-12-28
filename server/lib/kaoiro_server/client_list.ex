@@ -6,14 +6,22 @@ defmodule KaoiroServer.ClientList do
   require Logger
 
   @registry __MODULE__.Registry
-  @vocabulary []
+  @vocabulary ["panels.v1"]
   @label ~r/\A[A-Za-z0-9][A-Za-z0-9._+-]{0,63}\z/
 
+  @doc """
+  Lists the calling channel and returns the features it declared that this
+  server knows, also when the registration failed.
+  """
   def register(params) do
-    case register_declaration(declaration(params)) do
+    declaration = declaration(params)
+
+    case register_declaration(declaration) do
       {:ok, _} -> :ok
       {:error, _} -> Logger.warning("client_registration_failed")
     end
+
+    if declaration, do: declaration.features, else: []
   end
 
   # Losing the list must not refuse an otherwise valid join.

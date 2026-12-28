@@ -71,6 +71,11 @@ defmodule KaoiroServerWeb.ClientListTest do
       close(socket)
     end
 
+    known = Map.put(@product, :features, ["x", "panels.v1", "panels.v1"])
+    socket = lobby(%{client_declaration: known})
+    assert list(socket) == [row(%{known | features: ["panels.v1"]}, true)]
+    close(socket)
+
     values = ["b", "b", "unknown"] ++ List.duplicate(0, 12) ++ ["a", "c"]
     assert ClientList.features(values, ~w(a b c)) == ~w(a b)
   end
@@ -202,6 +207,14 @@ defmodule KaoiroServerWeb.ClientListTest do
 
     missed =
       try do
+        # Instructions still tell what this client draws.
+        drawing = %{"name" => "App", "version" => "1", "features" => ["x", "panels.v1"]}
+
+        with_log(fn ->
+          assert ClientList.register(%{"client_declaration" => drawing}) == ["panels.v1"]
+          assert ClientList.register(%{}) == []
+        end)
+
         Enum.map([%{}, @named], &join_without_registration/1)
       after
         {:ok, _} = Supervisor.restart_child(KaoiroServer.Supervisor, @registry)
@@ -236,9 +249,10 @@ defmodule KaoiroServerWeb.ClientListTest do
       })
 
     @endpoint.subscribe(topic)
+    @endpoint.subscribe(@topic)
     expected = %{"version" => "0", "text" => "show", "delivery_intent" => "normal"}
 
-    for params <- [%{}, %{client_declaration: %{@product | features: ["card.v1"]}}] do
+    for params <- [%{}, %{client_declaration: %{@product | features: ["panels.v1"]}}] do
       socket = lobby(params)
       list(socket)
       refute_received %Phoenix.Socket.Broadcast{topic: ^topic}
@@ -249,6 +263,10 @@ defmodule KaoiroServerWeb.ClientListTest do
         event: "instruction",
         payload: ^expected
       }
+
+      # The record of the sender's client is not announced.
+      :sys.get_state(KaoiroServer.Rooms)
+      refute_received %Phoenix.Socket.Broadcast{topic: @topic}
     end
   end
 end

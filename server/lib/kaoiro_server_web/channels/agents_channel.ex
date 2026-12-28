@@ -326,7 +326,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
     # otherwise push the operator-only snapshot/history/hosts payload
     # under the stale role.
     if current_role(socket) == socket.assigns[:role] do
-      ClientList.register(params)
+      socket = assign(socket, :client_features, ClientList.register(params))
 
       # The PubSub subscription only becomes active once join/3 returns, so
       # a snapshot replied here could miss an envelope broadcast in between.
@@ -910,6 +910,9 @@ defmodule KaoiroServerWeb.AgentsChannel do
              |> wrapper_relay_payload(),
            :ok <- check_relay_size(relayed),
            :ok <- require_instruction_recipient(agent_id) do
+        # Before the broadcast: a read the agent makes because of this
+        # instruction must find it recorded.
+        Rooms.instructed(agent_id, socket.assigns.client_features)
         KaoiroServerWeb.Endpoint.broadcast("wrapper:#{agent_id}", "instruction", relayed)
 
         reply = %{"delivery_intent" => intent}
