@@ -2,7 +2,7 @@
 // phase-23). Kept as a testable helper so the priority rules can be pinned
 // without executing the whole CLI process — the CLI itself is an entry-point
 // composition root with no unit-test surface. Mirrors the runner-side
-// `computePair` semantics: resume-relayed `config.model_source` /
+// `computePair` semantics: runner-relayed `config.model_source` /
 // `config.effort_source` is authoritative when set, otherwise the CLI stamps
 // its own transport provenance from the resolved config / env tier.
 
@@ -13,7 +13,7 @@ export interface CodexSourceResolution {
    *  - `config.model_source` (runner-relayed pair, Case 3 preserve) when set
    *    alongside `config.model`
    *  - `"config"` when `config.model` is set with no explicit source (Case 4
-   *    legacy transport provenance / fresh spawn config)
+   *    legacy transport provenance / direct configuration)
    *  - `"env"` when only the env-tier default resolved
    *  - `undefined` when neither is set (host stamps `"default"` on first init) */
   modelSource: ModelSource | undefined;

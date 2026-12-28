@@ -541,6 +541,22 @@ describe("readAgentId", () => {
 });
 
 describe("parseSpawn / resolveWrapperConfig", () => {
+  it.each(["claude-code", "codex", "antigravity", "grok", "muse"])(
+    "relays only the supplied launch sources for %s",
+    engine => {
+      const resolve = (picks: { model?: string; effort?: string }) =>
+        resolveWrapperConfig(spawnMsg.agent_id,
+          parseSpawn({ ...spawnMsg, engine, ...picks })!, "ws://fixture");
+      expect(resolve({ model: "named", effort: "low" })).toMatchObject({
+        model: "named", model_source: "launch",
+        effort: "low", effort_source: "launch",
+      });
+      expect(resolve({ model: "named", effort: "" }))
+        .not.toHaveProperty("effort_source");
+      expect(resolve({ effort: "low" })).not.toHaveProperty("model_source");
+    },
+  );
+
   it("有効な spawn を解釈する", () => {
     expect(parseSpawn(spawnMsg)).toEqual({
       persona: spawnMsg.persona,
@@ -3968,10 +3984,14 @@ describe("Muse reset effort", () => {
     h.sup.handleSpawn(spawn);
     h.sup.handleResetSession(reset);
     h.children[0]!.exit();
-    expect(h.configs[1]).toMatchObject({ model: spawn.model, effort: "low" });
+    expect(h.configs[1]).toMatchObject({
+      model: spawn.model, effort: "low", effort_source: "launch",
+    });
     h.sup.handleResetSession({ ...reset, request_id: "reset-2" });
     h.children[1]!.exit();
-    expect(h.configs[2]).toMatchObject({ model: spawn.model, effort: "low" });
+    expect(h.configs[2]).toMatchObject({
+      model: spawn.model, effort: "low", effort_source: "launch",
+    });
     h.sup.stopAll();
   });
 

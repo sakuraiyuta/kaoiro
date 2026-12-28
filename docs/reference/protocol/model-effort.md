@@ -1,7 +1,7 @@
 ---
 title: Model and effort state contract
 status: accepted
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 description: The model/effort provenance, resume-drift snapshot, and pending-switch envelope fields.
 ---
 
@@ -45,10 +45,18 @@ confirmation**.
   - `launch` — SpawnMessage.model / SpawnMessage.effort.
   - `env` — engine-specific environment (`KAOIRO_CLAUDE_CODE_DEFAULT_MODEL` /
     `KAOIRO_CODEX_DEFAULT_MODEL` / `KAOIRO_ANTIGRAVITY_DEFAULT_MODEL`).
-  - `config` — `model` / `effort` in `kaoiro.config.json`.
+  - `config` — a direct wrapper configuration without a source, a legacy
+    snapshot value without a source, or a confirmed operator switch of
+    that setting after launch.
   - `default` — no explicit value; delegate to the engine account / SDK default.
 - Resolution priority: `launch > config > env > default`.
-- Startup stamp: **when explicitly supplied**, stamp `model` and
+- For bundled engines the runner labels each explicit spawn pick `launch`.
+  On restore, session switch or reset it preserves each explicit pair
+  it reapplies. A saved `config` value does not identify when it was chosen.
+  Sending a startup effort on the first Codex turn preserves its source.
+  An explicit effort queued after dispatch remains pending for the next
+  turn even when its value matches the startup effort.
+- Claude Code and Codex startup: **when explicitly supplied**, stamp `model` and
   `model_source=launch|env|config` immediately (optimistic stamp, phase-15
   [15-4b/4c]). An SDK report rewrites neither: the pick keeps the spelling it
   was given (an alias `opus[1m]` is reported back as `claude-opus-5[1m]` and
@@ -82,7 +90,16 @@ confirmation**.
   (`scope: "local"`) is logged and changes nothing.
   An explicit `set_model` supersedes the divergence and persists as
   `config` as before.
-- Effort follows the same *startup* semantics (`ext.effort_source`): without
+- Other bundled engines report the source when they report the selection.
+  [Grok](../engines/grok-acp.md#start-selection-and-restore-hold) starts
+  with pending picks. [Antigravity][agy-models] includes the level in the
+  model slug and keeps the source when confirming the same slug.
+  [Muse](../engines/muse-acp.md#launch-model-and-effort) reports the ACP
+  model, with `launch` for a named override. Its launch effort is a process
+  option, with no confirmed effective effort. Neither Antigravity nor Muse
+  publishes a separate effort or effort source.
+- For Claude Code and Codex, effort follows the same *startup* semantics
+  (`ext.effort_source`). Without
   an explicit startup value the wrapper does not know the SDK default and
   waits for its report. Unlike model, effort has no engine-side
   fallback-divergence display — `#applyModelFallback` never touches

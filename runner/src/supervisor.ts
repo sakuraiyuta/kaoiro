@@ -152,11 +152,8 @@ export interface ParsedSpawn {
   resumeSessionId?: string;
   model?: string;
   effort?: string;
-  /** Source stamped alongside `model` when it originated from a resume
-   *  snapshot (ADR-0014 F1 追補 P1 pair-aware apply, phase-23). Populated
-   *  only by `applyResumeSnapshot` under the 5-case pair rule; fresh spawn
-   *  leaves this undefined and the wrapper CLI derives the source from
-   *  config.model / env as before. */
+  /** Explicit spawn picks carry "launch". An applied snapshot replaces
+   *  both the value and its source under the five-case pair rule. */
   modelSource?: ModelSource;
   /** Source stamped alongside `effort`; same semantics as `modelSource`. */
   effortSource?: ModelSource;
@@ -400,12 +397,15 @@ export function parseSpawn(
   const model = optionalString(payload.model);
   if (model !== undefined && model !== "") {
     parsed.model = model;
-    if (engine === "antigravity") parsed.modelSource = "launch";
+    parsed.modelSource = "launch";
   }
   const effort = optionalString(payload.effort);
   if (engine === "muse" && payload.effort !== undefined &&
     typeof payload.effort !== "string") return null;
-  if (effort !== undefined && effort !== "") parsed.effort = effort;
+  if (effort !== undefined && effort !== "") {
+    parsed.effort = effort;
+    parsed.effortSource = "launch";
+  }
   // Claude-only permission_mode passthrough (phase-15 15-12). Closed-enum
   // whitelist, same as the SDK's PermissionMode union; an unknown value is
   // a fail-loud reject so the operator cannot silently launch with the
@@ -546,9 +546,7 @@ export function resolveWrapperConfig(
   const useEffort = parsed.engine !== "muse" ||
     (parsed.resumeSessionId === undefined && !parsed.applyResumeSnapshot);
   if (useEffort && parsed.effort !== undefined) config.effort = parsed.effort;
-  // Resume-snapshot-sourced provenance (ADR-0014 F1 追補 P1, phase-23).
-  // The wrapper honors a source from the applied snapshot or an explicit
-  // Antigravity launch model. Otherwise the CLI supplies its own provenance.
+  // Carry the source with its value, including Muse's launch-only effort.
   if (parsed.modelSource !== undefined) config.model_source = parsed.modelSource;
   if (useEffort && parsed.effortSource !== undefined) {
     config.effort_source = parsed.effortSource;

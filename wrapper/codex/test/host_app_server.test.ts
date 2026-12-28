@@ -8,6 +8,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { SessionResetCoordinator, type WrapperConfig } from "@kaoiro/agent-common";
 import { appServerHostFixture } from "./fixtures/host_app_server.js";
 import * as turnDiagnostics from "../src/turn_diagnostics.js";
+import { AppServerSession } from "../src/app_server_session.js";
+import { AppServerSettingsError } from "../src/app_server_settings.js";
 import * as appRuntime from "../src/app_server_host_runtime.js";
 
 const config: WrapperConfig = { agent_id: "host-app", persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P",
@@ -323,6 +325,84 @@ it("cancels unsent preparation on operator interrupt and preserves the next text
   expect(f.starts.mock.calls[0]?.[0].turnToken).toBe("B");f.terminal();
 });
 
+
+it.each(["completed", "failed"])(
+  "keeps a same-value switch queued after startup dispatch (%s)",
+  async status => {
+    const f = fixture({ effortSource: "launch" });
+    await f.host.send("first");
+    await f.until(1);
+    expect(f.turns()[0]?.params).toMatchObject({ effort: "high" });
+    await f.host.setEffort("high");
+    f.terminal(status);
+    await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(1));
+    const ext = f.host.statusExtSnapshot();
+    expect(ext.pending_effort).toBe("high");
+    if (status === "completed") {
+      expect(ext).toMatchObject({ effort: "high", effort_source: "launch" });
+    } else {
+      expect(f.states.some(e => e.ext?.switch_error)).toBe(true);
+    }
+
+    await f.host.send("second");
+    await f.until(2);
+    expect(f.turns()[1]?.params).toMatchObject({ effort: "high" });
+    f.terminal();
+    await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(2));
+    expect(f.host.statusExtSnapshot()).not.toHaveProperty("pending_effort");
+    expect(f.host.statusSnapshot()).toMatchObject({
+      effort: "high", effort_source: "config",
+    });
+  },
+);
+
+it("credits a same-value switch before dispatch to config", async () => {
+  const f = fixture({ effortSource: "launch" });
+  await f.host.setEffort("high");
+  await f.host.send("first");
+  await f.until(1);
+  f.terminal();
+  await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(1));
+  expect(f.host.statusExtSnapshot()).not.toHaveProperty("pending_effort");
+  expect(f.host.statusSnapshot().effort_source).toBe("config");
+});
+
+it("keeps a switch queued during rejected startup preparation", async () => {
+  const f = fixture({ effortSource: "launch" });
+  const gate = deferred();
+  const start = vi.spyOn(AppServerSession.prototype, "startProjectedTurn")
+    .mockImplementationOnce(async () => {
+      await gate.promise;
+      throw new AppServerSettingsError("invalid_settings");
+    });
+  await f.host.send("first");
+  try {
+    await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    expect(start.mock.calls[0]?.[0].settings?.effort).toBe("high");
+    await f.host.setEffort("high");
+  } finally {
+    gate.resolve();
+  }
+  await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(1));
+  expect(f.host.statusExtSnapshot().pending_effort).toBe("high");
+  expect(f.states.some(e =>
+    e.ext?.switch_error?.reason === "invalid_settings")).toBe(true);
+});
+
+it("resets an incompatible restored effort to the default source", async () => {
+  const f = fixture({
+    effortSource: "launch",
+    resumeSnapshot: { effort: "unsupported", effort_source: "launch" },
+  }, { ...config, effort: "unsupported" });
+  await f.host.send("first");
+  await f.until(1);
+  expect(f.turns()[0]?.params).toMatchObject({ effort: "low" });
+  f.terminal();
+  await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(1));
+  expect(f.host.statusSnapshot()).toMatchObject({
+    effort: "low", effort_source: "default",
+  });
+});
 
 it("does not pin display-only default model and effort hints", async () => {
   const { model: _model, effort: _effort, ...withoutSelections } = config;

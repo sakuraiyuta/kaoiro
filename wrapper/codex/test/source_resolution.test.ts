@@ -24,7 +24,7 @@ describe("resolveCodexSources (phase-23 P1 pair-aware, 藤 R3 unit)", () => {
     expect(out.modelSource).toBe("launch");
   });
 
-  it("config.model set / model_source なし (Case 4 legacy or fresh spawn) → 'config'", () => {
+  it("attributes a direct model setting without a source to config", () => {
     const out = resolveCodexSources(
       { ...baseConfig, model: "gpt-5.5" },
       undefined,

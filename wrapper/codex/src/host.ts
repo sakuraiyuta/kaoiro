@@ -119,6 +119,7 @@ export type CodexLifecycleEvent =
     };
 
 type AttemptedTurnSettings = {
+  effortFromStartup: boolean;
   appServer?: { resolvedEffort?: string; switchFailureReason?: AppServerSettingsError["reason"] };
   model: string | null;
   effort: string | null;
@@ -1474,6 +1475,7 @@ export class CodexHost implements EngineAdapter {
     const gate: PermissionDispatchWait = { generation: this.#lifecycleGeneration, deadline: null, blocked: null };
     let settled = false, boundary = false, started = false;
     let attempted: AttemptedTurnSettings | null = null;
+    let effortFromStartup = false;
     let pending = { model: this.#modelPending, effort: this.#effortPending, effortReset: this.#effortResetPending };
     this.#appTurnToken = turnToken;
     let acknowledged = false, protectedWork = false;
@@ -1512,8 +1514,13 @@ export class CodexHost implements EngineAdapter {
           return prepared.text;
         },
         snapshot: () => {
+          // The runtime rechecks this snapshot just before dispatch.
+          // A startup effort uses the same wire field as a pending switch.
+          effortFromStartup = this.#appFirstDispatch &&
+            this.#effortPending === null && !this.#effortResetPending &&
+            this.#effortSource !== "default" && this.#effort !== null;
           pending = { model: this.#modelPending,
-            effort: this.#effortPending ?? (this.#appFirstDispatch && !this.#effortResetPending && this.#effortSource !== "default" ? this.#effort : null),
+            effort: effortFromStartup ? this.#effort : this.#effortPending,
             effortReset: this.#effortResetPending };
           return { pending, permission: this.#permissionState };
         },
@@ -1528,7 +1535,9 @@ export class CodexHost implements EngineAdapter {
           this.#bridgeTurnApproval = attempt.bridgeApproval === null
             ? null : { token: turnToken, approval: attempt.bridgeApproval };
           this.#turnScope = new AbortController();this.#turnAbandoned = null;
-          attempted = { ...attempt.pending, appServer: { ...(attempt.prepared.effort === undefined ? {} : { resolvedEffort: attempt.prepared.effort }) },
+          attempted = { ...attempt.pending, effortFromStartup,
+            appServer: attempt.prepared.effort === undefined
+              ? {} : { resolvedEffort: attempt.prepared.effort },
             accountDefault: attempt.pending.model === null && (this.#model === null || this.#modelSource === "default"),
             resolutionGeneration: ++this.#modelResolutionGeneration, permission: attempt.permission };
           if (this.#sessionId !== identity.threadId) { this.#sessionId = identity.threadId;this.#options.onSessionId?.(identity.threadId); }
@@ -1613,7 +1622,9 @@ export class CodexHost implements EngineAdapter {
         } else { this.#machine = initialMachineState("waiting_input");this.#emitState("waiting_input"); }
         this.#options.onTurnEnd?.({ turnToken, conversationIds, error: { reason: error.reason, detail: error.reason === "permission_sync_timeout" ? error.reason : PERMISSION_GATE_RECOVERY }, cancellation: { kind: "permission_gate", started: false } });
       } else {
-        const failed: AttemptedTurnSettings = attempted ?? { ...pending, permission: null, accountDefault: false, resolutionGeneration: this.#modelResolutionGeneration };
+        const failed: AttemptedTurnSettings = attempted ?? { ...pending,
+          effortFromStartup, permission: null, accountDefault: false,
+          resolutionGeneration: this.#modelResolutionGeneration };
         if (error instanceof AppServerSettingsError) failed.appServer = { switchFailureReason: error.reason };
         this.#finishTurn(false, failed);
         // An unknown outcome means the app-server may still be running the turn:
@@ -2052,6 +2063,11 @@ export class CodexHost implements EngineAdapter {
     success: boolean,
     attempted: AttemptedTurnSettings,
   ): void {
+    // A same-value switch queued after startup dispatch is still pending.
+    if (!attempted.effortFromStartup &&
+        this.#effortPending === attempted.effort) {
+      this.#effortPending = null;
+    }
     if (success) {
       if (attempted.model !== null) {
         this.#model = attempted.model;
@@ -2067,9 +2083,11 @@ export class CodexHost implements EngineAdapter {
       }
       if (attempted.effort !== null) {
         this.#effort = attempted.effort;
-        this.#effortSource = "config";
-        this.#operatorSwitchedFields.add("effort");
-        this.#operatorSwitchedFields.add("effort_source");
+        if (!attempted.effortFromStartup) {
+          this.#effortSource = "config";
+          this.#operatorSwitchedFields.add("effort");
+          this.#operatorSwitchedFields.add("effort_source");
+        }
       } else if (attempted.effortReset) {
         const model = attempted.model ?? this.#model;
         this.#effort = successfulResetEffort(attempted.appServer?.resolvedEffort,
@@ -2083,7 +2101,6 @@ export class CodexHost implements EngineAdapter {
       this.#effortLastGood = this.#effort;
       this.#effortLastGoodSource = this.#effortSource;
       if (this.#modelPending === attempted.model) this.#modelPending = null;
-      if (this.#effortPending === attempted.effort) this.#effortPending = null;
       if (this.#effortResetPending === attempted.effortReset) {
         this.#effortResetPending = false;
       }
@@ -2110,7 +2127,6 @@ export class CodexHost implements EngineAdapter {
       this.#effortSource = this.#effortLastGoodSource;
     }
     if (this.#modelPending === attempted.model) this.#modelPending = null;
-    if (this.#effortPending === attempted.effort) this.#effortPending = null;
     if (this.#effortResetPending === attempted.effortReset) {
       this.#effortResetPending = false;
     }
