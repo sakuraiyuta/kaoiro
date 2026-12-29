@@ -2,7 +2,7 @@
 title: Codex in the standalone trial
 description: How Codex is set up in the trial, what we observed and how to sign out.
 status: implemented
-last_updated: 2026-12-21
+last_updated: 2026-12-29
 related: [standalone-trial]
 ---
 
@@ -52,6 +52,13 @@ docker exec kaoiro-trial-runner-1 sh -c 'cd /state/home/.codex &&
   then echo "config.toml has analytics settings. Check for enabled = false."
   else printf "\n[analytics]\nenabled = false\n" >> config.toml; fi'
 ```
+
+The command above leaves feature settings enabled. Starting with Codex
+0.180.0, a signed-in app-server can fetch them even with analytics off.
+To stop that lookup, set `statsig_gates = false` under `[features]` in
+`/state/home/.codex/config.toml` inside the trial. Add the section only if
+it is missing. The setting applies to agents you start afterwards. See
+[Usage statistics](../../reference/engines/codex-app-server.md#usage-statistics).
 
 ## Observations
 

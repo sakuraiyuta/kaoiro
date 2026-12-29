@@ -1,7 +1,7 @@
 ---
 title: "Codex app-server transport"
 status: implemented
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 ---
 
 # Codex app-server transport
@@ -50,7 +50,7 @@ gate; a successful RPC alone does not establish the tool environment.
 ## Usage statistics
 
 The wrapper and the runner model catalog probe leave `analytics.enabled`
-to Codex. For the pinned Codex 0.177.4:
+to Codex. For the pinned Codex 0.180.0:
 
 - When unset, the usage-event client may send to OpenAI with supported
   authentication. ChatGPT sign-in allows the full set of eligible events.
@@ -62,10 +62,35 @@ to Codex. For the pinned Codex 0.177.4:
 - Setting `[analytics] enabled = false` disables both usage events and
   built-in metrics. Custom OTLP collectors follow their own configuration.
 
-These behaviors were determined by reading the Codex 0.177.4 source without
-measuring network transmission. See the pinned
-[event client](https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/analytics/src/client.rs#L1135-L1146)
-and [metrics selection](https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/core/src/otel_init.rs#L164-L175).
+Feature settings are separate. Codex 0.180.0 enables `statsig_gates` by
+default. In builds with the client key, a signed-in app-server requests
+settings at startup. With ChatGPT sign-in the initial request goes through
+the OpenAI backend. With an API key the SDK contacts `ab.chatgpt.com`
+directly. This path waits for sign-in if there is no account. The runner
+also starts an app-server to list models, so even that short probe may
+start a lookup.
+
+Initialization uses the installation ID, app version, locale and OS name
+and version. After successful initialization the SDK normally refreshes
+settings every ten minutes while running. One setting can change how the
+Linux sandbox helper starts. To stop the lookup, set `statsig_gates = false`
+under `[features]` in Codex's `config.toml`. Turning off analytics alone
+leaves the lookup enabled. kaoiro leaves this choice to Codex.
+
+These details come from the 0.180.0 source. Network traffic was unmeasured.
+See the [event client](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/analytics/src/client.rs#L1148-L1159),
+[metrics selection](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/otel_init.rs#L164-L175),
+[feature initialization](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/statsig.rs#L47-L145)
+and [lookup paths](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/statsig/src/evaluations.rs#L164-L372).
+
+## Stored images and older versions
+
+Codex 0.180.0 can store images outside the rollout when
+`[features] rollout_image_blobs = true` (off by default). In the
+[adoption checks](../../evidence/codex-app-server/pin-0.180.0-adoption-gates-2026-12-29.md),
+0.177.4 sent a different image on resume. Disabling the feature did not
+repair existing references. Review any such history with the operator before
+[crossing a native change](../../operations/runner-update-and-rollback.md#codex-native-changes).
 
 ## Answers to operator questions
 
@@ -372,11 +397,10 @@ The broker's settle runs the record's callback before the slot changes and
 reports the cause: an operator allow writes `accept`, a deny `decline`, a
 deadline `decline`; a broker abort or close writes nothing. On parent interrupt
 or completion, the router writes `decline` for each pending child request.
-`decline` carries no message. Command approvals on the pinned CLI (0.177.4) carry an
-`availableDecisions` list
-that is not in the generated schema and omits `decline`; `decline` was
-measured to be honoured, and that capture is pinned in a test with the Codex
-pin. There is no deadline unless `permission_timeout_ms` is configured. The
+`decline` carries no message. The experimental API capture on 0.180.0
+includes `availableDecisions` without `decline`. Codex honored the
+`decline` response. The wrapper uses the stable API.
+There is no deadline unless `permission_timeout_ms` is configured. The
 turn watchdog stays active, so an unanswered request ends with its turn at the
 configured general inactivity limit. The parent request dialog states that
 limit when supplied.
@@ -386,6 +410,26 @@ Not offered: `acceptForSession`, policy amendments, `cancel`,
 `item/permissions/requestApproval` (always `-32601`), and elicitations. The
 bridge tools raise no server request under `on-request` or `untrusted`
 (probes P4a/P4b), so they keep their own operator gate.
+
+### When a command needs a second decision
+
+In the [Linux checks](../../evidence/codex-app-server/pin-0.180.0-adoption-gates-2026-12-29.md)
+on 0.177.4 and 0.180.0, a parent command tried to write outside the workspace
+under `workspace-write` without asking for escalation. The sandbox refused it.
+
+- With `never` (default) or `on-request`, neither version asked for approval.
+  In 0.180.0 the failed command also appears as an item. With `on-request`,
+  expand the shell result to see the exit code. The turn can still succeed.
+- With `untrusted` and the first request allowed, 0.177.4 retried outside
+  the sandbox. In 0.180.0 the retry needs another decision. It has the same
+  command and item ID, a new request ID and an `approval_id` in the input.
+  Read each request before clicking. A second click can allow the retry.
+
+An explicit escalation request or an outside patch could write outside
+after one approval under either `on-request` or `untrusted` in both versions.
+Deny the first request if the input is too large to inspect. A session
+without the Codex sandbox, including the trial, cannot rely on a second
+prompt after a sandbox refusal.
 
 ## Live delivery policy acceptance
 

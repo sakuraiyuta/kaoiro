@@ -1,7 +1,7 @@
 ---
 title: Codex model catalog reference
 status: accepted
-last_updated: 2026-12-12
+last_updated: 2026-12-29
 related: [codex-exec-events, protocol, plugin-model]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -85,9 +85,9 @@ actual entitlement remains account-dependent. See the
 
 ## Bundled 0.177.3 baseline
 
-The CLI and SDK are pinned together at 0.177.4, whose bundled catalog is the
+The CLI and SDK are pinned together at 0.180.0, whose bundled catalog is the
 same as 0.177.3's
-([0.177.4 evidence](../../evidence/codex-app-server/pin-0.177.4-adoption-gates-2026-12-15.md)).
+([0.180.0 evidence](../../evidence/codex-app-server/pin-0.180.0-adoption-gates-2026-12-29.md)).
 GPT-6.3-Astra comes from the signed-in remote catalog and is listed first.
 kaoiro advertises low through ultra effort, with medium as the default, as
 upstream declares. Upstream also lists a `persistent` effort ("Keep working on
