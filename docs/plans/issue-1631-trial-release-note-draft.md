@@ -19,6 +19,26 @@ are two texts:
 
 Delete this file once both texts are in place.
 
+## Before you publish
+
+Publish the text for the release page only when both of these hold:
+
+- the Linux and Mac cells of `What we checked` hold the results of the
+  acceptance, and no `<...>` is left;
+- each paid method that the text names passed its check: the Claude Console
+  sign-in, and the API keys of Codex, Grok and Muse Code.
+
+For each of these four that failed or was not run, change the text as follows.
+Setup still offers the method.
+
+1. In the engine table, write `Not confirmed in this version` in that engine's
+   `Pay as you go` cell.
+2. Above the table, replace `Use each engine with your plan or account, or pay
+   as you go` with `Use each engine with your plan or account. Some can also be
+   used pay as you go`.
+3. In `What changed since the version before this one`, replace `Each engine`
+   in the line on pay as you go with the names of the engines that passed.
+
 ## For the trial's release page
 
 **kaoiro trial: choose from five engines**

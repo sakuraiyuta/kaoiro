@@ -73,7 +73,9 @@ in the text of the release.
 
 Compare with the last accepted version to decide. The automated tests cover the
 text of setup. A free-tier key, a pause of one night and the usage pages of the
-other engines are not part of this test.
+other engines are not part of this test. The one exception is the check of a
+[paid method](#5-paid-methods): there the operator reads the usage pages, and
+the attendant only asks the operator whether each use went up.
 
 ## Before the day
 
@@ -515,9 +517,10 @@ test.
    ([its page](trial-engines/muse.md#sign-in-or-api-key)).
 4. Stop the trial, start it again and send one more for each, with the cheapest
    model.
-5. The operator reads the usage pages again. The use of the key or of the
-   Console account went up, and that of the plan did not. Where a company shows
-   use late, the check stays open until it does.
+5. The operator reads the usage pages again and tells the attendant which use
+   went up. The use of the key or of the Console account must go up, and that of
+   the plan must not. Where a company shows use late, the check stays open until
+   it does.
 6. To remove a key, the operator runs setup again and chooses the account. The
    question must name the key. Send one message. The use of the key must not go
    up again.
