@@ -17,13 +17,15 @@ const docker = name => `  - For technical reasons, the trial uses Docker, not th
     reach. Files outside the shared folder are not passed to
     the trial.`;
 
-// What the texts about an API key name (issues #1781 and #1870). `account` is
+// What the texts about an API key name (issues #1781, #1870 and #1872). `account` is
 // the other way to use the engine, where setup keeps only one of the two.
 const keys = {
   antigravity: { name: "Antigravity", maker: "Google", key: "Gemini API key",
     url: "https://aistudio.google.com/docs/api-key" },
   codex: { name: "Codex", maker: "OpenAI", key: "OpenAI API key",
     account: "a ChatGPT plan", url: "https://platform.openai.com/api-keys" },
+  muse: { name: "Muse Code", maker: "Meta", key: "Meta API key",
+    account: "a Meta account", url: "https://dev.meta.ai/" },
 };
 const an = (key, a = "a") => (/^[Ox]/.test(key) ? a + "n " : a + " ") + key;
 const method = (account, note, key) => `## Choose how to use it.
@@ -34,6 +36,7 @@ const method = (account, note, key) => `## Choose how to use it.
 
 If you choose 2 and no key is saved, you enter it after the
 download.`;
+const museJudgeUse = judge => `Automatic judge: ${judge ? "yes" : "no"}`;
 const fix = id => "If it happens again, see:\n" +
   `${guide}trial-engines/${id}.md#if-setup-cannot-check-what-is-saved`;
 
@@ -174,9 +177,13 @@ ${details("grok")}`,
 
 ${details("muse")}
 
-If you answer y, setup next asks you two things:
-  1. Whether Meta may use what you send to train its AI
-  2. Whether to leave permissions to Meta's automatic judge`,
+If you answer y, setup next asks you:
+  1. Whether to use a Meta account or an API key
+  2. Whether Meta may use what you send to train its AI
+     (only if you choose the account)
+  3. Whether to leave permissions to Meta's automatic judge`,
+  museMethod: method("Meta account",
+    "your Muse Code subscription's limits and fees apply", keys.muse.key),
   museTraining: `## May Meta use what you send to train its AI?
 (Contributor mode of Muse Code)
 
@@ -210,8 +217,11 @@ so it does not use ${name}.`,
   antigravityAccount: "Sign in with a Google account",
   antigravityKey: "Gemini API key",
   grokUse: "Sign in with a Grok account",
-  museUse: (training, judge) => `Training: ${training ? "yes" : "no"}. ` +
-    `Automatic judge: ${judge ? "yes" : "no"}`,
+  museAccount: "Sign in with a Meta account",
+  museKey: keys.muse.key,
+  museJudgeUse,
+  museUse: (training, judge) =>
+    `Training: ${training ? "yes" : "no"}. ${museJudgeUse(judge)}`,
   reviewPage: `Setup downloads the engines you use from the download sites
 of their companies. This can take several minutes. Each
 engine needs about 0.3 to 1.1 GB of free space. What is
@@ -299,6 +309,7 @@ the new one starts, even if you stop halfway}}.
 
 If you answer n, setup keeps the current sign-in and stops.`,
   codexAgainQuestion: "Sign in again?",
+  signInReplaces: "Once you are signed in, it replaces the current sign-in.",
   fix,
   unsure: id => `Setup could not check what is saved for ${keys[id].name},
 and stopped.

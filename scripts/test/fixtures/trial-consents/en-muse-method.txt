@@ -1,0 +1,10 @@
+Choose how to use it.
+  1. Meta account
+     (your Muse Code subscription's limits and fees apply)
+  2. Meta API key
+     (the owner of the key pays for what you use)
+
+If you choose 2 and no key is saved, you enter it after the
+download.
+
+Enter a number [1]:

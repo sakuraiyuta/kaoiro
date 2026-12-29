@@ -390,10 +390,14 @@ if (command === "provision") {
   const choice = choices.find(({ name }) => name === args[0]);
   if (args.length !== 1 || !choice) refuse("expected the name of a question");
   const { usable } = readSelection();
-  const answer = usable.includes(choice.engine)
-    ? recorded(choice, readAnswers()) : "unselected";
+  const lines = usable.includes(choice.engine) ? readAnswers() : undefined;
+  let answer = lines ? recorded(choice, lines) : "unselected";
   if (!answer) {
     refuse("the setup answers lack a setting you chose. Repeat setup.");
+  }
+  // Whatever the line says, the first answer holds with an API key.
+  if (lines && choice.accountOnly && keyRecorded(choice.engine, lines)) {
+    answer = choice.words[0];
   }
   process.stdout.write(answer + "\n");
 } else if (command === "manual") {

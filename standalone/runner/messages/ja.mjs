@@ -11,6 +11,8 @@ const keys = {
     url: "https://aistudio.google.com/docs/api-key" },
   codex: { name: "Codex", maker: "OpenAI", key: "OpenAI API キー",
     account: "ChatGPT のプラン", url: "https://platform.openai.com/api-keys" },
+  muse: { name: "Muse Code", maker: "Meta", key: "Meta API キー",
+    account: "Meta アカウント", url: "https://dev.meta.ai/" },
 };
 const method = (account, note, key) => `## 使い方を選んでください。
   1. ${account}
@@ -20,6 +22,7 @@ const method = (account, note, key) => `## 使い方を選んでください。
 
 2 を選んだ場合は、保存したキーが無ければ、ダウンロードの
 後に入力していただきます。`;
+const museJudgeUse = judge => `自動判定に${judge ? "任せる" : "任せない"}`;
 const fix = id => "同じことが続く場合の直し方 (英語):\n" +
   `${guide}trial-engines/${id}.md#if-setup-cannot-check-what-is-saved`;
 
@@ -167,9 +170,13 @@ ${details("grok")}`,
 
 ${details("muse")}
 
-y と答えた場合は、次の 2 つについてお伺いします。
-  1. 送った内容を、Meta の AI の学習に使わせるか
-  2. 操作の許可を、Meta の自動判定に任せるか`,
+y と答えた場合は、次のことをお伺いします。
+  1. Meta アカウントと API キーの、どちらを使うか
+  2. 送った内容を、Meta の AI の学習に使わせるか
+     (Meta アカウントを選んだ場合だけ)
+  3. 操作の許可を、Meta の自動判定に任せるか`,
+  museMethod: method("Meta アカウント",
+    "ご自身の Muse Code の契約の枠と料金に従います", keys.muse.key),
   museTraining: `## 送った内容を、Meta の AI の学習に使わせますか?
 (Muse Code の Contributor mode)
 
@@ -203,8 +210,11 @@ kaoiro は ${name} を使いません。`,
   antigravityAccount: "Google アカウントでログイン",
   antigravityKey: "Gemini API キー",
   grokUse: "Grok アカウントでログイン",
-  museUse: (training, judge) => `学習に${training ? "使わせる" : "使わせない"}、` +
-    `自動判定に${judge ? "任せる" : "任せない"}`,
+  museAccount: "Meta アカウントでログイン",
+  museKey: keys.muse.key,
+  museJudgeUse,
+  museUse: (training, judge) =>
+    `学習に${training ? "使わせる" : "使わせない"}、${museJudgeUse(judge)}`,
   reviewPage: `使うエンジンを、各社の配布元からダウンロードします。
 数分かかることがあります。エンジン 1 つにつき、0.3 から
 1.1 GB ほどの空き容量が要ります。既にある物は、もう一度
@@ -295,6 +305,7 @@ n と答えた場合は、今の物を残して、setup を止めます。`,
 
 n と答えた場合は、今のログインを残して、setup を止めます。`,
   codexAgainQuestion: "ログインをやり直しますか?",
+  signInReplaces: "ログインできた時に、今のログインは新しいものに替わります。",
   fix,
   unsure: id => `${keys[id].name} に保存されているものを、確かめられませんでした。
 setup を止めました。
