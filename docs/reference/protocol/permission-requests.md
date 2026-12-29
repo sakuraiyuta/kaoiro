@@ -16,8 +16,8 @@ on:
 - An operation counts only for the request shown when it began. A press that is
   still held when the request changes does nothing to the new one. A change of
   the agent, the request ID, the tool, the input, `truncated` or the offer is
-  another request. The same content sent again in the same order is not. In
-  another member order it counts as another request, so the wait and the
+  another request. The same content sent again is not, unless the member order
+  inside the shown `input` or the valid offer differs. Then the wait and the
   choices start again.
 - A repeated press must not allow the next request. The dashboard accepts Allow
   only one second after the request appeared and one second after the last
