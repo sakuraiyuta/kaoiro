@@ -85,10 +85,14 @@ other engines are not part of this test.
 
    > The test of `<version>` on `<computer>` with `<engines>` can start on
    > `<day>`. You run one command, answer its questions and sign in, about five
-   > minutes for five engines. The checks need up to `<number>` messages for
-   > `<engine>`, more than the usual limit. May I send them, and may I sign out
-   > and remove the trial when the test ends? Removing it deletes its sign-ins
-   > and conversations.
+   > minutes for five engines. May I sign out and remove the trial when the test
+   > ends? This deletes its sign-ins and conversations.
+
+   Only if the chosen checks need more than the usual limit, add this to the
+   same question:
+
+   > The checks need up to `<number>` messages for `<engine>`, more than the
+   > usual limit. May I send them?
 
 4. Give the operator one short page in their language: the start command, the
    shared folder to type, the engines to choose and how to answer. Take the
