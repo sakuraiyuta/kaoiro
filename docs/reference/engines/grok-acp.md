@@ -31,8 +31,10 @@ In the trial (`KAOIRO_STANDALONE=true`) a start with an xAI API key sets
 The wrapper and the runner's probes then read the file for each Grok process that
 opens a session or lists models, and set `XAI_API_KEY` in a copy of the
 environment for that process. The queries of the version and the settings get no
-key. If the file cannot be used, no process starts, and the wrapper says
+key. If the file cannot be used, no process that opens a session or lists models
+starts, and a wrapper says
 `Grok could not start: the saved API key cannot be used. Run setup again.`
+It can have run the two queries before that.
 Outside the trial the variable is ignored, and an `XAI_API_KEY` of your own stays
 as it is ([issue #1871](https://github.com/sakuraiyuta/kaoiro/issues/1871)).
 
