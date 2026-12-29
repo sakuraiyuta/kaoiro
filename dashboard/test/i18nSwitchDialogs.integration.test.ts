@@ -122,6 +122,34 @@ describe("dialogs and settings repaint on setLocale", () => {
     expect(labels()).toEqual({ muse: "Muse (experimental)", grok: "Grok Build", codex: "codex" });
   });
 
+  it("LaunchDialog: claude-code is listed as Claude Agent and keeps its value", async () => {
+    const body = await render(LaunchDialog, {
+      hosts: [{
+        host_id: "host-a",
+        personas: [{ id: "fuji", name: "Fuji", sprite_set: "fuji" }],
+        cwd_allowlist: ["/workspace"],
+        capabilities: ["claude-code", "codex", "antigravity"],
+      }],
+      connection: { getLaunchDefaults: async () => ({}) } as unknown as KaoiroConnection,
+      sessions: null,
+      onClose: () => {},
+    });
+    const select = () =>
+      body.querySelector<HTMLSelectElement>('select:has(option[value="claude-code"])')!;
+    const options = () =>
+      [...select().options].map((o) => [o.value, o.textContent?.trim()]);
+    const expected = [
+      ["claude-code", "Claude Agent"],
+      ["codex", "codex"],
+      ["antigravity", "antigravity"],
+    ];
+    expect(options()).toEqual(expected);
+    expect(select().value).toBe("claude-code");
+    setLocale("en");
+    await tick();
+    expect(options()).toEqual(expected);
+  });
+
   it("DeviceApproval: entry view", async () => {
     const body = await render(DeviceApproval, {
       initialCode: null,

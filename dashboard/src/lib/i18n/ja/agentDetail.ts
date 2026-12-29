@@ -109,6 +109,8 @@ export const agentDetail = {
   renameInputAria: (p: { name: string }) => `${p.name} の新しい表示名`,
   renaming: "変更中…",
   rename: "変更",
+  aiAgentLabel: "AI エージェント",
+  aiAgentNotice: "このエージェントは AI です",
   sessionHistory: "セッション履歴",
   accountDefault: "アカウント既定",
   modelPending: "確認待ち",

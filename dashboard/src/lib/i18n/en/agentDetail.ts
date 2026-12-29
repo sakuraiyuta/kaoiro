@@ -105,6 +105,8 @@ export const agentDetail = {
   renameInputAria: ({ name }) => `New display name for ${name}`,
   renaming: "Changing…",
   rename: "Change",
+  aiAgentLabel: "AI agent",
+  aiAgentNotice: "This agent is an AI",
   sessionHistory: "Session history",
   accountDefault: "Account default",
   modelPending: "Awaiting confirmation",
