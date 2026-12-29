@@ -16,10 +16,14 @@ on:
 - An operation counts only for the request shown when it began. A press that is
   still held when the request changes does nothing to the new one. A change of
   the agent, the request ID, the tool, the input, `truncated` or the offer is
-  another request; the same content sent again is not.
+  another request. The same content sent again in the same order is not. In
+  another member order it counts as another request, so the wait and the
+  choices start again.
 - A repeated press must not allow the next request. The dashboard accepts Allow
   only one second after the request appeared and one second after the last
-  press on Allow.
+  press on Allow. A press counts for this while Allow can be used or is
+  waiting, not while it is disabled because a
+  [truncated request](#truncated-requests) is not accepted yet.
 - Deny stays available at once.
 
 The wrapper cannot check any of this. The first valid answer for a request ID
@@ -29,10 +33,11 @@ settles it.
 
 `truncated: true` means that the operator cannot see what the tool would get,
 because it exceeds 16,384 bytes. The request has no `input`, or an `input` that
-holds only notices of the engine's wrapper. A client says so, keeps Deny, and
-offers Allow only after the operator states, for this request, that they accept
-to allow it unseen. That statement starts empty for each request and is not
-sent. A client may instead offer Deny alone.
+can hold notices of the engine's wrapper, an ID, or content that is out of date
+or incomplete. Never treat that `input` as what the tool would get. A client
+says so, keeps Deny, and offers Allow only after the operator states, for this
+request, that they accept to allow it unseen. That statement starts empty for
+each request and is not sent. A client may instead offer Deny alone.
 
 The dashboard shows a checkbox for it. An older dashboard tab allows such a
 request without one; reload it. An Antigravity or Muse wrapper from before this

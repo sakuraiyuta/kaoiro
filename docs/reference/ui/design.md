@@ -888,7 +888,8 @@ and changes the Allow label when checked. At viewport heights of 501px or
 more, a dock with this choice scrolls internally at a 70% height cap.
 
 Allow is dimmed (`opacity: 0.4`, `aria-disabled`) for one second after a request
-appears and after each press on it. Its controls belong to the
+appears and after each press on it, except a press while it is `disabled`. Its
+controls belong to the
 [request shown](../protocol/permission-requests.md#answering-a-request): both
 choices are cleared, and the input is open again, when that changes. A
 [truncated request](../protocol/permission-requests.md#truncated-requests)

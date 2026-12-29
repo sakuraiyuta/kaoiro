@@ -372,6 +372,21 @@ describe("a truncated request", () => {
     });
   }
 
+  it("a press while Allow is disabled sends nothing and does not start the wait again", () => {
+    const { sent } = open(big("one"));
+    pass(500);
+    pointerdown(find(ALLOW));
+    // Like a browser, click() fires no event on a disabled button.
+    find(ALLOW).click();
+    use("pointer", UNSEEN);
+    pass(499);
+    expect(find(ALLOW).getAttribute("aria-disabled")).toBe("true");
+    expect(sent).toEqual([]);
+    pass(1);
+    use("pointer", ALLOW);
+    expect(sent).toEqual([["host.a", "one", true]]);
+  });
+
   it("starts each request without the choice and keeps it when sent again", () => {
     const { show } = open(big("one"));
     const choose = () => { use("pointer", UNSEEN); expect(find(UNSEEN).checked).toBe(true); };

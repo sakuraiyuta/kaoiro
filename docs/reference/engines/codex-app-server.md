@@ -437,13 +437,20 @@ under `workspace-write` without asking for escalation. The sandbox refused it.
   request has the same command and item ID, a different request ID and an
   `approval_id` in the input.
   Read each request before you answer it. The dashboard does not let a
-  repeated press allow the retry, but a new press after one second does.
+  repeated press allow the retry. A new press does, one second after the retry
+  appeared and one second after the last press on Allow.
 
 An explicit escalation request or an outside patch could write outside
 after one approval under either `on-request` or `untrusted` in both versions.
-Deny the first request if the input is too large to inspect. A retry outside
-the sandbox then shows the same text, without its reason. A session
-without the Codex sandbox, including the trial, cannot rely on a second
+Deny the first request if the input is too large to inspect. Codex then gets
+`decline` for that command.
+
+If you allowed the first request and Codex asks again to retry outside the
+sandbox, an input over the limit hides the reason and the `approval_id` of the
+retry too. Both requests then show the same text, so you cannot tell from it
+that this one runs outside the sandbox.
+
+A session without the Codex sandbox, including the trial, cannot rely on a second
 prompt after a sandbox refusal.
 
 ## Live delivery policy acceptance

@@ -203,6 +203,11 @@ describe("an oversized call stays marked as omitted", () => {
     // A request with a title but no input still hides what was dropped.
     expect(permissionDisplay(r, ask("x", { title: "own" })))
       .toEqual({ toolName: "own", input: { tool_call_id: "x" }, omitted: true });
+  });
+
+  it("only for its own id, in its turn, and without an input of the request", () => {
+    const r = records(call("x", { rawInput: big }));
+    expect(shown(r)).toEqual(omitted("too large"));
     // An input of its own is what the operator reads.
     expect(permissionDisplay(r, ask("x", { rawInput: { o: 1 } })))
       .toEqual({ toolName: "muse tool", input: { o: 1, tool_call_id: "x" } });
