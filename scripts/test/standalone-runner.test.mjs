@@ -18,8 +18,12 @@ const entry = fileURLToPath(
 );
 const host = "trial-" + "a".repeat(16);
 const token = "1".repeat(64);
-// How to sign in to Claude Code, which every record with it needs.
+// How to use each engine, which every record with it needs.
 const plan = "claude-code-method-plan-v1";
+const codexPlan = "codex-method-plan-v1";
+const codexKey = "codex-method-key-v1";
+const methods = { "claude-code": plan, claude: plan, codex: codexPlan };
+const used = ids => ids.map(id => methods[id]).filter(Boolean);
 const pair = host + "\n" + token + "\n";
 const launched = "launch standalone=true\n";
 const installed = ["claude-code", "codex"];
@@ -112,9 +116,7 @@ echo "training=\${MUSE_CONTRIBUTOR_MODE-unset}" \
   }
   function complete() {
     const { capabilities } = JSON.parse(read(config));
-    const claude = ["claude", "claude-code"]
-      .some(id => capabilities.includes(id));
-    assert.deepEqual(step("manual", ...(claude ? [plan] : [])), [0, ""]);
+    assert.deepEqual(step("manual", ...used(capabilities)), [0, ""]);
   }
   return { root, bin, home, env, config, run, calls, step, complete };
 }
@@ -559,10 +561,11 @@ test("setup steps change only the record and the available engines", t => {
 test("start only with an answer for every engine in use", linux, t => {
   const { home, config, run, calls, complete } = fixture(t);
   const choice = join(home, "claude-choice");
-  const answers = { "claude-code": "claude-code-v2", codex: "codex-v2" };
+  const answers = { "claude-code": "claude-code-v2", codex: "codex-v3" };
   run(["provision", "claude-code", "codex"], pair);
   complete();
-  assert.equal(read(choice), `claude-code-v2\ncodex-v2\n${plan}\n`);
+  assert.equal(read(choice),
+    `claude-code-v2\ncodex-v3\n${plan}\n${codexPlan}\n`);
   assert.match(run([], "", 0, mount), /billing/);
   const { capabilities } = JSON.parse(
     read(join(home, "runner.effective.json")));
@@ -571,13 +574,13 @@ test("start only with an answer for every engine in use", linux, t => {
   assert.equal(launches(), 1);
   for (const missing of capabilities) {
     // Without Codex this is also the record of an earlier trial version.
-    writeFileSync(choice, plan + "\n" + capabilities
+    writeFileSync(choice, plan + "\n" + codexPlan + "\n" + capabilities
       .filter(id => id !== missing).map(id => answers[id] + "\n").join(""));
     assert.match(run([], "", 78, mount), /do not cover every engine/);
     assert.equal(launches(), 1, missing);
   }
   // An answer for an engine that is no longer selected does no harm.
-  writeFileSync(choice, `claude-code-v2\ncodex-v2\n${plan}\n`);
+  writeFileSync(choice, `claude-code-v2\ncodex-v3\n${codexPlan}\n`);
   writeFileSync(config, JSON.stringify(
     { ...JSON.parse(read(config)), capabilities: ["codex"] }));
   assert.doesNotMatch(run([], "", 0, mount), /billing/);
@@ -602,6 +605,57 @@ test("declare the ChatGPT model list unless the user chose another", t => {
     assert.deepEqual(JSON.parse(read(join(home, "runner.effective.json"))),
       { ...saved, codex: expected });
   }
+});
+
+test("a start lists the models of the recorded way to use Codex", linux, t => {
+  const { root, home, config, run, step } = fixture(t);
+  const choice = join(home, "claude-choice");
+  run(["provision", "codex"], pair);
+  const saved = JSON.parse(read(config));
+  const listed = () =>
+    JSON.parse(read(join(home, "runner.effective.json"))).codex.auth_mode;
+  for (const [line, mode, other] of [[codexPlan, "chatgpt", "apikey"],
+    [codexKey, "apikey", "chatgpt"]]) {
+    for (const given of [undefined, {}, { auth_mode: other }]) {
+      writeFileSync(config, JSON.stringify({ ...saved, codex: given }));
+      assert.deepEqual(step("manual", line), [0, ""]);
+      run([], "", 0, mount);
+      assert.equal(listed(), mode, line);
+      // The other commands also run during setup, which has no record, and
+      // keep what the configuration says.
+      for (const record of [true, false]) {
+        if (!record) unlinkSync(choice);
+        for (const command of ["engines", "acquire"]) {
+          run([command]);
+          assert.equal(listed(), given?.auth_mode ?? "chatgpt", command);
+        }
+      }
+    }
+  }
+  // Without a record, `check` refuses the start and nothing else does.
+  assert.match(run([], "", 78, mount), /setup is incomplete/);
+  for (const text of [[], [codexPlan, codexKey], [codexKey, codexKey],
+    ["codex-method-key-v2"], ["codex-method-api-v1"], [codexKey + " "],
+    ["codex-method-"]]) {
+    writeFileSync(choice, ["codex-v3", ...text, ""].join("\n"),
+      { mode: 0o600 });
+    assert.match(run([], "", 78, mount), /lack a setting you chose/, text);
+  }
+  assert.equal(read(join(root, "calls")).split(launched).length - 1, 6);
+});
+
+test("the installer cannot read what `cli` gets on standard input", linux, t => {
+  const { root, run } = fixture(t);
+  run(["provision", "codex"], pair);
+  const arch = process.arch === "x64" ? "x86_64" : "aarch64";
+  const { binary } = cache(root, "codex-linux-x64@1",
+    ["vendor", arch + "-unknown-linux-musl", "bin", "codex"]);
+  writeFileSync(binary, "#!/bin/sh\ncat > \"$KAOIRO_TRIAL_ROOT/got\"\n");
+  const install = join(root, "current", "deploy", "kaoiro-runner-engines.sh");
+  writeFileSync(install, "#!/bin/sh\ncat > \"$KAOIRO_TRIAL_ROOT/taken\"\n");
+  run(["cli", "codex", "login", "--with-api-key"], "fake-key\nsecond\n");
+  assert.equal(read(join(root, "got")), "fake-key\nsecond\n");
+  assert.equal(read(join(root, "taken")), "");
 });
 
 test("open the Codex CLI of the one downloaded package", linux, t => {
@@ -782,7 +836,7 @@ function started(t, ids = acquired, base = ["claude-code"]) {
   fx.run(["provision"], pair);
   tools.step("select", ...base, ...ids);
   if (ids.includes("antigravity")) tools.step("account-set");
-  tools.step("manual", ...(base.includes("claude-code") ? [plan] : []),
+  tools.step("manual", ...used([...base, ...ids]),
     ...(ids.includes("muse") ? ["muse", train, judge] : []),
     ...(ids.includes("antigravity") ? [dn, accountRecord] : []));
   return {
@@ -828,7 +882,7 @@ test("a record that setup would refuse fetches and installs nothing",
       writeFileSync(choice, text);
       chmodSync(choice, 0o600);
     };
-    assert.ok(good.includes("codex-v2\n") && good.includes(`muse-v2-trust=${folder}`));
+    assert.ok(good.includes("codex-v3\n") && good.includes(`muse-v2-trust=${folder}`));
     // The step takes the trial lock first, so that file is the one change.
     const snapshot = () => JSON.stringify(
       tree(fx.home).filter(([name]) => name !== "trial.lock"));
@@ -836,7 +890,8 @@ test("a record that setup would refuse fetches and installs nothing",
     const change = (from, to) => lines.map(line => line === from ? to : line);
     for (const [why, text] of [
       ["an engine has no record", lines.filter(line => line !== "grok-v2")],
-      ["Codex has no record", lines.filter(line => line !== "codex-v2")],
+      ["Codex has no record", lines.filter(line => line !== "codex-v3")],
+      ["Codex's method is missing", lines.filter(line => line !== codexPlan)],
       ["trust is for another folder",
         lines.map(line => line.startsWith("muse-v2-trust=") ? "muse-v2-trust=/other" : line)],
       ["Muse's answer is missing", lines.filter(line => line !== judge)],
@@ -1289,7 +1344,7 @@ test("every start of Muse passes the recorded answer about training on",
     assert.ok(!existsSync(launch));
     // Without Muse, and in every other command, nothing is passed on.
     step("select", "codex");
-    step("manual");
+    step("manual", codexPlan);
     run(["run"], 0, { ...mount, MUSE_CONTRIBUTOR_MODE: "1" });
     assert.equal(read(launch), "training=unset\n");
     const { binary } = cache(fx.root, `muse-1-linux-${process.arch}`,

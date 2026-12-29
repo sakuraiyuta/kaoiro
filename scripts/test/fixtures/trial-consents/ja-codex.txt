@@ -11,8 +11,7 @@ Codex (OpenAI)
 詳しく (英語):
 https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/codex.md
 
-y と答えた場合は、後のログインの前に、ChatGPT の
-セキュリティ設定で「デバイスコードでのログイン」を有効に
-していただきます。手順は、ログインの画面で案内します。
+y と答えた場合は、次に ChatGPT のプランと API キーの
+どちらを使うかをお伺いします。
 
 Codex を使いますか? [y/N]

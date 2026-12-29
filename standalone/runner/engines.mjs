@@ -26,6 +26,8 @@ export function sharedFolder(env = process.env) {
 export const choices = [
   { name: "claude-code-method", engine: "claude-code", text: "claudeMethod",
     words: ["plan", "console"], version: 1 },
+  { name: "codex-method", engine: "codex", text: "codexMethod",
+    words: ["plan", "key"], version: 1 },
   { name: "muse-contributor-mode", engine: "muse", text: "museTraining",
     words: ["off", "on"], version: 1 },
   { name: "muse-approval-judge", engine: "muse", text: "museJudge",
@@ -44,6 +46,13 @@ export function recorded(choice, lines) {
     : undefined;
 }
 
+// Whether the lines record an API key as the way to use the engine (issue
+// #1870). Antigravity's method is not a choice of this list.
+export function keyRecorded(id, lines) {
+  const method = choices.find(({ name }) => name === id + "-method");
+  return method !== undefined && recorded(method, lines) === "key";
+}
+
 // The two ways to use Antigravity here: `antigravity.auth` in the runner's
 // configuration, and the line of the completion record for each. A start
 // needs exactly the line that matches the configuration.
@@ -56,7 +65,7 @@ export const engines = [
   { id: "claude-code", name: "Claude Code", maker: "Anthropic",
     text: "claude", record: "claude-code-v2" },
   { id: "codex", name: "Codex", maker: "OpenAI", text: "codex",
-    record: "codex-v2" },
+    record: "codex-v3" },
   { id: "antigravity", name: "Antigravity", maker: "Google",
     text: "antigravity", acquire: true, record: "antigravity-v2",
     judge: "antigravity-dn-consent-v2" },

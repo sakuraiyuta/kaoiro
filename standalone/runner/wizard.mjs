@@ -63,12 +63,13 @@ function update(...args) {
   return run([0], process.execPath, [state, ...args], withLock);
 }
 
-// Run an engine's own program in this terminal and return its status. Ctrl-C
-// reaches this process too. Some programs then only report a failure, so let
-// the waiting signal stop setup before the status is read. The first turn of
-// the event loop can already be past its signals; the second is a whole one.
-async function official(...args) {
-  const child = spawnSync(entry, ["cli", ...args], { stdio: "inherit" });
+// Run an engine's own program, in this terminal unless the options say
+// otherwise, and return its status. Ctrl-C reaches this process too. Some
+// programs then only report a failure, so let the waiting signal stop setup
+// before the status is read. The first turn of the event loop can already be
+// past its signals; the second is a whole one.
+async function official(args, options = { stdio: "inherit" }) {
+  const child = spawnSync(entry, ["cli", ...args], options);
   if (child.status === 130 || child.signal === "SIGINT") interrupted();
   for (let turn = 0; turn < 2; turn += 1) await new Promise(setImmediate);
   return child.status;
@@ -87,13 +88,6 @@ function quiet(...args) {
 function explain(child) {
   process.stderr.write(Buffer.concat([child.stdout, child.stderr]));
   process.exit(1);
-}
-
-// Exit 0 is a sign-in and 1 is none.
-function exitStatus(...args) {
-  const child = quiet(...args);
-  if (child.status !== 0 && child.status !== 1) explain(child);
-  return child.status === 0 ? "in" : "out";
 }
 
 // Only the JSON of a successful exit is read.
@@ -165,13 +159,15 @@ const claudeNames = {
 // with the steps comes once, and again after a removal; otherwise a short text
 // starts the sign-in again. With `byExit`, the login's own exit status
 // decides: a failed login can leave an earlier sign-in in place, so the status
-// is not asked again after it. `account` shows whose sign-in it is.
-async function signIn(engine,
-  { status, login, byExit = false, account, replace }) {
+// is not asked again after it. `account` shows whose sign-in it is. `again`
+// tells what a new sign-in does to the saved one, with a question or with the
+// text that it returns, and `hint` follows a sign-in that saved nothing.
+async function signIn(engine, { status, login, byExit = false, account,
+  replace, now = status(), again, hint = "" }) {
   const page = t("signInBody", engine.name) + "\n\n" + t("stepsHeading") +
     "\n" + t(engine.text + "Steps") + "\n\n" + t("signInStart");
   let text = page;
-  for (let current = status(); ;) {
+  for (let current = now; ;) {
     if (current === "other") {
       await replace();
       say("");
@@ -183,12 +179,13 @@ async function signIn(engine,
       if (await confirm(t("useSignIn"), true)) return;
       say("");
     }
-    await enter(text);
-    const result = await official(engine.id, ...login);
+    const loss = current === "in" ? await again?.() : undefined;
+    await enter((loss ?? "") + text);
+    const result = await official([engine.id, ...login]);
     if (byExit && result === 0) return;
     say("");
     current = byExit ? "failed" : status();
-    text = (current === "in" ? "" : t("signInFailed") + "\n\n") +
+    text = (current === "in" ? "" : t("signInFailed") + hint + "\n\n") +
       t("signInAgain");
   }
 }
@@ -215,10 +212,8 @@ const signIns = {
     });
   },
   // The container has no browser, so the usual sign-in page cannot open.
-  codex: engine => signIn(engine, {
-    status: () => exitStatus("codex", "login", "status"),
-    login: ["login", "--device-auth"],
-  }),
+  codex: (engine, answers) =>
+    oneMethod(engine, answers, ["login", "--device-auth"]),
   grok: engine => signIn(engine,
     { status: grokStatus, login: ["login", "--device-auth"] }),
   muse: engine => signIn(engine, { status: museStatus, login: ["login"] }),
@@ -233,12 +228,14 @@ const signIns = {
   },
 };
 
-// The Gemini API key for Antigravity (issue #1781). The key never reaches
-// argv, the environment, a log or the screen. Nothing checks it with Google.
+// The API keys (issues #1781 and #1870). A key never reaches argv, a log or
+// the screen, and setup gives it to no other engine. Nothing checks it with
+// its company.
 const home = process.env.HOME;
 
-function unsafeKey(path) {
-  stop(t("keyUnsafe", path));
+// Only an engine with one method has a page about a state like this.
+function unsafeKey(path, id) {
+  stop(t("keyUnsafe", path) + (id ? "\n" + t("fix", id) : ""));
 }
 
 // Report what an interrupted save left. Removing it is up to the user.
@@ -249,9 +246,9 @@ function reportLeftovers() {
 // Read a confirmed key. A rejected key is asked for again, still hidden,
 // so that lines pasted after it are never shown. EOF and Ctrl-C stop like a
 // question.
-async function enterKey() {
-  show(t("keyPage") + "\n");
-  const key = question(t("keyPrompt")) + " ";
+async function enterKey(id, replaces) {
+  show(t("keyPage", id, replaces) + "\n");
+  const key = question(t("keyPrompt", id)) + " ";
   process.stdout.write(key);
   const result = await readHidden({
     key, confirm: question(t("keyConfirm")) + " ",
@@ -282,27 +279,126 @@ function saveKey(bytes) {
   update("key-set");
 }
 
+// Whether the user keeps the saved key. Otherwise a new one replaces it, or
+// setup stops, after `removal` if the user wants the key removed.
+async function keepKey(id, removal) {
+  say(t("keySaved", id));
+  if (await confirm(t("keyKeep"), true)) return true;
+  if (!await confirm(t("keyReplace"), true)) {
+    if (await confirm(t("keyRemove"), false)) {
+      await removal();
+      stop(t("keyRemoved", id));
+    }
+    stop(t("keyUnchanged"));
+  }
+  say("");
+  return false;
+}
+
 async function antigravityKey() {
   reportLeftovers();
   const path = keyPath(home);
   const found = inspect(path);
   if (found === "unsafe") unsafeKey(path);
-  if (found === "file") {
-    say(t("keySaved"));
-    if (await confirm(t("keyKeep"), true)) {
-      update("key-set");
-      return;
-    }
-    if (!await confirm(t("keyReplace"), true)) {
-      if (await confirm(t("keyRemove"), false)) {
-        update("key-remove");
-        stop(t("keyRemoved"));
-      }
-      stop(t("keyUnchanged"));
-    }
-    say("");
+  if (found === "file" &&
+      await keepKey("antigravity", () => update("key-remove"))) {
+    update("key-set");
+    return;
   }
   saveKey(await enterKey());
+}
+
+// Codex keeps one method, a sign-in or an API key (issue #1870). To change it,
+// setup removes the saved one after a yes and starts from nothing saved.
+//
+// What is saved, from the answers of the pinned versions: "none", "account"
+// or "key". Anything else is "unknown", also an answer that fits twice. They
+// are whole lines, because the entry can add lines of its own.
+const savedFile = { codex: join(home, ".codex/auth.json") };
+const saved = {
+  codex() {
+    const { status, stderr } = quiet("codex", "login", "status");
+    const lines = String(stderr).split("\n");
+    const found = [
+      lines.includes("Not logged in") && "none",
+      lines.includes("Logged in using ChatGPT") && "account",
+      lines.some(line => line.startsWith("API key configured - ")) && "key",
+    ].filter(Boolean);
+    if (found.length !== 1 || status !== (found[0] === "none" ? 1 : 0)) {
+      return "unknown";
+    }
+    // Codex also says this when its settings forbid the method that is saved.
+    return found[0] === "none" && inspect(savedFile.codex) !== "absent"
+      ? "unknown" : found[0];
+  },
+};
+
+// The program would follow a link and write to its target, so a file that is
+// not a private one stops setup before the program runs.
+function look({ id }) {
+  if (inspect(savedFile[id]) === "unsafe") unsafeKey(savedFile[id], id);
+  return saved[id]();
+}
+
+const unsure = ({ id }) => stop(t("unsure", id));
+
+// Run the program's command that saves or removes, without showing its output:
+// it can name the account or a part of the key.
+async function silent(id, args, input = "") {
+  const status = await official([id, ...args], { input, stdio: "pipe" });
+  if (status !== 0) {
+    console.error(`standalone-runner: ${id} ${args[0]} ended with ${status}`);
+  }
+  return status === 0;
+}
+
+// Remove what is saved. Setup goes on only when nothing is left.
+async function clear(engine) {
+  if (!await silent(engine.id, ["logout"])) unsure(engine);
+  if (look(engine) !== "none") unsure(engine);
+}
+
+const saveArgs = { codex: ["login", "--with-api-key"] };
+
+async function useKey(engine, now) {
+  const { id } = engine;
+  if (now === "none" || !await keepKey(id, () => clear(engine))) {
+    const bytes = await enterKey(id, now !== "none");
+    const done = await silent(id, saveArgs[id], bytes);
+    bytes.fill(0);
+    if (!done) stop(t("keySaveFailed", id));
+  }
+  if (look(engine) !== "key") unsure(engine);
+}
+
+// After a sign-in only these two go on. It never leaves another state.
+function accountStatus(engine) {
+  const status = { none: "out", account: "in" }[look(engine)];
+  return status ?? unsure(engine);
+}
+
+async function oneMethod(engine, answers, login) {
+  const byKey = keyed(engine, answers);
+  let now = look(engine);
+  if (now === "unknown") unsure(engine);
+  if (now !== "none" && (now === "key") !== byKey) {
+    show(t("change", engine.id, now, byKey) + "\n");
+    if (!await confirm(t("changeQuestion"), false)) stop(t("stopped"));
+    await clear(engine);
+    say("");
+    now = "none";
+  }
+  if (byKey) return useKey(engine, now);
+  await signIn(engine, {
+    status: () => accountStatus(engine), login,
+    now: now === "none" ? "out" : "in", hint: "\n" + t("fix", engine.id),
+    // Codex removes the saved sign-in as soon as a new one starts.
+    async again() {
+      show(t("codexAgain") + "\n");
+      if (!await confirm(t("codexAgainQuestion"), false)) stop(t("stopped"));
+      say("");
+    },
+  });
 }
 
 // What the saved key is for now: "key", "account" or "none".
@@ -394,11 +490,16 @@ async function chooseEngines(offered) {
   return chosen;
 }
 
+// Whether the user chose an API key for the engine.
+const keyed = ({ text }, answers) =>
+  ["key", "gemini-api-key"].includes(answers[text + "Method"]);
+
 // How the last check names each choice.
 const summary = {
   "claude-code": ({ claudeMethod }) => t(
     claudeMethod === "console" ? "claudeConsole" : "claudePlan"),
-  codex: () => t("codexUse"),
+  codex: ({ codexMethod }) => t(
+    codexMethod === "key" ? "codexKey" : "codexUse"),
   antigravity: ({ antigravityMethod }) => t(
     antigravityMethod === "gemini-api-key" ? "antigravityKey"
       : "antigravityAccount"),
@@ -463,7 +564,7 @@ while (run([0, 1], entry, ["acquire"]) !== 0) {
 // shows them once, including a saved key that is kept.
 for (const { engine, answers } of chosen) {
   open(steps.label("signin:" + engine.id) + " " +
-    (answers.antigravityMethod === "gemini-api-key" ? t("keyHeading")
+    (keyed(engine, answers) ? t("keyHeading", engine.id)
       : t("signInHeading", engine.name)));
   await signIns[engine.id](engine, answers);
 }

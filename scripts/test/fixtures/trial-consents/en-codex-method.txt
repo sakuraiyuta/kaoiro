@@ -1,0 +1,11 @@
+Choose how to use it.
+  1. ChatGPT plan
+     (your plan's limits and fees apply; you change one
+     ChatGPT setting before you sign in)
+  2. OpenAI API key
+     (the owner of the key pays for what you use)
+
+If you choose 2 and no key is saved, you enter it after the
+download.
+
+Enter a number [1]:

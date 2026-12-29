@@ -1,7 +1,7 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { requireBuiltRunner } from "../../../scripts/test/fixtures/built-runner.mjs";
-import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
 import { phoenixLoopback } from "../../../runner/test/fixtures/phoenix_loopback.js";
+import { resolveAppServerBinary } from "../src/app_server_rpc.js";
 
 // The standalone trial (ADR-0064 D6) depends on what the pinned Codex does
 // without a sandbox at approval `untrusted`: it asks before it reads, writes or
@@ -161,3 +162,52 @@ enabled = false
     await rm(root, { recursive: true, force: true });
   }
 }, 120_000);
+
+// Setup tells a saved sign-in, a saved key and nothing apart by these lines
+// and stops at anything else (issue #1870). If this fails for a new version,
+// measure every state again and update the trial's wizard.mjs with it.
+it("says what is saved in the words that the trial's setup knows", async () => {
+  const wizard = readFileSync(new URL(
+    "../../../standalone/runner/wizard.mjs", import.meta.url), "utf8");
+  const root = await realpath(await mkdtemp(join(tmpdir(), "codex-saved-")));
+  const auth = join(root, ".codex", "auth.json");
+  const known = ["Not logged in", "Logged in using ChatGPT", "API key configured - "];
+  const [none, account, key] = known;
+  const codex = (args: string[], input = "") => {
+    const { status, stdout, stderr } = spawnSync(resolveAppServerBinary(), args, {
+      input, encoding: "utf8", timeout: 20_000, cwd: root,
+      env: { PATH: process.env.PATH ?? "", HOME: root, TMPDIR: root },
+    });
+    return { status, stdout, lines: stderr.split("\n") };
+  };
+  // The known lines in the answer. Codex can add others, such as a warning
+  // about this temporary home.
+  const said = () => {
+    const { status, stdout, lines } = codex(["login", "status"]);
+    expect(stdout).toBe("");
+    return [status, ...known.filter(text => lines.some(line =>
+      text === key ? line.startsWith(text) : line === text))];
+  };
+  try {
+    await mkdir(join(root, ".codex"));
+    for (const text of known) expect(wizard).toContain(`"${text}"`);
+    expect(said()).toEqual([1, none]);
+
+    // Without a line end, as setup passes it.
+    expect(codex(["login", "--with-api-key"], "kaoiro-fake-key-0001").status).toBe(0);
+    const saved = lstatSync(auth);
+    expect([saved.isFile(), saved.nlink, saved.mode & 0o777]).toEqual([true, 1, 0o600]);
+    expect(said()).toEqual([0, key]);
+    expect(codex(["logout"]).status).toBe(0);
+    expect(existsSync(auth)).toBe(false);
+
+    await writeFile(auth, "{}", { mode: 0o600 });
+    expect(said()).toEqual([0, account]);
+    for (const content of ["", "not JSON"]) {
+      await writeFile(auth, content);
+      expect(said(), content).toEqual([1]);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 60_000);

@@ -11,4 +11,4 @@ The steps from here
   4. Back here, setup asks whether to use that sign-in.
 
 Press Enter to start.
-(Press Ctrl-C to stop. Finished sign-ins are kept.)
+(Press Ctrl-C to stop. Other finished sign-ins are kept.)

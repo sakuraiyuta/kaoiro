@@ -13,4 +13,4 @@ The steps from here
      If you chose the wrong one, answer n to try again.
 
 Press Enter to start.
-(Press Ctrl-C to stop. Finished sign-ins are kept.)
+(Press Ctrl-C to stop. Other finished sign-ins are kept.)

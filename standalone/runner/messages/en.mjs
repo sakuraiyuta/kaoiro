@@ -17,6 +17,26 @@ const docker = name => `  - For technical reasons, the trial uses Docker, not th
     reach. Files outside the shared folder are not passed to
     the trial.`;
 
+// What the texts about an API key name (issues #1781 and #1870). `account` is
+// the other way to use the engine, where setup keeps only one of the two.
+const keys = {
+  antigravity: { name: "Antigravity", maker: "Google", key: "Gemini API key",
+    url: "https://aistudio.google.com/docs/api-key" },
+  codex: { name: "Codex", maker: "OpenAI", key: "OpenAI API key",
+    account: "a ChatGPT plan", url: "https://platform.openai.com/api-keys" },
+};
+const an = (key, a = "a") => (/^[Ox]/.test(key) ? a + "n " : a + " ") + key;
+const method = (account, note, key) => `## Choose how to use it.
+  1. ${account}
+     (${note})
+  2. ${key}
+     ({{the owner of the key pays for what you use}})
+
+If you choose 2 and no key is saved, you enter it after the
+download.`;
+const fix = id => "If it happens again, see:\n" +
+  `${guide}trial-engines/${id}.md#if-setup-cannot-check-what-is-saved`;
+
 export const en = {
   // Between the names of engines.
   separator: ", ",
@@ -51,28 +71,33 @@ If you do not accept, setup ends here.`,
 Start kaoiro again if you change your mind.`,
 
   enginesHeading: "Choose the engines",
-  enginesPage: `Choose the engines that you want to use.
+  enginesPage: `Choose the engines that you want to use. The table lists the
+programs of other companies that run inside the trial.
 
   Claude Code   Anthropic   A paid Claude plan, or a Console
                             account (pay as you go)
   Codex         OpenAI      A ChatGPT plan that includes the
-                            Codex CLI
+                            Codex CLI, or an OpenAI API key
+                            (pay as you go)
   Antigravity   Google      A personal Google account, or a
                             Gemini API key (pay as you
                             go; free tier not confirmed)
-  Grok          SpaceXSI    A Grok account
+  Grok          SpaceXSI    A Grok account, or an xAI API
+                            key (pay as you go)
   Muse Code     Meta        A Meta account and a Muse Code
-                            subscription
+                            subscription, or a Meta API key
+                            (pay as you go)
 
-We plan to support API keys for Codex, Grok and Muse Code.
+kaoiro is not affiliated with any of these companies, and
+none of them has endorsed it.
 
 Choose only the ones you want. One is enough to start.
 Setup now shows the notes of each engine, one at a time, and
 asks whether you want to use it.
 
-Sign-ins are saved inside the trial only. The trial neither
-reads nor changes the settings and sign-ins of the engines
-that you normally use.`,
+Sign-ins and API keys are saved inside the trial only. The
+trial neither reads nor changes the settings and sign-ins of
+the engines that you normally use.`,
   // The same constant as the runtime filter's diagnostic, never a copy.
   engineUnavailable: unavailable,
   engineHeading: (name, maker) => `${name} (${maker})`,
@@ -106,9 +131,11 @@ If you answer y, setup next asks how you want to sign in.`,
 
 ${details("codex")}
 
-If you answer y, you need to turn on device code login in
-your ChatGPT security settings before you sign in later. The
-sign-in screen shows you the steps.`,
+If you answer y, setup next asks whether to use a ChatGPT
+plan or an API key.`,
+  codexMethod: method("ChatGPT plan",
+    "your plan's limits and fees apply; you change one\n" +
+    "     ChatGPT setting before you sign in", keys.codex.key),
 
   antigravityPage: `${docker("Antigravity")}
   - Only the person who holds an individual plan may use it.
@@ -179,6 +206,7 @@ so it does not use ${name}.`,
   claudePlan: "Sign in with a Claude plan",
   claudeConsole: "Sign in with a Console account",
   codexUse: "Sign in with a ChatGPT plan",
+  codexKey: keys.codex.key,
   antigravityAccount: "Sign in with a Google account",
   antigravityKey: "Gemini API key",
   grokUse: "Sign in with a Grok account",
@@ -201,8 +229,8 @@ cleared, so please answer them again.`,
 download. Check your internet connection.`,
   retry: "Try again?",
   stopped: "Setup stopped. Start kaoiro again to continue.",
-  interrupted: `Setup was stopped before the end. Finished sign-ins are
-kept. Start kaoiro again to continue.`,
+  interrupted: `Setup was stopped before the end. Finished sign-ins of other
+engines are kept. Start kaoiro again to continue.`,
 
   signInHeading: name => `Sign in to ${name}`,
   signInBody: name => `From here, the official ${name} program guides you.
@@ -237,11 +265,11 @@ kaoiro does not read what it shows or what you type.`,
      the same code, and sign in.
   3. Back here, setup asks whether to use that sign-in.`,
   signInStart: `Press Enter to start.
-(Press Ctrl-C to stop. Finished sign-ins are kept.)`,
+(Press Ctrl-C to stop. Other finished sign-ins are kept.)`,
   signedIn: name => `${name} is signed in.`,
   useSignIn: "Use this sign-in?",
   signInAgain: `Press Enter to start the sign-in again.
-(Press Ctrl-C to stop. Finished sign-ins are kept.)`,
+(Press Ctrl-C to stop. Other finished sign-ins are kept.)`,
   signInFailed: "The sign-in could not be confirmed.",
   claudePlanShort: "a Claude plan",
   claudeConsoleShort: "a Console account",
@@ -253,20 +281,49 @@ To use your choice (${wanted}), setup has to
 If you answer n, setup keeps the current sign-in and stops.`,
   claudeRemove: "Remove the current sign-in?",
 
-  keyHeading: "Gemini API key for Antigravity",
-  keyPage: `If you have no key, you can create one on Google's page:
-https://aistudio.google.com/docs/api-key
+  // Setup keeps one method of these engines (issue #1870).
+  change: (id, now, byKey) => `Saved now:
+${[...(["account", "expired", "both"].includes(now)
+    ? [`  Sign-in with ${keys[id].account}`] : []),
+  ...(["key", "broken", "both"].includes(now) ? ["  " + keys[id].key] : [])]
+    .join("\n")}
+
+To change to your choice (${byKey ? an(keys[id].key) : keys[id].account}), setup
+{{first removes what is saved now}}. It does not come back, even
+if you stop before the new method is ready.
+
+If you answer n, setup keeps it and stops.`,
+  changeQuestion: "Remove what is saved now and change?",
+  codexAgain: `If you sign in again, the current sign-in is {{removed when
+the new one starts, even if you stop halfway}}.
+
+If you answer n, setup keeps the current sign-in and stops.`,
+  codexAgainQuestion: "Sign in again?",
+  fix,
+  unsure: id => `Setup could not check what is saved for ${keys[id].name},
+and stopped.
+
+Check your internet connection and start kaoiro again.
+${fix(id)}`,
+
+  // These texts are about Antigravity's key unless they get another engine.
+  keyHeading: (id = "antigravity") => `${keys[id].key} for ${keys[id].name}`,
+  keyPage: (id = "antigravity", replaces = false) =>
+    `If you have no key, you can create one on ${keys[id].maker}'s page:
+${keys[id].url}
 
   1. Paste the key and press Enter.
-  2. Then type y and press Enter to save it.
+  2. Then type y and press Enter to save it.${replaces ? `
+     {{This removes the current key of ${keys[id].name}.}}` : ""}
 
 Nothing you type is shown, not even the y.
 
 The key is saved inside the trial only. Agents in the trial
-can read the saved key.
+can read the saved key. Setup does not check whether the key
+works.
 
 (Press Ctrl-C to stop. The key is then not saved.)`,
-  keyPrompt: "Gemini API key:",
+  keyPrompt: (id = "antigravity") => keys[id].key + ":",
   keyConfirm: "Type y and press Enter to save this key:",
   keyInvalid: `This key was not saved. It is whitespace only, contains a
 NUL character or is longer than 4096 bytes, or the next line
@@ -275,13 +332,18 @@ was not y.`,
 press Enter to stop. Nothing you type is shown.`,
   keyNotSaved: `No key was saved, so setup stopped.
 Start kaoiro again to continue.`,
-  keySaved: "A Gemini API key for Antigravity is saved.",
+  keySaved: (id = "antigravity") =>
+    `${an(keys[id].key, "A")} for ${keys[id].name} is saved.`,
   keyKeep: "Keep using the saved key?",
   keyReplace: "Replace it with a new key?",
   keyRemove: "Remove the saved key?",
-  keyRemoved: `The saved key was removed. This does not revoke it at Google
+  keyRemoved: (id = "antigravity") => id === "antigravity"
+    ? `The saved key was removed. This does not revoke it at Google
 or erase copies, such as backups. Start kaoiro again to set
-up Antigravity.`,
+up Antigravity.`
+    : `The saved key was removed. This does not revoke it at
+${keys[id].maker} or erase copies, such as backups. Start kaoiro
+again to set up ${keys[id].name}.`,
   keyRemovedAccount: `The saved key was removed. This does not revoke it at Google
 or erase copies, such as backups. Antigravity still signs in
 with your Google account.`,
@@ -297,8 +359,12 @@ set to sign in with your Google account.`,
 not set to use a key.`,
   keyNone: `No Gemini API key for Antigravity is saved.
 Add one in setup.`,
-  keySaveFailed: `The key could not be saved. A key saved before is unchanged,
-and setup stopped.`,
+  keySaveFailed: (id = "antigravity") => id === "antigravity"
+    ? `The key could not be saved. A key saved before is unchanged,
+and setup stopped.`
+    : `The key could not be saved, and setup stopped.
+Start kaoiro again to continue.
+${fix(id)}`,
   keyUnsafe: path => `kaoiro did not use or change this file, because it is not a
 private file of this user:
   ${path}

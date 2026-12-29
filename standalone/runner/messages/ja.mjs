@@ -5,6 +5,24 @@ const guide =
 const risks = `詳しく (英語):\n${guide}standalone-trial.md#risks`;
 const details = id => `詳しく (英語):\n${guide}trial-engines/${id}.md`;
 
+// See en.mjs. `account` is the other way to use the engine.
+const keys = {
+  antigravity: { name: "Antigravity", maker: "Google", key: "Gemini API キー",
+    url: "https://aistudio.google.com/docs/api-key" },
+  codex: { name: "Codex", maker: "OpenAI", key: "OpenAI API キー",
+    account: "ChatGPT のプラン", url: "https://platform.openai.com/api-keys" },
+};
+const method = (account, note, key) => `## 使い方を選んでください。
+  1. ${account}
+     (${note})
+  2. ${key}
+     ({{使った分だけ、キーの持ち主に料金がかかります}})
+
+2 を選んだ場合は、保存したキーが無ければ、ダウンロードの
+後に入力していただきます。`;
+const fix = id => "同じことが続く場合の直し方 (英語):\n" +
+  `${guide}trial-engines/${id}.md#if-setup-cannot-check-what-is-saved`;
+
 export const ja = {
   // Between the names of engines.
   separator: "、",
@@ -39,28 +57,33 @@ ${risks}
 ください。`,
 
   enginesHeading: "エンジンを選ぶ",
-  enginesPage: `使うエンジンを選びます。
+  enginesPage: `使うエンジンを選びます。次の表は、お試し版の中で動かす、
+各社のプログラムの一覧です。
 
   Claude Code   Anthropic   Claude の有料プラン、または
                             Console アカウント (従量課金)
-  Codex         OpenAI      Codex CLI を使える
-                            ChatGPT のプラン
+  Codex         OpenAI      Codex CLI を使える ChatGPT の
+                            プラン、または OpenAI API キー
+                            (従量課金)
   Antigravity   Google      個人の Google アカウント、または
                             Gemini API キー (従量課金。
                             無料枠は未確認)
-  Grok          SpaceXSI    Grok のアカウント
-  Muse Code     Meta        Meta アカウントと
-                            Muse Code の契約
+  Grok          SpaceXSI    Grok のアカウント、または
+                            xAI API キー (従量課金)
+  Muse Code     Meta        Meta アカウントと Muse Code の
+                            契約、または Meta API キー
+                            (従量課金)
 
-Codex、Grok、Muse Code の API キーには、今後対応する
-予定です。
+kaoiro は、どの提供元とも提携しておらず、公認も受けて
+いません。
 
 使いたいものだけで構いません。1 つでも始められます。
 これから 1 つずつ、そのエンジンだけの注意をお見せし、
 使うかどうかを伺います。
 
-ログインは、お試し版の中だけに保存します。ふだんお使いの
-エンジンの設定とログインは、読まず、変更もしません。`,
+ログインと API キーは、お試し版の中だけに保存します。
+ふだんお使いのエンジンの設定とログインは、読まず、変更も
+しません。`,
   engineUnavailable: "この版のお試し版では使えません",
   engineHeading: (name, maker) => `${name} (${maker})`,
   engineQuestion: name => `${name} を使いますか?`,
@@ -96,9 +119,11 @@ y と答えた場合は、次にログインの方法についてお伺いしま
 
 ${details("codex")}
 
-y と答えた場合は、後のログインの前に、ChatGPT の
-セキュリティ設定で「デバイスコードでのログイン」を有効に
-していただきます。手順は、ログインの画面で案内します。`,
+y と答えた場合は、次に ChatGPT のプランと API キーの
+どちらを使うかをお伺いします。`,
+  codexMethod: method("ChatGPT のプラン",
+    "ご自身のプランの枠と料金に従います。ログインの前に、\n" +
+    "     ChatGPT の設定を 1 つ変えていただきます", keys.codex.key),
 
   antigravityPage: `  - 技術的な理由により、お試し版では Antigravity の
     サンドボックス機能ではなく、Docker で動ける範囲を
@@ -174,6 +199,7 @@ kaoiro は ${name} を使いません。`,
   claudePlan: "Claude のプランでログイン",
   claudeConsole: "Console アカウントでログイン",
   codexUse: "ChatGPT のプランでログイン",
+  codexKey: keys.codex.key,
   antigravityAccount: "Google アカウントでログイン",
   antigravityKey: "Gemini API キー",
   grokUse: "Grok アカウントでログイン",
@@ -197,8 +223,9 @@ n と答えた場合は、エンジンを選ぶ所からやり直せます。`,
   retry: "もう一度試しますか?",
   stopped: `setup を止めました。続けるには、kaoiro をもう一度起動して
 ください。`,
-  interrupted: `setup を途中で止めました。済んだログインは残っています。
-続けるには、kaoiro をもう一度起動してください。`,
+  interrupted: `setup を途中で止めました。ほかのエンジンの済んだログインは
+残っています。続けるには、kaoiro をもう一度起動して
+ください。`,
 
   signInHeading: name => `${name} にログイン`,
   signInBody: name => `ここからは、公式の ${name} のプログラムが案内します。
@@ -235,11 +262,11 @@ kaoiro は、その表示も、あなたの入力も読みません。`,
      確かめて、ログインします。
   3. ここに戻ったら、そのログインを使うかをお伺いします。`,
   signInStart: `Enter を押すと始まります。
-(やめる場合は Ctrl-C。済んだログインは残ります)`,
+(やめる場合は Ctrl-C。ほかの済んだログインは残ります)`,
   signedIn: name => `${name} にログインしています。`,
   useSignIn: "このログインを使いますか?",
   signInAgain: `Enter を押すと、ログインをもう一度始めます。
-(やめる場合は Ctrl-C。済んだログインは残ります)`,
+(やめる場合は Ctrl-C。ほかの済んだログインは残ります)`,
   signInFailed: "ログインを確かめられませんでした。",
   claudePlanShort: "Claude のプラン",
   claudeConsoleShort: "Console アカウント",
@@ -251,20 +278,48 @@ kaoiro は、その表示も、あなたの入力も読みません。`,
 n と答えた場合は、今のログインを残して、setup を止めます。`,
   claudeRemove: "今のログインを消しますか?",
 
-  keyHeading: "Antigravity の Gemini API キー",
-  keyPage: `キーを持っていない場合は、Google の公式ページで作れます。
-https://aistudio.google.com/docs/api-key
+  change: (id, now, byKey) => `今、次の物が保存されています。
+${[...(["account", "expired", "both"].includes(now)
+    ? [`  ${keys[id].account}のログイン`] : []),
+  ...(["key", "broken", "both"].includes(now) ? ["  " + keys[id].key] : [])]
+    .join("\n")}
+
+お選びの方法 (${byKey ? keys[id].key : keys[id].account}) に替えるには、{{今の物を
+先に削除します}}。新しい設定を途中で止めても、削除した物は
+戻りません。
+
+n と答えた場合は、今の物を残して、setup を止めます。`,
+  changeQuestion: "今の物を削除して替えますか?",
+  codexAgain: `ログインをやり直すと、今のログインは{{始めた時に消えます。
+途中で止めても戻りません}}。
+
+n と答えた場合は、今のログインを残して、setup を止めます。`,
+  codexAgainQuestion: "ログインをやり直しますか?",
+  fix,
+  unsure: id => `${keys[id].name} に保存されているものを、確かめられませんでした。
+setup を止めました。
+
+インターネットの接続を確かめて、kaoiro をもう一度起動して
+ください。
+${fix(id)}`,
+
+  keyHeading: (id = "antigravity") => `${keys[id].name} の ${keys[id].key}`,
+  keyPage: (id = "antigravity", replaces = false) =>
+    `キーを持っていない場合は、${keys[id].maker} の公式ページで作れます。
+${keys[id].url}
 
   1. キーを貼り付けて、Enter を押します。
-  2. 続けて y と Enter を押すと、保存します。
+  2. 続けて y と Enter を押すと、保存します。${replaces ? `
+     {{${keys[id].name} の今のキーは、その時に消えます。}}` : ""}
 
 入力した文字は、y も含めて、画面に表示されません。
 
 キーは、お試し版の中だけに保存します。お試し版の
 エージェントは、保存したキーを読むことができます。
+setup では、キーが使えるかどうかは確認しません。
 
 (やめる場合は Ctrl-C。キーは保存されません)`,
-  keyPrompt: "Gemini API キー:",
+  keyPrompt: (id = "antigravity") => keys[id].key + ":",
   keyConfirm: "保存するには y を入力して Enter を押してください:",
   keyInvalid: `このキーは保存していません。空白だけか、NUL 文字を含むか、
 4096 バイトを超えているか、次の行が y ではありませんでした。`,
@@ -272,12 +327,14 @@ https://aistudio.google.com/docs/api-key
 Enter を押してください。入力した字は表示されません。`,
   keyNotSaved: `キーを保存しなかったので、setup を止めました。
 続けるには kaoiro をもう一度起動してください。`,
-  keySaved: "Antigravity の Gemini API キーが保存されています。",
+  keySaved: (id = "antigravity") =>
+    `${keys[id].name} の ${keys[id].key}が保存されています。`,
   keyKeep: "保存したキーを使い続けますか?",
   keyReplace: "新しいキーに置き換えますか?",
   keyRemove: "保存したキーを削除しますか?",
-  keyRemoved: `保存したキーを削除しました。Google でキーは取り消されず、
-バックアップなどの写しも消えません。Antigravity を設定する
+  keyRemoved: (id = "antigravity") =>
+    `保存したキーを削除しました。${keys[id].maker} でキーは取り消されず、
+バックアップなどの写しも消えません。${keys[id].name} を設定する
 には kaoiro をもう一度起動してください。`,
   keyRemovedAccount: `保存したキーを削除しました。Google でキーは取り消されず、
 バックアップなどの写しも消えません。Antigravity は、引き続き
@@ -294,8 +351,12 @@ Google アカウントでログインします。`,
 ではないので、このキーは使われません。`,
   keyNone: `Antigravity の Gemini API キーは保存されていません。
 setup で追加してください。`,
-  keySaveFailed: `キーを保存できませんでした。前に保存したキーは変わって
-いません。setup を止めました。`,
+  keySaveFailed: (id = "antigravity") => id === "antigravity"
+    ? `キーを保存できませんでした。前に保存したキーは変わって
+いません。setup を止めました。`
+    : `キーを保存できませんでした。setup を止めました。
+続けるには、kaoiro をもう一度起動してください。
+${fix(id)}`,
   keyUnsafe: path => `次の file は、このユーザーの非公開の file ではないので、
 kaoiro は使わず、変えていません:
   ${path}
