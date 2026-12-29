@@ -2,7 +2,7 @@
 title: Muse in the standalone trial
 description: Muse's settings and folder trust in the trial, its data use, what we measured and the limits of those tests.
 status: provisional
-last_updated: 2026-12-29
+last_updated: 2026-12-30
 related: [standalone-trial, muse-acp]
 ---
 
@@ -55,7 +55,26 @@ remembers it even after the shared folder changes. kaoiro does not read or
 change that record. That record can affect Muse started by you or by an
 agent's child process.
 
+## Sign-in or API key
+
+Setup asks whether to use a Meta account with a Muse Code subscription or a Meta
+API key ([issue #1872](https://github.com/sakuraiyuta/kaoiro/issues/1872)).
+The [trial guide](../standalone-trial.md#api-keys) explains what a key costs, who
+can read it and how to change or remove it. With the automatic judge on, its
+requests use the same key.
+
+If Muse cannot get its list of models, a message with the default model ends with
+`not logged in`, also with a saved key. We saw this with a stand-in for Meta.
+
+## If setup cannot check what is saved
+
+Follow [these steps](../standalone-trial.md#if-setup-cannot-check-what-is-saved)
+in the trial guide.
+
 ## Data use
+
+Contributor mode belongs to the subscription. With an API key setup does not ask
+about it, and kaoiro keeps it off.
 
 Muse subscriptions default to Contributor mode, which lets Meta use content for
 training and gives more usage. The trial's HOME does not inherit your usual
@@ -74,7 +93,7 @@ conversation: the system prompt, earlier messages, and tool calls with their
 results, besides the action to judge. It can therefore also hold the content
 of files that Muse read before; that part is our inference.
 
-Use follows your plan's limits and fees. See Muse Code's pages on
+With the account, use follows your plan's limits and fees. See Muse Code's pages on
 [subscriptions](https://dev.meta.ai/docs/muse-code/subscriptions) and
 [sign-in and billing](https://dev.meta.ai/docs/muse-code/auth), as read on
 2026-12-21.

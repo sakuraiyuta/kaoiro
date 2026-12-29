@@ -2,7 +2,7 @@
 title: A standalone trial with a separate server and one shared workspace
 status: accepted
 date: 2026-12-16
-last_updated: 2026-12-25
+last_updated: 2026-12-30
 related_adrs: [11, 13, 18, 23, 24, 64, 75, 86]
 ---
 
@@ -224,7 +224,12 @@ credentials or collect a setup token. Keep the API key alternative: since
 is billed by use, and builds no key entry of its own
 ([issue #1869](https://github.com/sakuraiyuta/kaoiro/issues/1869)).
 For Codex the wizard opens the device code sign-in of its official CLI in the
-same way.
+same way. Since 2026-12-30 setup also takes an API key for Codex, Grok and Muse
+Code and keeps one method of each, so that nobody pays in a way they did not
+choose last. The official CLIs of Codex and Muse Code save the key. Grok's cannot,
+so kaoiro keeps that one as it keeps Gemini's ([issue #1870](https://github.com/sakuraiyuta/kaoiro/issues/1870),
+[issue #1871](https://github.com/sakuraiyuta/kaoiro/issues/1871),
+[issue #1872](https://github.com/sakuraiyuta/kaoiro/issues/1872)).
 
 The [manual setup stage](../reference/deployment/standalone-trial.md#setup-wizard)
 uses the existing trial home. Only explicit confirmation authorizes manual

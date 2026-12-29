@@ -1,8 +1,8 @@
 ---
 title: Codex in the standalone trial
-description: How Codex is set up in the trial, what we observed and how to sign out.
+description: How Codex is set up in the trial, what we observed, and its sign-in or API key.
 status: implemented
-last_updated: 2026-12-29
+last_updated: 2026-12-30
 related: [standalone-trial]
 ---
 
@@ -77,7 +77,18 @@ list:
   still running
 - web searches, opening images and most kaoiro tools
 
-## Sign-in
+## Sign-in or API key
 
-To sign out of Codex or to use an API key, see
+Setup asks whether to use a ChatGPT plan or an OpenAI API key
+([issue #1870](https://github.com/sakuraiyuta/kaoiro/issues/1870)).
+The [trial guide](../standalone-trial.md#api-keys) explains what a key costs, who
+can read it and how to change or remove it. The dashboard lists the models for
+the method that you chose, but your key may not be allowed to use all of them.
+
+To sign out without setup, see
 [sign-in outside the wizard](../../reference/deployment/standalone-trial.md#sign-in-outside-the-wizard).
+
+## If setup cannot check what is saved
+
+Follow [these steps](../standalone-trial.md#if-setup-cannot-check-what-is-saved)
+in the trial guide.

@@ -2,7 +2,7 @@
 title: Try kaoiro with Docker
 description: Get, start, use, update and remove the standalone trial.
 status: implemented
-last_updated: 2026-12-29
+last_updated: 2026-12-30
 related: [deployment]
 ---
 
@@ -286,8 +286,11 @@ version change and the start of the server have no number.
    | Engine | Question | Choices |
    | --- | --- | --- |
    | Claude Code | How to sign in | 1. Claude plan, 2. Console account |
+   | Codex | How to use it | 1. ChatGPT plan, 2. OpenAI API key |
    | Antigravity | How to use it | 1. Personal Google account, 2. Gemini API key |
-   | Muse Code | May Meta use what you send to train its AI? | 1. No, 2. Yes |
+   | Grok | How to use it | 1. Grok account, 2. xAI API key |
+   | Muse Code | How to use it | 1. Meta account, 2. Meta API key |
+   | Muse Code, with the account | May Meta use what you send to train its AI? | 1. No, 2. Yes |
    | Muse Code | Leave permissions to Meta's automatic judge? | 1. Yes, 2. No |
 
 5. `Check your choices and download`: Press Enter to go on, and the engines are
@@ -295,10 +298,10 @@ version change and the start of the server have no number.
    them. Until you go on, setup saves none of these choices.
 6. `Sign in to ...`, once for each engine: Setup shows the steps. Press Enter,
    and the official program of the engine runs in your terminal and guides you.
-   Then `Use this sign-in? [Y/n]` Press Enter. If you chose an API key for
-   Antigravity, setup asks for the key instead. If Claude Code is already signed
-   in the other way, setup asks whether to remove that sign-in. Enter alone
-   keeps it and stops setup.
+   Then `Use this sign-in? [Y/n]` Press Enter. If you chose an [API
+   key](#api-keys), setup asks for the key instead. If Claude Code, Codex, Grok
+   or Muse Code is already set up in the other way, setup asks whether to remove
+   what is saved. Enter alone keeps it and stops setup.
 7. `Setup is complete`: The dashboard opens in your browser, already signed in.
    The terminal shows the link as well. If the browser does not open, open the
    link on the same computer within 3 minutes. It works once. Do not share it.
@@ -309,6 +312,47 @@ for it again and its total is one lower. If the start does ask for the
 folder, for example because you deleted it, and setup is already complete, it
 prints `Setup is already complete.` and `(2/2) Starting kaoiro` and starts the
 trial.
+
+## API keys
+
+Codex, Antigravity, Grok and Muse Code can use an API key instead of a plan or
+an account.
+
+- **Cost.** The company bills the owner of the key for what the agents use.
+  kaoiro shows no amount and sets no limit; set one at the company if it offers
+  that. One message to an agent can lead to many requests, because the agent
+  works in steps and the engine sends some of its own. In our test with a
+  stand-in for the company, a message of two words led to 1 request from Codex,
+  3 from Grok and 5 from Muse Code.
+
+  | Engine | Where to create a key | Prices |
+  | --- | --- | --- |
+  | Codex | [OpenAI](https://platform.openai.com/api-keys) | [OpenAI](https://developers.openai.com/api/docs/pricing) |
+  | Grok | [xAI](https://console.x.ai/) | [xAI](https://docs.x.ai/developers/pricing) |
+  | Muse Code | [Meta](https://dev.meta.ai/) | [Meta](https://dev.meta.ai/docs/pricing-rate-limits) |
+  | Antigravity | [Google](https://aistudio.google.com/docs/api-key) | [Google](https://aistudio.google.com/docs/pricing), and see [its page](trial-engines/antigravity.md#sign-in-or-api-key) about the free tier |
+
+- **Who can read it.** The key is saved in the trial's private storage, where
+  every agent in the trial can read it, whichever engine it runs on. Grok and
+  Antigravity also pass it to the commands that their agents run. If an agent
+  prints the key, it stays in the conversation, and an engine's own log can keep
+  one that the company refused. Use a separate key that you can revoke.
+- **Change the method.** Run `sh ./kaoiro-trial setup` and choose the other one.
+  Setup keeps only one method of Codex, Grok and Muse Code. It asks before it
+  removes the other, which does not come back, even if you stop before the new
+  one is ready.
+- **Replace or remove the key.** Run setup again, choose the API key and answer
+  `n` to `Keep using the saved key?`. Removing it here does not revoke it. Do
+  that at the company when you no longer use it.
+- **What kaoiro does not check.** Setup does not check whether a key works. After
+  setup the trial does not notice when you sign in or out yourself inside its
+  container, when the file of Codex or Muse Code is lost or damaged, or when you
+  write another provider or sign-in into an engine's settings, which Grok can
+  prefer to the key. In our tests agents with a lost file got no reply, and no
+  other way to pay was used.
+
+We tested Codex, Grok and Muse Code with stand-ins for the companies, not with
+real keys.
 
 ## Language
 
@@ -411,6 +455,53 @@ These stay behind:
 - the folders where you unpacked the trial;
 - an empty folder `~/.kaoiro-trial`, which `rmdir ~/.kaoiro-trial` removes.
 
+## If setup cannot check what is saved
+
+Setup links here when it cannot tell what is saved for Codex, Grok or Muse Code,
+when it could not save a key, or when a sign-in saved nothing.
+
+First check your internet connection and run setup again. If this began right
+after a change of version, remove nothing and
+[tell us](https://github.com/sakuraiyuta/kaoiro/issues): the engine may answer in
+new words. If it happens again, these steps remove the saved sign-in or key of
+that engine. Run them in one terminal, in `~/kaoiro-trial`. If you close it, begin
+with step 1 again. We ran them on Linux, not on macOS or in WSL.
+
+1. Stop the trial and prepare the terminal.
+
+   ```sh
+   sh ./kaoiro-trial stop
+   export $(grep '^KAOIRO_[A-Z]*_IMAGE=' kaoiro-trial | tr -d "'")
+   export KAOIRO_UID=$(id -u) KAOIRO_GID=$(id -g) KAOIRO_WORKSPACE="$PWD"
+   ```
+
+2. Did setup show `kaoiro did not use or change this file` and a path?
+
+   **If it did**, use only the commands here and not those below: the engine's
+   program would follow a link and change the file that it leads to. Put the path
+   from the screen in the first line. Look at the file, then remove it.
+
+   ```sh
+   file=/state/home/.codex/auth.json
+   docker compose run --rm --no-deps --entrypoint ls setup -la "$file"
+   docker compose run --rm --no-deps --entrypoint rm setup -ri "$file"
+   ```
+
+   `rm` asks before it removes anything. Of a link it removes only the link. If it
+   says `Permission denied`, add `--user 0` after `--no-deps` in that line.
+
+   **If it did not**, sign out with the engine's own program. Write `grok` or
+   `muse` in place of `codex` for the others.
+
+   ```sh
+   docker compose run --rm --no-deps setup cli codex logout
+   ```
+
+   If Muse Code answers `malformed auth file`, remove
+   `/state/home/.config/muse/auth.json` with the commands above. This does not
+   remove a key of Grok that cannot be used: choose to replace it in setup.
+3. Run `sh ./kaoiro-trial setup` and choose the engine again.
+
 ## If something goes wrong
 
 | Message | What to do |
@@ -429,6 +520,7 @@ These stay behind:
 | `Start <new> over an unknown version?` | This Docker has data of a trial, but there is no record of its version here. If you set it up in another WSL distribution, type `n` and start the trial there. |
 | `The trial could not start in WSL.` | Read the message above it and check the steps in [Windows and WSL](#windows-and-wsl). WSL needs a distribution and must be able to open this folder. |
 | The dashboard does not open on Windows | Windows may be asking which app to use. Open the link in the terminal, or choose a default browser in the Windows settings and run `sh ./kaoiro-trial` again. If the browser opens but cannot connect, and you use Docker Desktop, check the network of WSL as described in [Windows and WSL](#windows-and-wsl). |
+| `Setup could not check what is saved` or `The key could not be saved` | See [the section above](#if-setup-cannot-check-what-is-saved). |
 | `Trial runner did not register.` | Run the `docker logs` command it prints to read the error, then run `sh ./kaoiro-trial setup`. |
 | `Could not prepare the trial engines.` | Read the error above it. If a download failed, check the network and retry. If it says to repeat setup, or you want to drop an engine that cannot be downloaded, run `sh ./kaoiro-trial setup`. If the saved settings are damaged, remove the trial and start again. |
 

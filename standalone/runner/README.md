@@ -57,6 +57,8 @@ collect its output, but the caller still receives it.
   [`ask.mjs`](ask.mjs), the look is in [`screen.mjs`](screen.mjs) and the
   pages are in `messages/`
   ([setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)).
+  For Codex, Grok and Muse Code it takes a sign-in or an API key and
+  [keeps one of them](../../docs/reference/deployment/standalone-trial.md#one-method-of-codex-grok-and-muse-code).
 - `antigravity-key` replaces or removes the saved Gemini API key for
   Antigravity, asking for y and Enter before saving. It changes only the key
   file and, when the start uses the key, the two key fields and the key-mode
@@ -83,7 +85,8 @@ collect its output, but the caller still receives it.
   one answer about Muse's automatic judge and one about its Contributor mode, or
   nothing starts. `run` then sets `KAOIRO_MUSE_TRUST_WORKSPACE=on`,
   `MUSE_CONTRIBUTOR_MODE` to `0` or `1`, and `MUSE_DISABLE_APPROVAL_JUDGE=1` only
-  when the user turned the judge off ([engine selection](../../docs/reference/deployment/standalone-trial.md#engine-selection)).
+  when the user turned the judge off. With Grok's API key it needs a usable key
+  file and passes its path in `KAOIRO_GROK_API_KEY_FILE` ([engine selection](../../docs/reference/deployment/standalone-trial.md#engine-selection)).
   Every command first sets the first to `off` and removes an inherited value of
   the others.
 

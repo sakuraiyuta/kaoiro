@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-25
+last_updated: 2026-12-30
 ---
 
 # 1. アカウントを用意する
@@ -29,10 +29,13 @@ last_updated: 2026-12-25
 | エンジン | 提供する会社 | 要るもの |
 | --- | --- | --- |
 | Claude Code | Anthropic | Claude の Pro、Max、Ultra、Team、Enterprise のどれかのプラン。または、使った分だけ払う Claude Console のアカウント |
-| Codex | OpenAI | ChatGPT の Plus、Pro、Business、Enterprise、Education のどれかのプラン |
+| Codex | OpenAI | ChatGPT の Plus、Pro、Business、Enterprise、Education のどれかのプラン。または OpenAI API キー |
 | Antigravity | Google | 個人の Google アカウント。または Gemini API キー |
-| Grok | SpaceXSI | Grok のアカウント |
-| Muse Code | Meta | Meta アカウントと、Muse Code の契約 |
+| Grok | SpaceXSI | Grok のアカウント。または xAI API キー |
+| Muse Code | Meta | Meta アカウントと、Muse Code の契約。または Meta API キー |
+
+API キーが何か分からないときは、プランかアカウントの方を選んでください。
+キーを使うときは、[料金とキーの作り方](engines.md#api-キー) を先に読んでください。
 
 送った内容の扱い (学習に使われるかなど) は、[エンジンや契約で違います](engines.md)。
 
@@ -62,6 +65,7 @@ ChatGPT の Free と Go では、Codex はデスクトップアプリで使う�
 
 ## 3. Codex を使う人だけがすること
 
+API キーを使う人は、ここですることはありません。ChatGPT のプランを使う人は、
 ChatGPT のセキュリティの設定で、デバイスコード (device code) でのログインを
 有効にします。後でログインするときに使います。
 場所は、[公式の説明 (英語)](https://learn.chatgpt.com/docs/auth) にあります。
@@ -73,7 +77,7 @@ Codex を使わない人は、何もしなくて構いません。
 
 - 選んだエンジンの会社のページに、自分のアカウントでログインできた。
 - 上の表の「要るもの」がそろっていた。
-- Codex を使う人は、デバイスコードでのログインを有効にした。
+- Codex を ChatGPT のプランで使う人は、デバイスコードでのログインを有効にした。
 
 ## うまくいかないとき
 

@@ -2,7 +2,7 @@
 title: Grok in the standalone trial
 description: Grok's settings in the trial, what we measured, the vendor terms and the limits of those tests.
 status: provisional
-last_updated: 2026-12-25
+last_updated: 2026-12-30
 related: [standalone-trial, grok-acp]
 ---
 
@@ -37,9 +37,15 @@ The contents of a test file outside the shared folder reached the model
 endpoint without a request. Saved sign-ins are outside the folder too and may
 also be exposed; we did not test that.
 
-## Signing in
+## Sign-in or API key
 
-Setup shows the steps and opens Grok's own sign-in in your terminal.
+Setup asks whether to use a Grok account or an xAI API key
+([issue #1871](https://github.com/sakuraiyuta/kaoiro/issues/1871)).
+The [trial guide](../standalone-trial.md#api-keys) explains what a key costs, who
+can read it and how to change or remove it. Grok takes a key only from its
+environment, so the commands that a Grok agent runs see it as `XAI_API_KEY`.
+
+With the account, setup shows the steps and opens Grok's own sign-in in your terminal.
 
 - Grok may ask `Choose a sign-in method` there. `Sign in with Cursor` is marked at
   first. To use a Grok account, press the down arrow key and then Enter to choose
@@ -51,6 +57,14 @@ Setup shows the steps and opens Grok's own sign-in in your terminal.
   continued the sign-in.
 - If you chose the wrong method, answer `n` to `Use this sign-in?` and sign in
   again.
+
+An agent says so when it cannot start without a sign-in or a valid key, and when
+the provider [refused a message](../../reference/engines/grok-acp.md#refused-turns).
+
+## If setup cannot check what is saved
+
+Follow [these steps](../standalone-trial.md#if-setup-cannot-check-what-is-saved)
+in the trial guide.
 
 ## Models and cost
 
