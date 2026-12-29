@@ -13,6 +13,7 @@ cleared, so please answer them again.
   Antigravity   Sign in with a Google account
   Antigravity   Gemini API key
   Grok          Sign in with a Grok account
+  Grok          xAI API key
   Grok          Not used
   Muse Code     Sign in with a Meta account
                 Training: no. Automatic judge: yes

@@ -17,13 +17,16 @@ const docker = name => `  - For technical reasons, the trial uses Docker, not th
     reach. Files outside the shared folder are not passed to
     the trial.`;
 
-// What the texts about an API key name (issues #1781, #1870 and #1872). `account` is
-// the other way to use the engine, where setup keeps only one of the two.
+// What the texts about an API key name (issues #1781 and #1870 to #1872).
+// `account` is the other way to use the engine, where setup keeps only one of
+// the two.
 const keys = {
   antigravity: { name: "Antigravity", maker: "Google", key: "Gemini API key",
     url: "https://aistudio.google.com/docs/api-key" },
   codex: { name: "Codex", maker: "OpenAI", key: "OpenAI API key",
     account: "a ChatGPT plan", url: "https://platform.openai.com/api-keys" },
+  grok: { name: "Grok", maker: "SpaceXSI", key: "xAI API key",
+    account: "a Grok account", url: "https://console.x.ai/" },
   muse: { name: "Muse Code", maker: "Meta", key: "Meta API key",
     account: "a Meta account", url: "https://dev.meta.ai/" },
 };
@@ -167,7 +170,12 @@ If you choose 2, you enter the key after the download.`,
     companies. Choosing one may {{use prepaid credit}} instead
     of your plan. If you are not sure, keep "Default".
 
-${details("grok")}`,
+${details("grok")}
+
+If you answer y, setup next asks whether to use a Grok
+account or an API key.`,
+  grokMethod: method("Grok account", "your plan's limits and fees apply",
+    keys.grok.key),
 
   musePage: `  - Muse Code trusts the shared folder and loads the rules
     and skills in it. If the folder is not new, check its
@@ -217,6 +225,7 @@ so it does not use ${name}.`,
   antigravityAccount: "Sign in with a Google account",
   antigravityKey: "Gemini API key",
   grokUse: "Sign in with a Grok account",
+  grokKey: keys.grok.key,
   museAccount: "Sign in with a Meta account",
   museKey: keys.muse.key,
   museJudgeUse,

@@ -144,6 +144,13 @@ function checkChoice(config, usable) {
       ? "the Gemini API key for Antigravity is not set up. Repeat setup."
       : "how to sign in to Antigravity is not set up. Repeat setup.");
   }
+  if (usable.includes("grok") && keyRecorded("grok", answers)) {
+    const path = keyPath(home, "grok");
+    refuseUnsafeKey(path);
+    if (!usableKey(path)) {
+      refuse("the xAI API key for Grok is not set up. Repeat setup.");
+    }
+  }
   if (usable.includes("claude-code")) console.error(warning);
 }
 

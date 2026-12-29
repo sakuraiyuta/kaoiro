@@ -29,6 +29,8 @@ export const choices = [
     words: ["plan", "console"], version: 1 },
   { name: "codex-method", engine: "codex", text: "codexMethod",
     words: ["plan", "key"], version: 1 },
+  { name: "grok-method", engine: "grok", text: "grokMethod",
+    words: ["account", "key"], version: 1 },
   { name: "muse-method", engine: "muse", text: "museMethod",
     words: ["account", "key"], version: 1 },
   { name: "muse-contributor-mode", engine: "muse", text: "museTraining",
@@ -50,7 +52,7 @@ export function recorded(choice, lines) {
 }
 
 // Whether the lines record an API key as the way to use the engine (issues
-// #1870 and #1872). Antigravity's method is not a choice of this list.
+// #1870, #1871 and #1872). Antigravity's method is not a choice of this list.
 export function keyRecorded(id, lines) {
   const method = choices.find(({ name }) => name === id + "-method");
   return method !== undefined && recorded(method, lines) === "key";
@@ -73,7 +75,7 @@ export const engines = [
     text: "antigravity", acquire: true, record: "antigravity-v2",
     judge: "antigravity-dn-consent-v2" },
   { id: "grok", name: "Grok", maker: "SpaceXSI", text: "grok", acquire: true,
-    record: "grok-v2" },
+    record: "grok-v3" },
   { id: "muse", name: "Muse Code", maker: "Meta", text: "muse", acquire: true,
     record: "muse-v3", trust: true },
 ];

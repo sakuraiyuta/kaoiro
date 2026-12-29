@@ -24,8 +24,10 @@ const codexPlan = "codex-method-plan-v1";
 const codexKey = "codex-method-key-v1";
 const museAccount = "muse-method-account-v1";
 const museKey = "muse-method-key-v1";
+const grokAccount = "grok-method-account-v1";
+const grokKey = "grok-method-key-v1";
 const methods = { "claude-code": plan, claude: plan, codex: codexPlan,
-  muse: museAccount };
+  grok: grokAccount, muse: museAccount };
 const used = ids => ids.map(id => methods[id]).filter(Boolean);
 const pair = host + "\n" + token + "\n";
 const launched = "launch standalone=true\n";
@@ -79,6 +81,7 @@ test -z "$KAOIRO_RUNNER_ENV$KAOIRO_NODE$KAOIRO_STANDALONE" || exit 2
 test -z "\${MUSE_DISABLE_APPROVAL_JUDGE+set}" || exit 2
 test -z "\${MUSE_CONTRIBUTOR_MODE+set}" || exit 2
 test -z "\${KAOIRO_TRIAL_ANTIGRAVITY_DN+set}" || exit 2
+test -z "\${KAOIRO_GROK_API_KEY_FILE+set}" || exit 2
 test "$KAOIRO_RUNNER_CONFIG" = "$HOME/runner.effective.json" || exit 2
 echo "$@" >> "$KAOIRO_TRIAL_ROOT/calls"
 exit "\${RESULT:-0}"
@@ -89,6 +92,7 @@ echo "trust=\${KAOIRO_MUSE_TRUST_WORKSPACE-unset}" \\
   "judge=\${MUSE_DISABLE_APPROVAL_JUDGE-unset}" \\
   "folder=\${KAOIRO_TRIAL_HOST_FOLDER-unset}" > "$KAOIRO_TRIAL_ROOT/launch-env"
 echo "dn=\${KAOIRO_TRIAL_ANTIGRAVITY_DN-unset}" > "$KAOIRO_TRIAL_ROOT/launch-dn"
+echo "file=\${KAOIRO_GROK_API_KEY_FILE-unset}" > "$KAOIRO_TRIAL_ROOT/launch-grok"
 echo "training=\${MUSE_CONTRIBUTOR_MODE-unset}" \
   > "$KAOIRO_TRIAL_ROOT/launch-training"
 `, { mode: 0o755 });
@@ -119,7 +123,9 @@ echo "training=\${MUSE_CONTRIBUTOR_MODE-unset}" \
   }
   function complete() {
     const { capabilities } = JSON.parse(read(config));
-    assert.deepEqual(step("manual", ...used(capabilities)), [0, ""]);
+    // Only the engines that this fixture offers get a line.
+    const ids = ["claude", ...installed].filter(id => capabilities.includes(id));
+    assert.deepEqual(step("manual", ...used(ids)), [0, ""]);
   }
   return { root, bin, home, env, config, run, calls, step, complete };
 }
@@ -799,7 +805,7 @@ test("the runner and cli never fetch the three engines", linux, t => {
   fx.run(["provision"], pair);
   step("select", ...acquired);
   step("account-set");
-  step("manual", "muse", museAccount, train, judge, dn, accountRecord);
+  step("manual", ...used(acquired), "muse", train, judge, dn, accountRecord);
   const install = "install --install-dir " + fx.root + "\n";
   run(["run"], 0, mount);
   assert.equal(calls(), install + launched);
@@ -892,7 +898,7 @@ test("a record that setup would refuse fetches and installs nothing",
     const lines = good.split("\n").filter(Boolean);
     const change = (from, to) => lines.map(line => line === from ? to : line);
     for (const [why, text] of [
-      ["an engine has no record", lines.filter(line => line !== "grok-v2")],
+      ["an engine has no record", lines.filter(line => line !== "grok-v3")],
       ["Codex has no record", lines.filter(line => line !== "codex-v3")],
       ["Codex's method is missing", lines.filter(line => line !== codexPlan)],
       ["trust is for another folder",
@@ -1162,14 +1168,88 @@ test("Grok starts only with its answer in the record", linux, t => {
   const choice = join(fx.home, "claude-choice");
   fx.run(["provision"], pair);
   step("select", "claude-code", "grok");
-  step("manual", plan);
-  assert.equal(read(choice), `claude-code-v2\ngrok-v2\n${plan}\n`);
+  step("manual", plan, grokAccount);
+  assert.equal(read(choice),
+    `claude-code-v2\ngrok-v3\n${plan}\n${grokAccount}\n`);
   run(["run"], 0, mount);
   assert.equal(calls().split(launched).length - 1, 1);
-  writeFileSync(choice, `claude-code-v2\n${plan}\n`);
+  writeFileSync(choice, `claude-code-v2\n${plan}\n${grokAccount}\n`);
   assert.match(run(["run"], 78, mount), /do not cover every engine/);
+  for (const lines of [[], [grokAccount, grokKey], [grokKey, grokKey],
+    ["grok-method-key-v2"], ["grok-method-"], [grokKey + " "]]) {
+    writeFileSync(choice,
+      ["claude-code-v2", "grok-v3", plan, ...lines, ""].join("\n"));
+    assert.match(run(["run"], 78, mount), /lack a setting you chose/, lines);
+  }
   assert.equal(calls().split(launched).length - 1, 1);
 });
+
+test("only a start with Grok's key names the key file, and needs it", linux,
+  t => {
+    const fx = fixture(t);
+    const { bin, run, state, step, calls } = offer(t, fx);
+    const key = join(fx.home, "grok-api-key");
+    const launch = join(fx.root, "launch-grok");
+    const other = { ...mount, KAOIRO_GROK_API_KEY_FILE: "/other" };
+    const save = (data, fileMode = 0o600) => {
+      rmSync(key, { force: true });
+      writeFileSync(key, data, { mode: fileMode });
+      chmodSync(key, fileMode);
+    };
+    fx.run(["provision"], pair);
+    step("select", "claude-code", "grok");
+    step("manual", plan, grokKey);
+    save("fake-xai-key-for-tests-only");
+    for (const extra of [mount, other]) {
+      run(["run"], 0, extra);
+      assert.equal(read(launch), `file=${key}\n`);
+      unlinkSync(launch);
+    }
+    // The other commands drop an inherited value: the fake installer refuses
+    // it, and the program sees none.
+    const { binary } = cache(fx.root, `grok-1-linux-${process.arch}`,
+      ["payload", "bin", "grok"]);
+    writeFileSync(binary, `#!/bin/sh
+echo "cli file=\${KAOIRO_GROK_API_KEY_FILE-unset}" >> "$KAOIRO_TRIAL_ROOT/calls"
+`);
+    for (const command of [["engines"], ["acquire"], ["cli", "grok"]]) {
+      run(command, 0, other);
+    }
+    assert.match(calls(), /^cli file=unset$/m);
+    // Without a usable file neither the check nor the start goes on.
+    const outside = join(fx.root, "outside");
+    writeFileSync(outside, "fake", { mode: 0o600 });
+    const remove = () => rmSync(key, { force: true, recursive: true });
+    for (const [why, make, status] of [
+      ["missing", () => {}, 78], ["empty", () => save(""), 78],
+      ["two lines", () => save("one\ntwo\n"), 78],
+      ["too long", () => save("k".repeat(4097)), 78],
+      ["open to others", () => save("fake", 0o644), 1],
+      ["a link", () => symlinkSync(outside, key), 1],
+      ["a directory", () => mkdirSync(key), 1],
+    ]) {
+      remove();
+      make();
+      assert.equal(state(["check"]).status, status, why);
+      assert.match(run(["run"], status, mount), status === 1
+        ? /check owner, type and private permissions/
+        : /the xAI API key for Grok is not set up/, why);
+      assert.ok(!existsSync(launch), why);
+    }
+    remove();
+    // With the account the file does not matter, and no path is passed on.
+    step("manual", plan, grokAccount);
+    run(["run"], 0, other);
+    assert.equal(read(launch), "file=unset\n");
+    unlinkSync(launch);
+    // An answer that cannot be read after the check starts nothing.
+    const file = join(bin, "state.mjs");
+    const marker = "const home = process.env.HOME;\n";
+    writeFileSync(file, read(file).replace(marker, marker +
+      'if (args[0] === "grok-method") process.exit(0);\n'));
+    assert.match(run(["run"], 78, mount), /cannot read the answer/);
+    assert.ok(!existsSync(launch));
+  });
 
 test("a trust that Muse saved itself changes no start", linux, t => {
   const fx = fixture(t);
@@ -1767,7 +1847,7 @@ test("key steps change only the key record and the two key fields", t => {
   const { step, state, key, choice, save, configFile, config } =
     keyFixture(t);
   step("select", "claude-code", "antigravity", "grok", "muse");
-  const others = ["claude-code-v2", "antigravity-v2", "grok-v2", "muse-v3",
+  const others = ["claude-code-v2", "antigravity-v2", "grok-v3", "muse-v3",
     "muse-v3-trust=" + folder];
   const before = { ...configFile(), codex: { auth_mode: "api" },
     antigravity: { sandbox: "read-only" } };

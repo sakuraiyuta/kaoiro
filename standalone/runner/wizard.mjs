@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   inspect, keyPath, leftovers, publish, readHidden, remove, UnsafeKeyFile,
+  usable,
 } from "./apikey.mjs";
 import { choose, confirm, enter, interrupted } from "./ask.mjs";
 import {
@@ -100,13 +101,6 @@ function answerJson(child) {
   }
 }
 
-// Only a boolean true is a sign-in, and a valid false is signed out.
-function grokStatus() {
-  const value = answerJson(quiet("grok", "whoami", "--format", "json"))
-    ?.isAuthenticated;
-  return value === true ? "in" : value === false ? "out" : "unknown";
-}
-
 // `login --status` prints the account's e-mail address. Only the exit status
 // is read.
 function antigravityStatus() {
@@ -201,8 +195,8 @@ const signIns = {
   // The container has no browser, so the usual sign-in page cannot open.
   codex: (engine, answers) =>
     oneMethod(engine, answers, ["login", "--device-auth"]),
-  grok: engine => signIn(engine,
-    { status: grokStatus, login: ["login", "--device-auth"] }),
+  grok: (engine, answers) =>
+    oneMethod(engine, answers, ["login", "--device-auth"]),
   muse: (engine, answers) => oneMethod(engine, answers, ["login"]),
   async antigravity(engine, { antigravityMethod }) {
     if (antigravityMethod === "gemini-api-key") return antigravityKey();
@@ -215,9 +209,9 @@ const signIns = {
   },
 };
 
-// The API keys (issues #1781 and #1870). A key never reaches argv, a log or
-// the screen, and setup gives it to no other engine. Nothing checks it with
-// its company.
+// The API keys (issues #1781 and #1870 to #1872). A key never reaches argv, a
+// log or the screen, and setup gives it to no other engine. Nothing checks it
+// with its company.
 const home = process.env.HOME;
 
 // Only an engine with one method has a page about a state like this.
@@ -226,8 +220,8 @@ function unsafeKey(path, id) {
 }
 
 // Report what an interrupted save left. Removing it is up to the user.
-function reportLeftovers() {
-  for (const path of leftovers(home)) say(t("keyLeftover", path));
+function reportLeftovers(id) {
+  for (const path of leftovers(home, id)) say(t("keyLeftover", path));
 }
 
 // Read a confirmed key. A rejected key is asked for again, still hidden,
@@ -247,12 +241,12 @@ async function enterKey(id, replaces) {
   return interrupted();
 }
 
-function publishKey(bytes) {
+function publishKey(bytes, id) {
   try {
-    publish(home, bytes);
+    publish(home, bytes, id);
   } catch (error) {
-    if (error instanceof UnsafeKeyFile) unsafeKey(error.message);
-    stop(t("keySaveFailed"));
+    if (error instanceof UnsafeKeyFile) unsafeKey(error.message, id);
+    stop(t("keySaveFailed", id));
   } finally {
     bytes.fill(0);
   }
@@ -295,11 +289,13 @@ async function antigravityKey() {
   saveKey(await enterKey());
 }
 
-// Codex and Muse keep one method, a sign-in or an API key (issues #1870 and
-// #1872). To change it, setup removes the saved one after a yes and starts
-// from nothing saved.
+// Setup keeps one method of Codex, Grok and Muse, a sign-in or an API key
+// (issues #1870 to #1872). To change it, setup removes what is saved after a
+// yes and starts from nothing saved. Grok's program has no place for a key, so
+// that file is kaoiro's own, and both can be there.
 const savedFile = {
   codex: join(home, ".codex/auth.json"),
+  grok: keyPath(home, "grok"),
   muse: join(home, ".config/muse/auth.json"),
 };
 
@@ -312,8 +308,8 @@ function named(stderr, states) {
 }
 
 // What is saved, from the answers of the pinned versions: "none", "account",
-// "expired" for an account that must sign in again, or "key". Anything else
-// is "unknown".
+// "expired" for an account that must sign in again, "key", "broken" for a key
+// that cannot be used, or "both". Anything else is "unknown".
 const saved = {
   codex() {
     const { status, stderr } = quiet("codex", "login", "status");
@@ -326,6 +322,16 @@ const saved = {
     // Codex also says this when its settings forbid the method that is saved.
     return found === "none" && inspect(savedFile.codex) !== "absent"
       ? "unknown" : found;
+  },
+  // `whoami` knows the sign-in alone, which Grok prefers to a key.
+  grok() {
+    const account = answerJson(quiet("grok", "whoami", "--format", "json"))
+      ?.isAuthenticated;
+    if (typeof account !== "boolean") return "unknown";
+    if (inspect(savedFile.grok) === "absent") {
+      return account ? "account" : "none";
+    }
+    return account ? "both" : usable(savedFile.grok) ? "key" : "broken";
   },
   // Without a network, a sign-in answers "(transient)", which is unknown.
   muse() {
@@ -375,8 +381,11 @@ async function silent(id, args, input = "") {
 }
 
 // Remove what is saved. Setup goes on only when nothing is left.
-async function clear(engine) {
-  if (!await silent(engine.id, ["logout"])) unsure(engine);
+async function clear(engine, now) {
+  const own = engine.id === "grok";
+  if ((!own || ["account", "both"].includes(now)) &&
+      !await silent(engine.id, ["logout"])) unsure(engine);
+  if (own) remove(home, "grok");
   if (look(engine) !== "none") unsure(engine);
 }
 
@@ -387,11 +396,15 @@ const saveArgs = {
 
 async function useKey(engine, now) {
   const { id } = engine;
-  if (now === "none" || !await keepKey(id, () => clear(engine))) {
+  if (now === "none" || !await keepKey(id, () => clear(engine, now))) {
     const bytes = await enterKey(id, now !== "none");
-    const done = await silent(id, saveArgs[id], bytes);
-    bytes.fill(0);
-    if (!done) stop(t("keySaveFailed", id));
+    if (id === "grok") {
+      publishKey(bytes, id);
+    } else {
+      const done = await silent(id, saveArgs[id], bytes);
+      bytes.fill(0);
+      if (!done) stop(t("keySaveFailed", id));
+    }
   }
   if (look(engine) !== "key") unsure(engine);
 }
@@ -401,12 +414,14 @@ const signInStates = { none: "out", account: "in", expired: "expired" };
 
 async function oneMethod(engine, answers, login) {
   const byKey = keyed(engine, answers);
+  if (engine.id === "grok") reportLeftovers("grok");
   let now = look(engine);
   if (now === "unknown") unsure(engine);
-  if (now !== "none" && (now === "key") !== byKey) {
+  if (now !== "none" &&
+      (now === "both" || ["key", "broken"].includes(now) !== byKey)) {
     show(t("change", engine.id, now, byKey) + "\n");
     if (!await confirm(t("changeQuestion"), false)) stop(t("stopped"));
-    await clear(engine);
+    await clear(engine, now);
     say("");
     now = "none";
   }
@@ -414,8 +429,8 @@ async function oneMethod(engine, answers, login) {
   await signIn(engine, {
     status: () => signInStates[look(engine)] ?? unsure(engine), login,
     now: signInStates[now], hint: "\n" + t("fix", engine.id),
-    // Codex removes the saved sign-in as soon as a new one starts. Muse
-    // replaces it when the new one is done.
+    // Codex removes the saved sign-in as soon as a new one starts. The others
+    // replace it when the new one is done.
     async again() {
       if (engine.id !== "codex") return t("signInReplaces") + "\n\n";
       show(t("codexAgain") + "\n");
@@ -532,7 +547,7 @@ const summary = {
   antigravity: ({ antigravityMethod }) => t(
     antigravityMethod === "gemini-api-key" ? "antigravityKey"
       : "antigravityAccount"),
-  grok: () => t("grokUse"),
+  grok: ({ grokMethod }) => t(grokMethod === "key" ? "grokKey" : "grokUse"),
   muse: ({ museMethod, museTraining, museJudge }) => (museMethod === "key"
     ? [t("museKey"), t("museJudgeUse", museJudge === "enabled")]
     : [t("museAccount"), t("museUse",

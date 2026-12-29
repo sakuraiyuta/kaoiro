@@ -11,6 +11,8 @@ const keys = {
     url: "https://aistudio.google.com/docs/api-key" },
   codex: { name: "Codex", maker: "OpenAI", key: "OpenAI API キー",
     account: "ChatGPT のプラン", url: "https://platform.openai.com/api-keys" },
+  grok: { name: "Grok", maker: "SpaceXSI", key: "xAI API キー",
+    account: "Grok のアカウント", url: "https://console.x.ai/" },
   muse: { name: "Muse Code", maker: "Meta", key: "Meta API キー",
     account: "Meta アカウント", url: "https://dev.meta.ai/" },
 };
@@ -161,7 +163,12 @@ y と答えた場合は、次に Google アカウントと API キーの
     選ぶと、プランの枠ではなく、{{前払いの残高が使われる}}
     ことがあります。迷ったら「既定」のままにしてください。
 
-${details("grok")}`,
+${details("grok")}
+
+y と答えた場合は、次に Grok のアカウントと API キーの
+どちらを使うかをお伺いします。`,
+  grokMethod: method("Grok のアカウント",
+    "ご自身のプランの枠と料金に従います", keys.grok.key),
 
   musePage: `  - 共有フォルダを信頼し、中のルールとスキルを読み込みます。
     新しいフォルダでない場合は、先に中身を確かめてください。
@@ -210,6 +217,7 @@ kaoiro は ${name} を使いません。`,
   antigravityAccount: "Google アカウントでログイン",
   antigravityKey: "Gemini API キー",
   grokUse: "Grok アカウントでログイン",
+  grokKey: keys.grok.key,
   museAccount: "Meta アカウントでログイン",
   museKey: keys.muse.key,
   museJudgeUse,

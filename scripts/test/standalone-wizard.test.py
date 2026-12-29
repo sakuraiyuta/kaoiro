@@ -23,7 +23,8 @@ ENGINE_IDS = ["claude-code", "codex", "antigravity", "grok", "muse"]
 NAMES = dict(zip(ENGINE_IDS, (
     "Claude Code", "Codex", "Antigravity", "Grok", "Muse Code")))
 # How many numbered questions follow a yes.
-NUMBERS = {"claude-code": 1, "codex": 1, "antigravity": 1, "muse": 3}
+NUMBERS = {"claude-code": 1, "codex": 1, "antigravity": 1, "grok": 1,
+           "muse": 3}
 
 ACCEPT = "Do you accept and continue?"
 GO = "Continue with these choices?"
@@ -45,7 +46,7 @@ PROMPT = re.compile(
     r"(?P<number>Enter a number|番号を入力してください) \[1\]: |"
     r"^(?P<enter>(?:Press Enter to start|Enter を押すと)[^\n]*)\n"
     r"\([^\n]*\)\n|"
-    r"(?P<key>(?:Gemini|OpenAI|Meta) API (?:key|キー)): ", re.MULTILINE)
+    r"(?P<key>(?:Gemini|OpenAI|xAI|Meta) API (?:key|キー)): ", re.MULTILINE)
 COUNTER = re.compile(r"^\((\d+)/(\d+)\) (.+)$", re.MULTILINE)
 
 
@@ -229,15 +230,17 @@ SECRET = re.compile(r"secret-account|hasAccessToken|hasRefreshToken|"
                     r"isAuthenticated|private-terminal")
 
 # Each answer of the status command. Only "true" is a sign-in.
-GROK_CLI = "#!/bin/sh\n" + STREAMS + """
+GROK_CLI = "#!/bin/sh\n" + ONE_METHOD + """
+auth=$HOME/.grok/auth.json
 echo "grok $*" >> "$root/calls"
 case "$*" in
   "whoami --format json")
     streams none grok-status
     echo "secret-account on stderr" >&2
-    mode=$(cat "$root/grok-status" 2>/dev/null || true)
+    answered grok
+    mode=$(cat "$root/grok-mode" 2>/dev/null || true)
     if [ -z "$mode" ]; then
-      if [ -f "$HOME/grok-login" ]; then mode=true; else mode=false; fi
+      if grep -qs account "$auth"; then mode=true; else mode=false; fi
     fi
     case "$mode" in
       true) echo '{"isAuthenticated":true,"user":"secret-account",' \\
@@ -258,7 +261,10 @@ case "$*" in
       result=$(cat "$root/grok-login-result"); rm "$root/grok-login-result"
       exit "$result"
     fi
-    touch "$HOME/grok-login" ;;
+    changes grok login
+    mkdir -p "$HOME/.grok"; echo account > "$auth" ;;
+  # As measured, it also succeeds and leaves "{}" when nothing is saved.
+  logout) changes grok clear; mkdir -p "$HOME/.grok"; echo '{}' > "$auth" ;;
   *) exit 2 ;;
 esac
 """
@@ -652,7 +658,8 @@ class Setup(unittest.TestCase):
         Only the fakes, and what the tests tell them, hold these words."""
         for path in self.root.rglob("*"):
             if path.is_file() and path.relative_to(self.root).parts[0] not in (
-                    "bin", "engines", "muse-mode", "muse-env"):
+                    "bin", "engines", "grok-mode", "muse-mode",
+                    "muse-env"):
                 self.assertNotRegex(path.read_text(errors="replace"),
                                     pattern or SECRET, path)
 
@@ -662,19 +669,34 @@ class Setup(unittest.TestCase):
         for path in self.root.glob(id + "-*"):
             path.unlink()
         self.calls.unlink(missing_ok=True)
-        path = self.home / ONE[id]["file"]
-        if path.is_dir() and not path.is_symlink():
-            path.rmdir()
-        path.unlink(missing_ok=True)
-        if state != "none":
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes({"key": KEY, "new": NEW_KEY, "in": b"account\n",
-                              "empty": b""}.get(state, state.encode()))
-            path.chmod(0o600)
+        parts = {ONE[id]["file"]: state}
+        if "sign_in" in ONE[id]:
+            # Grok's program and kaoiro each keep one of the two.
+            parts = {ONE[id]["file"]: {"account": "none", "in": "none",
+                                       "both": "key"}.get(state, state),
+                     ONE[id]["sign_in"]: {"account": "account", "in": "in",
+                                          "both": "account"}.get(
+                                              state, "none")}
+        for name, part in parts.items():
+            path = self.home / name
+            if path.is_dir() and not path.is_symlink():
+                path.rmdir()
+            path.unlink(missing_ok=True)
+            if part != "none":
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes({
+                    "key": KEY, "new": NEW_KEY, "in": b"account\n",
+                    "empty": b"", "two lines": b"one\ntwo\n",
+                }.get(part, part.encode()))
+                path.chmod(0o600)
 
     def held(self, id):
-        path = self.home / ONE[id]["file"]
-        return path.read_bytes() if path.exists() else None
+        """What is saved now, without what Grok leaves after a removal."""
+        paths = [self.home / ONE[id][name] for name in ("file", "sign_in")
+                 if name in ONE[id]]
+        found = [path.read_bytes() if path.exists() else None
+                 for path in paths]
+        return [None if data == b"{}\n" else data for data in found]
 
     def leaks(self, value, screen, saved=None):
         """Every surface that shows the value: the screen, and each file
@@ -868,10 +890,12 @@ class WizardTest(Setup):
 
 
 RECORDS = {"claude-code": "claude-code-v2", "codex": "codex-v3",
-           "muse": "muse-v3"}
+           "grok": "grok-v3", "muse": "muse-v3"}
 CODEX_AUTH = ".codex/auth.json"
 CODEX_PLAN = "codex-method-plan-v1"
 CODEX_KEY = "codex-method-key-v1"
+GROK_ACCOUNT = "grok-method-account-v1"
+GROK_KEY = "grok-method-key-v1"
 MUSE_ACCOUNT = "muse-method-account-v1"
 MUSE_KEY = "muse-method-key-v1"
 JUDGE_ON = "muse-approval-judge-enabled-v4"
@@ -1147,8 +1171,8 @@ CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
 # on the engines that setup acquires (issue #1752). Each is one digest over the
 # names and hashes of a language's files. A changed byte needs a new approval.
 APPROVED = {
-    "en": "45c3857852a403774675fe352e82d8a16509d77503c1e5adbdc8c0d9b0d36938",
-    "ja": "63d550f14a8e9180be686420f6b6b846b0b6bf923a79f435d3168c9cb59b1cc6",
+    "en": "b041556a76f6687d65ca860ea01e2e94faefa4b590db3d652fa62b9a0653be64",
+    "ja": "ae5b5a2ae7490165e532c02557199a4f87d3643f61a1035582f6becc77c86883",
 }
 # The line that setup records for a yes or an answer, and a digest over the
 # pages that the user then has read, in both languages. Change the name of the
@@ -1160,8 +1184,8 @@ BOUND = {
         "57d8fbf262de736de14010d8e5aad3fbc9cfb225601ef31b249c74cbf0cb8d2b",
     "antigravity-v2":
         "45a90d68db2a91e629717eb304f1e5d029db679881f6fdf74ea39711cf7d32ce",
-    "grok-v2":
-        "be1bd78a3da9c0e56eaa75a8993e515bafe3603d893368c7e03bb0415780d230",
+    "grok-v3":
+        "a64c59e4c4e545888dfcf301354b1ea3bb9f5b8cc98ae147ff89301d4d4e2bff",
     "muse-v3":
         "5feecbb774ad7a8e92d5374e4210f7b6437841810453a1adae2fa4d9c3b1546f",
     "antigravity-dn-consent-v2":
@@ -1174,6 +1198,10 @@ BOUND = {
         "5fa7ae13823aafbd2c4475328bb55f632c7aef5e267e88bf1e1a08e24515d073",
     "codex-method-key-v1":
         "5fa7ae13823aafbd2c4475328bb55f632c7aef5e267e88bf1e1a08e24515d073",
+    "grok-method-account-v1":
+        "f7fc90e7d7570bcb5b62443fbf5d861217809ecc7d72dedbb3a6d9a9f436f157",
+    "grok-method-key-v1":
+        "f7fc90e7d7570bcb5b62443fbf5d861217809ecc7d72dedbb3a6d9a9f436f157",
     "muse-method-account-v1":
         "df7d4547bb785dffa711804d956b7b2e318d77ca0ba7901a2ccf70616c3110a7",
     "muse-method-key-v1":
@@ -1240,7 +1268,7 @@ class PageTest(Setup):
             (RUNNER / "engines.mjs").as_uri())
         question = {"claudeMethod": "claude-code-method",
                     "codexMethod": "codex-method",
-                    "museMethod": "muse-method",
+                    "grokMethod": "grok-method", "museMethod": "muse-method",
                     "museTraining": "muse-training",
                     "museJudge": "muse-judge"}
         found = {}
@@ -1259,6 +1287,7 @@ class PageTest(Setup):
         say = lambda key, *args: message(language, key, *args) + "\n"
         answered = {"claude-code": [("claude-code-method", "2")],
                     "codex": [("codex-method", "")],
+                    "grok": [("grok-method", "")],
                     "antigravity": [("antigravity-method", "2")],
                     "muse": [("muse-method", ""), ("muse-training", ""),
                              ("muse-judge", "")]}
@@ -1314,6 +1343,7 @@ class PageTest(Setup):
                 for id in ("claude-code", "antigravity"):
                     uses[id].append((number[0], "2\r"))
                 uses["codex"].append(number)
+                uses["grok"].append(number)
                 uses["muse"] += [number] * 3
                 steps = [(ask("noticeQuestion"), "y\r"),
                          *(step for id in ENGINE_IDS for step in uses[id]),
@@ -1332,7 +1362,7 @@ class PageTest(Setup):
                         screen, colored = shown, self.raw
                         self.maxDiff = None
                         self.assertEqual(shown, self.expected(language, done))
-                        for saved in ("login", CODEX_AUTH, "grok-login",
+                        for saved in ("login", CODEX_AUTH, ".grok/auth.json",
                                       MUSE_AUTH, KEY_NAME):
                             (self.home / saved).unlink()
                 self.assertEqual(shown, screen)
@@ -1369,7 +1399,7 @@ class PageTest(Setup):
                     ("Codex", "codexUse"), ("Codex", "codexKey"),
                     ("Antigravity", "antigravityAccount"),
                     ("Antigravity", "antigravityKey"), ("Grok", "grokUse"),
-                    ("Grok", "notUsed")))
+                    ("Grok", "grokKey"), ("Grok", "notUsed")))
                 row = "\n  Muse Code     {}\n" + " " * 16 + "{}"
                 rows += row.format(say("museAccount"), say("museUse", 0, 1))
                 rows += row.format(say("museKey"), say("museJudgeUse", 1))
@@ -1495,6 +1525,13 @@ ONE = {
         "account": CODEX_PLAN, "key": CODEX_KEY, "ask": "OpenAI API key",
         "names": ("Sign-in with a ChatGPT plan", "OpenAI API key"),
     },
+    "grok": {
+        "file": "grok-api-key", "sign_in": ".grok/auth.json",
+        "status": "grok whoami --format json",
+        "login": "grok login --device-auth", "clear": "grok logout",
+        "account": GROK_ACCOUNT, "key": GROK_KEY, "ask": "xAI API key",
+        "names": ("Sign-in with a Grok account", "xAI API key"),
+    },
     "muse": {
         "file": ".config/muse/auth.json", "status": "muse usage --json",
         "login": "muse login", "save": "muse auth set --api-key-stdin",
@@ -1509,6 +1546,10 @@ SAYS = {
               "account": (0, "Logged in using ChatGPT"),
               "key": (0, "API key configured - fake***-0001"),
               "unknown": (1, "Error checking login status: offline")},
+    # Only about the sign-in: nothing here knows kaoiro's file with the key.
+    "grok": {"none": (0, '{"isAuthenticated":false}'),
+             "account": (0, '{"isAuthenticated":true}'),
+             "unknown": (3, '{"isAuthenticated":true}')},
     "muse": {"none": (1, "muse usage: not logged in: run `muse login` first"),
              "account": (0, '{"schemaVersion":1,"allowance":null,'
                          '"reason":"server_sent_no_usage"}'),
@@ -1531,6 +1572,8 @@ class OneMethod:
     more = ()
     # The states with which a sign-in can go on after it ran.
     after_sign_in = ("none", "account")
+    # The same after a key was saved or kept.
+    after_key = ("key",)
     # The numbered questions after the method, by method.
     rest = {"account": 0, "key": 0}
 
@@ -1554,7 +1597,7 @@ class OneMethod:
 
     def ran(self):
         """The commands of the engine, as the names in ONE."""
-        names = {self.one[name]: name
+        names = {self.one.get(name): name
                  for name in ("status", "login", "save", "clear")}
         return " ".join(names[line] for line in
                         self.called(self.engine + " "))
@@ -1715,23 +1758,26 @@ class OneMethod:
 
     def test_what_is_saved_is_checked_after_every_change(self):
         """The other half of the table. Only the listed states go on."""
-        def keep():
-            """A kept key changes nothing, so the answer changes while the
-            question waits."""
-            (self.root / f"{self.engine}-next").rename(
-                self.root / f"{self.engine}-status")
-            return "\r"
+        def switch(answer):
+            """For what no command changes: the program's answer changes while
+            the question waits."""
+            def act():
+                (self.root / f"{self.engine}-next").rename(
+                    self.root / f"{self.engine}-status")
+                return answer
+            return act
         change = [(CHANGE, "y\r")]
         for state, wanted, steps, ran, then, good in (
                 ("account", "key", change, "clear", "none", ("none",)),
                 ("key", "account", change, "clear", "none", ("none",)),
-                ("none", "key", [self.new], "save", "new", ("key",)),
-                ("key", "key", [(KEEP_KEY, keep)], "", "key", ("key",)),
+                ("none", "key", [self.new], "save", "new", self.after_key),
+                ("key", "key", [(KEEP_KEY, "\r")], "", "key", self.after_key),
                 # The second Enter must not start another sign-in.
                 ("none", "account", [(START, "\r\r")], "login", "in",
                  self.after_sign_in)):
-            if ran not in self.expected(state, ran):
-                continue
+            ran = self.expected(state, ran)
+            if not ran:
+                steps = [(ask, switch(answer)) for ask, answer in steps]
             for after, answer in SAYS[self.engine].items():
                 if after in good:
                     continue
@@ -1868,6 +1914,73 @@ class CodexMethodTest(OneMethod, Setup):
                         .endswith(self.unsure))
 
 
+class GrokMethodTest(OneMethod, Setup):
+    engine = "grok"
+    engines = [engine]
+    after_key = ("none",)
+    # Every other answer is in GrokTest.
+    answers = (("none", *SAYS["grok"]["none"]),
+               ("account", *SAYS["grok"]["account"]),
+               (None, *SAYS["grok"]["unknown"]))
+
+    def setUp(self):
+        super().setUp()
+        sign_in = [(START, "\r"), (KEEP, "\r")]
+        change = (CHANGE, "y\r")
+        self.more = (
+            ("two lines", "key", [(KEEP_KEY, "\r")], "status status",
+             "two lines", 78),
+            ("two lines", "key", [(KEEP_KEY, "n\r"), (REPLACE_KEY, "\r"),
+                                  self.new], "status save status", "new", 0),
+            ("two lines", "account", [change, *sign_in],
+             "status clear status login status", "in", 0),
+            ("both", "key", [change, self.new],
+             "status clear status save status", "new", 0),
+            ("both", "account", [change, *sign_in],
+             "status clear status login status", "in", 0))
+
+    def expected(self, state, ran):
+        """kaoiro saves and removes the key itself."""
+        no = {"save"} if state in ("account", "both") else {"save", "clear"}
+        return " ".join(name for name in ran.split() if name not in no)
+
+    def test_the_question_names_both_when_both_are_saved(self):
+        for method in ("key", "account"):
+            self.put("grok", "both")
+            screen = self.never(78, *self.begins(method), (CHANGE, "\r"))
+            self.assertIn("\n\nSaved now:\n  Sign-in with a Grok account\n"
+                          "  xAI API key\n\nTo change", screen)
+            self.assertEqual(self.held("grok"), [KEY, b"account"])
+
+    def test_a_failed_save_keeps_the_previous_key(self):
+        def locked():
+            self.home.chmod(0o500)
+            return self.new[1]
+        for state, before in (("none", []), ("key", [
+                (KEEP_KEY, "n\r"), (REPLACE_KEY, "\r")])):
+            with self.subTest(state=state):
+                self.put("grok", state)
+                saved = self.held("grok")
+                status, screen = self.wizard(*self.begins("key"), *before, (
+                    self.one["ask"], locked))
+                self.home.chmod(0o700)
+                self.assertEqual(status, 78, screen)
+                self.assertTrue(screen.endswith(
+                    message("en", "keySaveFailed", "grok") + "\n"), screen)
+                self.assertEqual(self.held("grok"), saved)
+                self.assertEqual(self.leaks(NEW_KEY, screen), [])
+                self.assertFalse(self.choice.exists())
+
+    def test_an_interrupted_save_is_reported_and_kept(self):
+        left = self.home / ".grok-api-key.interrupted"
+        for method, at in (("key", self.one["ask"]), ("account", START)):
+            self.put("grok", "none")
+            left.write_bytes(KEY)
+            screen = self.never(130, *self.begins(method), (at, "\x03"))
+            self.assertIn(message("en", "keyLeftover", left) + "\n", screen)
+            self.assertEqual(left.read_bytes(), KEY)
+
+
 class MuseMethodTest(OneMethod, Setup):
     engine = "muse"
     engines = [engine]
@@ -1929,14 +2042,14 @@ class GrokTest(Setup):
 
     def setUp(self):
         super().setUp()
-        self.status = self.root / "grok-status"
+        self.status = self.root / "grok-mode"
 
     def test_grok_alone_completes_with_its_own_sign_in(self):
         screen = self.completes(*self.begin("grok"), (START, "\r"),
                                 (KEEP, "\r"))
         self.assertIn(COMPLETE + " Grok\n", screen)
         assert_counters(self, screen, chosen=1)
-        self.assertEqual(self.records(), ["grok-v2"])
+        self.assertEqual(self.records(), ["grok-v3", GROK_ACCOUNT])
         self.assertEqual(self.selected(), ["grok"])
         self.assertIn(f"acquire install --root {self.root} --engine grok",
                       self.calls.read_text().splitlines())
@@ -1959,58 +2072,55 @@ class GrokTest(Setup):
             self.assertEqual(self.selected(), [engine])
         self.assertNotIn("grok", self.calls.read_text())
 
-    def test_only_a_boolean_true_with_success_completes(self):
-        for mode in ("false", "string", "number", "malformed", "missing",
-                     "empty", "fail", "5"):
+    def test_only_a_boolean_with_success_names_a_state(self):
+        for mode in ("string", "number", "malformed", "missing", "empty",
+                     "fail", "5"):
             with self.subTest(mode=mode):
                 self.status.write_text(mode)
-                screen = self.stops(130, *self.begin("grok"), (START, "\r"),
-                                    (AGAIN, "\x03"))
-                self.assertIn(NOT_CONFIRMED, screen)
+                screen = self.stops(78, *self.begin("grok"))
+                self.assertIn("could not check what is saved for Grok", screen)
                 self.assertNotIn("Grok is signed in", screen)
-                self.assertNotRegex(
-                    screen.replace("private-terminal-output", ""), SECRET)
+                self.assertNotRegex(screen, SECRET)
                 self.private()
         self.assertNotIn("stream", self.calls.read_text())
 
     def test_a_failing_grok_blocks_completion_of_every_engine(self):
         (self.home / "login").write_text("plan\n")
         self.status.write_text("string")
-        path = [*self.begin("claude-code", "grok"), (KEEP, "\r"),
-                (START, "\r")]
-        self.stops(130, *path, (AGAIN, "\x03"))
+        path = [*self.begin("claude-code", "grok"), (KEEP, "\r")]
+        self.stops(78, *path)
         self.assertEqual(self.selected(), ["claude-code", "grok"])
         self.status.unlink()
-        (self.home / "grok-login").unlink()
-        screen = self.completes(*path, (KEEP, "\r"))
+        screen = self.completes(*path, (START, "\r"), (KEEP, "\r"))
         self.assertIn(COMPLETE + " Claude Code, Grok\n", screen)
-        self.assertEqual(self.records(), ["claude-code-v2", "grok-v2", PLAN])
+        self.assertEqual(self.records(), [
+            "claude-code-v2", "grok-v3", PLAN, GROK_ACCOUNT])
 
     def test_eof_interrupt_and_cancelled_login_never_complete(self):
         path = [*self.begin("grok"), (START, "\r"), (KEEP, None)]
-        for index in (3, 4, 5, 6):
+        for index in range(3, len(path)):
             for answer in ("\x03", "\x04"):
                 with self.subTest(index=index, answer=answer):
-                    (self.home / "grok-login").unlink(missing_ok=True)
+                    self.put("grok", "none")
                     self.stops(130, *path[:index], (path[index][0], answer))
         # An interrupted status or login stops with the same status.
-        for name, steps in (("grok-status", path[:5]),
-                            ("grok-login-result", path[:6])):
+        for name, steps in (("grok-mode", path[:-2]),
+                            ("grok-login-result", path[:-1])):
             with self.subTest(child=name):
-                (self.home / "grok-login").unlink(missing_ok=True)
+                self.put("grok", "none")
                 (self.root / name).write_text("130")
                 self.stops(130, *steps)
                 (self.root / name).unlink(missing_ok=True)
         # A login that fails and saves nothing never completes.
-        (self.home / "grok-login").unlink(missing_ok=True)
+        self.put("grok", "none")
         (self.root / "grok-login-result").write_text("1")
-        self.stops(130, *path[:6], (AGAIN, "\x03"))
+        self.stops(130, *path[:-1], (AGAIN, "\x03"))
         self.assertNotIn("stream", self.calls.read_text())
         # The existing sign-in survives every stop.
-        (self.home / "grok-login").touch()
-        self.stops(130, *path[:5], (KEEP, "\x03"))
-        self.completes(*path[:5], (KEEP, "\r"))
-        self.assertTrue((self.home / "grok-login").exists())
+        self.put("grok", "account")
+        self.stops(130, *path[:-2], (KEEP, "\x03"))
+        self.completes(*path[:-2], (KEEP, "\r"))
+        self.assertEqual(self.held("grok"), [None, b"account"])
 
 
 class MuseTest(Setup):
@@ -2155,7 +2265,7 @@ class MuseTest(Setup):
             timeout=60)
         self.assertEqual(saved.returncode, 0, saved.stderr)
         self.hidden(self.stops(78, *self.muse, (CHANGE, "\r")))
-        self.assertEqual(self.held("muse"), fake.encode())
+        self.assertEqual(self.held("muse"), [fake.encode()])
         self.completes(*self.muse, (CHANGE, "y\r"), (START, "\r"),
                        (KEEP, "\r"))
         self.assertEqual(self.records(), self.trusted)
@@ -2221,7 +2331,7 @@ class MuseTest(Setup):
         self.put("muse", "account")
         self.stops(130, *path[:-2], (KEEP, "\x03"))
         self.completes(*path[:-2], (KEEP, "\r"))
-        self.assertEqual(self.held("muse"), b"account")
+        self.assertEqual(self.held("muse"), [b"account"])
 
 
 DN = "antigravity-dn-consent-v2"
@@ -2576,7 +2686,7 @@ class AntigravityKeyTest(Antigravity):
     def test_a_key_change_keeps_every_other_record(self):
         self.setup_key()
         # Records of other engines and their trust, which a key change keeps.
-        others = ["claude-code-v2", "codex-v3", "grok-v2", "muse-v3",
+        others = ["claude-code-v2", "codex-v3", "grok-v3", "muse-v3",
                   "muse-v3-trust=/host/x"]
         self.choice.write_text("\n".join(["antigravity-v2", DN, *others,
                                           KEY_RECORD]) + "\n")
