@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { posix } from "node:path";
 import type {
@@ -10,7 +11,13 @@ import { fitsApprovalPayload, type PendingPermissionExt }
 type Offer = NonNullable<PendingPermissionExt["remember"]>;
 type Item = Offer["allows"][number];
 type Options = Pick<Parameters<CanUseTool>[2], "suggestions" |
-  "suppressAlwaysAllowRule" | "autoModeUnchecked" | "matchedAskRule">;
+  "suppressAlwaysAllowRule" | "autoModeUnchecked" | "matchedAskRule" |
+  "defaultToNo">;
+
+function coversHome(directory: string, home: string): boolean {
+  return directory === "/" || directory === home ||
+    home.startsWith(directory + "/");
+}
 
 function describe(tool: string, command: unknown,
   { toolName, ruleContent: text }: PermissionRuleValue): Item | null {
@@ -27,17 +34,23 @@ function describe(tool: string, command: unknown,
   if ((shell || tool === "Read") && toolName === "Read" &&
     text.startsWith("//") && text.endsWith("/**")) {
     const value = text.slice(1, -3);
+    const home = homedir();
     if (/[\\*?{}[\]]/.test(value) ||
       posix.normalize(value) !== value || value.endsWith("/") ||
-      homedir() === value || homedir().startsWith(value + "/")) return null;
+      coversHome(value, home) ||
+      coversHome(realpathSync.native(value), realpathSync.native(home))) {
+      return null;
+    }
     return { tool: toolName, match: "directory", value };
   }
   if (!shell || toolName !== "Bash" || typeof command !== "string") return null;
   // A literal star in the submitted command becomes a pattern in a rule.
   if (text === command.trim()) {
-    const args = text.split(/\s+/).slice(1);
-    if (text.includes("*") || args.includes("-") ||
-      !args.some(arg => !arg.startsWith("-"))) return null;
+    const args = text.replace(/['"\\]/g, "").trim().split(/\s+/).slice(1);
+    if (/^[A-Za-z_]\w*=/.test(text) || text.includes("*") ||
+      args.includes("-") || !args.some(arg => !arg.startsWith("-"))) {
+      return null;
+    }
     return { tool: toolName, match: "exact", value: text };
   }
   if (!text.endsWith(" *")) return null;
@@ -50,6 +63,7 @@ export function offerFor(tool: string, input: Record<string, unknown>,
   options: Options): { public: Offer; rules: PermissionRuleValue[] } | null {
   if (!options.suggestions?.length || options.suppressAlwaysAllowRule ||
     options.autoModeUnchecked || options.matchedAskRule ||
+    options.defaultToNo ||
     input.dangerouslyDisableSandbox === true || !fitsApprovalPayload(input)) {
     return null;
   }
@@ -77,7 +91,8 @@ export function offerFor(tool: string, input: Record<string, unknown>,
 export function sessionUpdate(rules: PermissionRuleValue[]): PermissionUpdate {
   return { type: "addRules", behavior: "allow", destination: "session",
     rules: rules.map(({ toolName, ruleContent }) => {
-      if (!["Bash", "Read", "WebFetch", "WebSearch"].includes(toolName)) {
+      if (!["Bash", "Read", "WebFetch", "WebSearch"].includes(toolName) ||
+        (toolName !== "WebSearch" && !ruleContent)) {
         throw new Error("unsupported session permission");
       }
       return ruleContent === undefined

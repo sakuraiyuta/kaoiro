@@ -1,6 +1,7 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile }
+  from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +17,7 @@ it("limits remembered permissions in the built CLI", async () => {
   const { AgentHost }: typeof import("../src/host.js") = await built("host");
   const root = await mkdtemp(join(tmpdir(), "remember-"));
   const home = join(root, "home"), cwd = join(root, "proj");
+  const alias = join(root, "home-link");
   const config = join(home, ".claude"), outside = join(root, "outside");
   for (const dir of [config, join(cwd, ".claude"), outside]) {
     await mkdir(dir, { recursive: true });
@@ -27,6 +29,8 @@ it("limits remembered permissions in the built CLI", async () => {
   const hashes = () => Promise.all(settings.map(async file =>
     createHash("sha256").update(await readFile(file)).digest("hex")));
   const before = await hashes();
+  await symlink(home, alias);
+  await writeFile(join(home, "notes.txt"), "home-data");
   await writeFile(join(outside, "file"), "outside-data");
   await writeFile(join(root, "parent"), "parent-data");
   await writeFile(join(cwd, "s.js"), 'console.log("ran-node")');
@@ -100,6 +104,7 @@ it("limits remembered permissions in the built CLI", async () => {
     }
     return {};
   });
+  vi.stubEnv("HOME", alias);
   const running = runClaudeCli({
     parseCliArgs: () => ({ configPath: "native" }),
     loadConfig: () => ({ agent_id: "sender", display_name: "Sender", cwd,
@@ -108,7 +113,7 @@ it("limits remembered permissions in the built CLI", async () => {
     createHost: (cfg, options) => host = new AgentHost(cfg, { ...options,
       queryOptions: { ...options.queryOptions, cwd,
         settingSources: ["user", "project", "local"],
-        env: { PATH: process.env.PATH, HOME: home, TMPDIR: root,
+        env: { PATH: process.env.PATH, HOME: alias, TMPDIR: root,
           CLAUDE_CONFIG_DIR: config, ANTHROPIC_API_KEY: "loopback-placeholder",
           ANTHROPIC_BASE_URL: `http://127.0.0.1:${port}`,
           HTTPS_PROXY: "http://127.0.0.1:1", NO_PROXY: "127.0.0.1",
@@ -161,6 +166,7 @@ it("limits remembered permissions in the built CLI", async () => {
       await probe("mcp__kaoiro__send_to_agent",
         { to: "receiver", kind: "inform", body: "probe" }, "once");
     }
+    await probe("Read", { file_path: join(home, "notes.txt") }, "once");
     await probe("Read", { file_path: join(outside, "file") }, "directory");
     await bash("cat " + join(outside, "file"), "run", "outside-data");
     await probe("Read", { file_path: join(root, "parent") }, "ask");
@@ -178,6 +184,7 @@ it("limits remembered permissions in the built CLI", async () => {
       "web search", "web pages"].map(kind =>
       "Permission for the rest of this session was chosen: " + kind));
   } finally {
+    vi.unstubAllEnvs();
     host?.close(); await running; await wire.close();
     provider.closeAllConnections();
     await new Promise<void>(resolve => provider.close(() => resolve()));

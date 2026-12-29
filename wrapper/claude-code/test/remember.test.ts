@@ -1,13 +1,30 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-import { expect, it, vi } from "vitest";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync }
+  from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { PermissionRuleValue, PermissionUpdate }
   from "@anthropic-ai/claude-agent-sdk";
 import { historyLine, offerFor, sessionUpdate } from "../src/remember.js";
 
-vi.mock("node:os", async importOriginal => ({
-  ...await importOriginal<typeof import("node:os")>(),
-  homedir: () => "/users/test",
-}));
+const root = realpathSync.native(mkdtempSync(join(tmpdir(), "offer-")));
+const users = join(root, "users"), home = join(users, "test");
+const links = join(root, "links"), alias = join(links, "test");
+const other = join(root, "other"), stuff = join(root, "stuff");
+beforeAll(() => {
+  mkdirSync(home, { recursive: true });
+  mkdirSync(links);
+  mkdirSync(stuff);
+  symlinkSync(home, alias);
+  symlinkSync(home, other);
+  symlinkSync("/", join(root, "root"));
+  vi.stubEnv("HOME", alias);
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+  rmSync(root, { recursive: true });
+});
 
 const bash = (ruleContent: string) => ({ toolName: "Bash", ruleContent });
 const read = (path: string) => ({
@@ -26,6 +43,7 @@ const shell = (cmd: string, text: string, match?: "exact" | "prefix"): Row =>
       value: match === "exact" ? text : text.slice(0, -2) }]];
 const search = { toolName: "WebSearch" };
 const reset = "mcp__kaoiro__request_session_reset";
+const unsupported = [reset, "mcp__other__tool", "Edit", "Write"];
 const rows: Row[] = [
   shell(" node s.js ", "node s.js", "exact"),
   shell("git push * topic", "git push *", "prefix"),
@@ -34,6 +52,8 @@ const rows: Row[] = [
   shell(command, " *"), shell(command, "n*m *"), shell(command, "npm"),
   shell("python3 <<EOF\nprint(1)\nEOF", "python3"),
   ...["node s*.js", "node s.js *", "npm run *", "node", "bash -s",
+    "A=1 bash", 'A="x y" bash', "node '-'", "bash '-s'", 'node "-" a',
+    "node \\- a", "bash ''",
     "python3 - arg", "node a\nx", "node a\u200bx", "node a\u2028x",
     "node a\u2029x", "node " + "x".repeat(496)].map(c => shell(c, c)),
   shell("node " + "x".repeat(495), "node " + "x".repeat(495), "exact"),
@@ -43,6 +63,7 @@ const rows: Row[] = [
   ["suppress", "Bash", { command }, { suggestions,
     suppressAlwaysAllowRule: true }],
   ["auto", "Bash", { command }, { suggestions, autoModeUnchecked: true }],
+  ["default no", "Bash", { command }, { suggestions, defaultToNo: true }],
   ["ask", "Bash", { command }, { suggestions,
     matchedAskRule: { source: "userSettings", toolName: "Bash" } }],
   ["sandbox", "Bash", { command,
@@ -63,13 +84,13 @@ const rows: Row[] = [
     add(...Array(3).fill(bash("字".repeat(300) + " *")))] }],
   ["all or none", "Bash", { command }, { suggestions: [add(prefix, search)] }],
   ["monitor", "Monitor", { command },
-    { suggestions: [add(prefix, read("/stuff"))] },
+    { suggestions: [add(prefix, read(stuff))] },
     [{ tool: "Bash", match: "prefix", value: "npm run" },
-      { tool: "Read", match: "directory", value: "/stuff" }]],
-  ["read", "Read", {}, { suggestions: [add(read("/stuff"))] },
-    [{ tool: "Read", match: "directory", value: "/stuff" }]],
-  ...["/", "/users/test", "/users",
-    "/users/test/", "/a/../b", "/a\\b", "/a*", "/a?", "/a[b]", "/a{b}"]
+      { tool: "Read", match: "directory", value: stuff }]],
+  ["read", "Read", {}, { suggestions: [add(read(stuff))] },
+    [{ tool: "Read", match: "directory", value: stuff }]],
+  ...["/", home, users, alias, links, other, join(root, "root"),
+    stuff + "/", "/a/../b", "/a\\b", "/a*", "/a?", "/a[b]", "/a{b}"]
     .map(path =>
     [path, "Read", {}, { suggestions: [add(read(path))] }] as Row),
   ["read glob", "Read", {}, { suggestions: [add({ toolName: "Read",
@@ -92,7 +113,8 @@ const rows: Row[] = [
   ["read rule", "Read", {}, { suggestions: [add(bash("//stuff/**"))] }],
   ["wrong request", "Read", { command }, { suggestions }],
   ["write", "Write", {}, { suggestions: [add(read("/a"))] }],
-  [reset, reset, {}, { suggestions: [add({ toolName: reset })] }],
+  ...unsupported.map(toolName => [toolName, toolName, {},
+    { suggestions: [add({ toolName, ruleContent: command })] }] as Row),
   ["foreign rule", "Bash", { command }, { suggestions: [add({
     toolName: reset, ruleContent: command })] }],
 ];
@@ -101,9 +123,15 @@ it.each(rows)("describes the complete suggestion or none: %s",
     expect(offerFor(tool, input, options)?.public.allows).toEqual(expected);
   });
 
-it("independently rejects a kaoiro rule at application", () => {
-  expect(() => sessionUpdate([prefix, { toolName: reset }])).toThrow();
+it.each(unsupported)("independently rejects %s at application", toolName => {
+  expect(() => sessionUpdate([prefix, { toolName,
+    ruleContent: command }])).toThrow();
 });
+it.each(["Bash", "Read", "WebFetch"])(
+  "rejects an unrestricted %s at application", toolName => {
+    expect(() => sessionUpdate([{ toolName }])).toThrow();
+    expect(() => sessionUpdate([{ toolName, ruleContent: "" }])).toThrow();
+  });
 it("keeps values out of the history line", () => {
   expect(historyLine([prefix, read("/marker"), prefix])).toBe(
     "Permission for the rest of this session was chosen: " +

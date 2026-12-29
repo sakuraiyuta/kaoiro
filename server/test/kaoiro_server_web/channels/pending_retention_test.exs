@@ -15,7 +15,7 @@ defmodule KaoiroServerWeb.PendingRetentionTest do
 
   defp join_operator, do: join_client(:operator)
 
-  defp join_client(role) do
+  defp join_client(role, transport \\ self()) do
     fingerprint = KaoiroServer.Auth.socket_id("tok-#{role}")
 
     {:ok, _reply, socket} =
@@ -25,6 +25,7 @@ defmodule KaoiroServerWeb.PendingRetentionTest do
         credential: {:token_fingerprint, fingerprint},
         socket_id: fingerprint
       })
+      |> Map.put(:transport_pid, transport)
       |> subscribe_and_join(KaoiroServerWeb.AgentsChannel, "agents:lobby")
 
     socket
@@ -335,8 +336,24 @@ defmodule KaoiroServerWeb.PendingRetentionTest do
         assert_push "snapshot", %{"agents" => %{^id => first}}
         refute Jason.encode!(first) =~ marker
 
+        # Keep operator pushes out of the viewer's mailbox.
+        operator =
+          Task.async(fn ->
+            assert_push "snapshot", %{"agents" => %{^id => _}}
+            assert_push "envelope", %{"agent_id" => ^id, "payload" => ^request}
+
+            assert_push "envelope", %{
+              "agent_id" => ^id,
+              "ext" => %{"pending_permission" => ^request}
+            }
+          end)
+
+        # The channel shuts down when its short-lived transport exits.
+        socket = join_client(:operator, operator.pid)
+        Process.unlink(socket.channel_pid)
         push_ok(wrapper, envelope(id, "permission_request", "waiting_permission", %{}, request))
         push_ok(wrapper, envelope(id, "state_change", "waiting_permission", pending))
+        Task.await(operator)
 
         for _ <- 1..2 do
           assert_push "envelope", %{"agent_id" => ^id, "state" => "waiting_permission"} = live

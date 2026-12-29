@@ -515,23 +515,32 @@ describe("issue #285 M3 — question twin and stream EOF", () => {
   });
 });
 
-it.each(["kaoiro", "wrong id", "aborted", "valid"])(
+it.each(["kaoiro", "wrong id", "aborted", "valid", "throws"])(
   "checks the local permission offer before applying it: %s", async mode => {
     const tool = mode === "kaoiro"
       ? "mcp__kaoiro__request_session_reset" : "Bash";
     const controller = new AbortController(), logs: unknown[] = [];
     const input = { command: "node marker" };
     const offered = vi.spyOn(remember, "offerFor");
+    const warn = vi.fn();
+    if (mode === "throws") offered.mockImplementationOnce(() => {
+      throw new Error("marker");
+    });
     if (mode === "kaoiro") offered.mockReturnValueOnce({
       public: { id: "bad", scope: "session",
         allows: [{ tool: "WebSearch", match: "any" }] },
-      rules: [{ toolName: tool }],
+      rules: [{ toolName: tool, ruleContent: input.command }],
     });
     const answer = deferred<unknown>();
     const host = new AgentHost(config, {
       onState: () => {},
       onLog: e => logs.push(e.payload),
+      warn,
       decidePermission: (_, __, offer) => {
+        if (mode === "throws") {
+          expect(offer).toBeUndefined();
+          return { allow: true };
+        }
         if (mode === "aborted") controller.abort();
         return { allow: true,
           remember: mode === "wrong id" ? "wrong" : offer!.id };
@@ -560,6 +569,12 @@ it.each(["kaoiro", "wrong id", "aborted", "valid"])(
         expect(lines).toEqual([{ kind: "system",
           text: "Permission for the rest of this session was chosen: commands"
         }]);
+      } else if (mode === "throws") {
+        expect(decision).toEqual({ behavior: "allow", updatedInput: input });
+        expect(warn.mock.calls).toEqual([
+          ["[kaoiro] session permission offer unavailable"],
+        ]);
+        expect(lines).toEqual([]);
       } else {
         expect(decision).toMatchObject({ behavior: "deny" });
         expect(decision).not.toHaveProperty("updatedPermissions");

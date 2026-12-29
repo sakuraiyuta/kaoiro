@@ -26,24 +26,30 @@ The structural type for permission configurations is `PermissionConfiguration` i
 - The Claude wrapper can include a [session offer](../protocol/permission-requests.md#remembering-a-tool-approval).
   It accepts only complete allow-rule suggestions. It omits the choice for
   `suppressAlwaysAllowRule`, `autoModeUnchecked`, `matchedAskRule`,
-  `dangerouslyDisableSandbox` or oversized input. It never changes the
-  mode, adds a working directory or offers permission for edits or MCP.
+  `defaultToNo`, `dangerouslyDisableSandbox` or oversized input. If constructing
+  the offer fails, ordinary one-time approval and denial remain available.
+  The wrapper never changes the mode, adds a working directory or offers
+  permission for edits or MCP.
 
   Bash and Monitor may suggest Bash or Read rules. Read, WebFetch and
   WebSearch may suggest only their own rules. An exact Bash rule must
   match the trimmed command, have a non-option argument and contain
-  neither a lone `-` argument nor a star. A prefix must end with a space
+  neither a lone `-` argument nor a star. Leading assignments (`NAME=…`)
+  disqualify exact rules. The argument check strips quotes and backslashes
+  before splitting on whitespace. A prefix must end with a space
   and a single star and differ from the command. The operator sees the
   prefix without that suffix. Read requires an absolute directory rule
   (`//path/**`) without other patterns or backslashes. Root, home and
-  ancestors of home are excluded. WebFetch requires `domain:` followed
+  ancestors of home are excluded, both as written and after resolving
+  symlinks. Both paths must resolve. WebFetch requires `domain:` followed
   by ASCII letters, digits, dots or hyphens. WebSearch has no content.
 
   The broker checks the ID before consuming the pending request. The host
   checks its own copy again and rebuilds the update locally. An independent
   tool check at this point accepts only Bash, Read, WebFetch and WebSearch.
   It protects kaoiro approvals even if the offer builder mistakenly includes
-  an MCP rule. Content validation belongs to offer construction.
+  an MCP rule. Only WebSearch may omit rule content. The offer builder
+  validates the content itself.
   See [ADR-0094](../../adr/0094-session-tool-approvals.md).
 
 - Broker timeout is `permission_timeout_ms` in wrapper config; when unset it waits

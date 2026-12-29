@@ -4041,7 +4041,12 @@ export class AgentHost implements EngineAdapter {
     // ext.pending_permission in a single envelope (ADR-0022 F3) — no
     // empty-then-stamped flicker. Fail closed: deny when no decider is
     // wired.
-    const offer = options && offerFor(toolName, input, options);
+    let offer: ReturnType<typeof offerFor> = null;
+    try {
+      if (options) offer = offerFor(toolName, input, options);
+    } catch {
+      this.#warn("[kaoiro] session permission offer unavailable");
+    }
     const offerId = offer?.public.id;
     const decisionPromise: Promise<PermissionDecision> = decide
       ? Promise.resolve(offer
