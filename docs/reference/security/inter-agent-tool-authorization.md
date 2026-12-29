@@ -88,7 +88,10 @@ and broker. The messaging contract is in
   require operator approval. The common footer guides updates to the
   [work-state status line](../inter-agent/status-line.md#writing-a-line).
   Add `mcp__kaoiro__set_status_line` and
-  `mcp__kaoiro__read_status_line` to such lists. Keep
+  `mcp__kaoiro__read_status_line` to such lists. The footer also asks for
+  [milestone reports](../inter-agent/state-sheets.md). Add
+  `mcp__kaoiro__sheet_target`, `mcp__kaoiro__report_state` and
+  `mcp__kaoiro__put_panel` to make them without a prompt. Keep
   `mcp__kaoiro__list_agents`, `mcp__kaoiro__list_conversations`, and
   `mcp__kaoiro__whoami` there to use those tools without a prompt. For work
   reads add the desired names from `mcp__kaoiro__work_status`,

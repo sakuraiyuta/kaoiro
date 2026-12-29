@@ -88,6 +88,32 @@ defmodule KaoiroServer.FooterAssetsTest do
     refute footer =~ "clear it with an empty string"
   end
 
+  # issue 2143: every agent is told to report milestones and when a panel fits.
+  # The whole paragraph is pinned with its place, right after the status line.
+  test "built-in footer asks for milestone reports after the status line paragraph" do
+    expected =
+      "When your assignment takes several steps, report its milestones to " <>
+        "the operator with `report_state`, with or without a director: when " <>
+        "you reach one, when the remaining steps change and when you return " <>
+        "the result, not on every turn. Call `sheet_target` first, and omit " <>
+        "`next` if the first line of your status line says it. If these two " <>
+        "tools are missing after the check above, the status line is enough. " <>
+        "If `put_panel` is available, use it for a marked comparison or " <>
+        "detailed steps that are hard to follow in chat, only if " <>
+        "`sheet_target` with `include_panel: true` returns `drawn: true`; " <>
+        "give the conclusion in chat too. Replace the report or panel of your " <>
+        "current assignment when it no longer holds."
+
+    paragraphs = String.split(FooterAssets.built_in_system_footer(), "\n\n")
+
+    following =
+      paragraphs
+      |> Enum.drop_while(&(not String.starts_with?(&1, "Keep your work state")))
+      |> Enum.drop(1)
+
+    assert [^expected, "When the operator needs to act" <> _ | _] = following
+  end
+
   # issue 1369: every agent is told to raise an action-needed marker when it
   # needs the operator, and to withdraw it itself.
   test "built-in footer tells agents to raise and withdraw action-needed markers" do

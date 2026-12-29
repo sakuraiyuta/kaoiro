@@ -16,6 +16,12 @@ changes the public [status line](status-line.md), and nothing is reported
 unless the agent calls the tool. Never put secrets in a report. It cannot be
 erased.
 
+The built-in [common footer](../configuration/personality.md#common-footer)
+asks an agent whose assignment takes several steps to report when it reaches a
+milestone, when the remaining steps change and when it returns the result, not
+on every turn. It also says when a panel fits. This is guidance to the model.
+kaoiro neither checks nor repeats it.
+
 At debug level the server logs the text of a report or panel in the
 conversation log of the tool call, as with
 [operator questions](operator-questions.md).
