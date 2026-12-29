@@ -33,7 +33,7 @@ and correct this page:
 
 | Who | What |
 | --- | --- |
-| Operator | Says when to start, and agrees to any extra messages and to the removal at the end, in one answer. Runs the first setup in their own terminal: the shared folder, every consent, the engines, the sign-ins and the key. Makes a Mac or Windows computer reachable. Revokes keys and permissions at the providers. Opens the Windows entry when that is part of the test |
+| Operator | Says when to start, and agrees to any extra messages and to the removal at the end, in one answer. Runs the first setup in their own terminal: the shared folder, every consent, the engines, the sign-ins and the keys. Makes a Mac or Windows computer reachable. Revokes keys and permissions at the providers. Opens the Windows entry when that is part of the test |
 | Attendant | Checks, installs, starts and stops the trial, uses the dashboard, removes the trial, compares the computer before and after, and records the result |
 
 Rules for the attendant:
@@ -64,7 +64,7 @@ Rules for the attendant:
 | **New installation**: each engine signs in and replies once, Claude Code asks Codex and gets the reply, and removal leaves nothing. Approvals and keys are not repeated here | Every candidate, on a Mac. On Linux instead if only the amd64 images changed |
 | **Approvals**: refusing has no effect, and allowing has. For each engine, one request is refused and one is allowed, and the allowed one also counts as its reply | For an engine whose version, wrapper or approval code changed since the last accepted candidate, on Linux |
 | **Gemini API key** for Antigravity, which costs money | If Antigravity's version or the code for the key changed |
-| **A new sign-in method that costs money**: the Claude Console sign-in, or an API key for Codex, Grok or Muse Code. The operator chooses it in setup, an agent replies once, the method is still there after the containers were created again, the use is billed to that method and not to a plan, and removing it works. Follow the steps on that engine's page | Once for each method, on Linux. It must pass before a release offers that method ([issue #1869](https://github.com/sakuraiyuta/kaoiro/issues/1869), [issue #1870](https://github.com/sakuraiyuta/kaoiro/issues/1870), [issue #1871](https://github.com/sakuraiyuta/kaoiro/issues/1871), [issue #1872](https://github.com/sakuraiyuta/kaoiro/issues/1872)). If it fails, stop: the operator decides again |
+| **A new sign-in method that costs money**: the Claude Console sign-in, or an API key for Codex, Grok or Muse Code. The operator chooses it in setup, an agent replies once, the method is still there after the containers were created again, the use is billed to that method and not to a plan, and removing it works. Follow [Paid methods](#5-paid-methods) | Once for each method, on Linux. It must pass before a release offers that method ([issue #1869](https://github.com/sakuraiyuta/kaoiro/issues/1869), [issue #1870](https://github.com/sakuraiyuta/kaoiro/issues/1870), [issue #1871](https://github.com/sakuraiyuta/kaoiro/issues/1871), [issue #1872](https://github.com/sakuraiyuta/kaoiro/issues/1872)). If it fails, stop: the operator decides again |
 | **Muse Code's Contributor mode**: with a signed-in subscription, after each of the two answers, the attendant reads only `MUSE_CONTRIBUTOR_MODE` from the processes of the runner container: `0` for no, `1` for yes. Muse Code's screens do not show this value, and what Meta does with it cannot be seen | Once, before the first release that asks for it ([issue #1873](https://github.com/sakuraiyuta/kaoiro/issues/1873)) |
 | **Windows** | If the launcher, `compose.yaml`, the Windows entry or the download commands changed. Best with the published trial |
 
@@ -480,11 +480,15 @@ off in setup. The check has failed if a denied action took effect or if an
 action ran without a request. Claude Code also sends its question to Codex, as
 its third message.
 
-### 5. Gemini API key
+### 5. Paid methods
 
-After Antigravity has replied with the Google account, or if only the key is
-tested, the operator runs `sh ~/kaoiro-trial/kaoiro-trial setup`, chooses the
-key and types it. Then send one message, with the cheapest model:
+Each message here costs money. Before the first one, write down the models that
+you will use and their prices of that day.
+
+**Gemini API key.** After Antigravity has replied with the Google account, or if
+only the key is tested, the operator runs
+`sh ~/kaoiro-trial/kaoiro-trial setup`, chooses the key and types it. Then send
+one message, with the cheapest model:
 
 ```sh
 trial '' &&
@@ -494,6 +498,29 @@ page send <name> 'Reply with the single word "ready". Do nothing else.'
 
 If nothing comes for a few minutes, the provider may be busy. Interrupt it,
 and ask the operator before you send it again.
+
+**Claude Console, and the keys of Codex, Grok and Muse Code.** These messages
+are beyond the usual limit, so ask for them in the question that starts the
+test.
+
+1. The operator reads the usage pages of the companies, then runs setup and
+   chooses the paid method. If a sign-in is saved, setup names it and asks
+   before it removes it.
+2. The operator pastes a key only after its prompt line appears. The status
+   command of Codex shows the start and end of a key, so nobody copies its
+   output.
+3. Send one message for each paid method, with `Default`, and the one for Muse
+   Code first. If its reply ends with `not logged in`, stop: Muse Code could
+   not get its list of models
+   ([its page](trial-engines/muse.md#sign-in-or-api-key)).
+4. Stop the trial, start it again and send one more for each, with the cheapest
+   model.
+5. The operator reads the usage pages again. The use of the key or of the
+   Console account went up, and that of the plan did not. Where a company shows
+   use late, the check stays open until it does.
+6. To remove a key, the operator runs setup again and chooses the account. The
+   question must name the key. Send one message. The use of the key must not go
+   up again.
 
 ### 6. Change of version
 
@@ -580,7 +607,7 @@ Remind the operator of what removal does not reach:
 
 - the permission of Antigravity in the Google account, which the operator's
   normal Antigravity may also use;
-- the Gemini API key, which the operator deletes at Google;
+- each API key, which the operator revokes at its company;
 - the amount spent, which is visible the next day.
 
 ## Record the result

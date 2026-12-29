@@ -2,7 +2,7 @@
 title: Release note draft for the next standalone trial
 description: Text for the trial's release page, and the part for the production release note.
 status: draft
-last_updated: 2026-12-29
+last_updated: 2026-12-30
 ---
 
 # Release note draft for the next standalone trial
@@ -54,6 +54,8 @@ GitHub account, and anyone can read the issue.
 
 - Setup offered only Claude Code before, in English. It now asks about each of
   the five engines on its own page, with a way back, in English or Japanese.
+- Each engine can now also be used pay as you go, with a Claude Console account
+  or an API key.
 - On Windows, you can start the trial with a double-click.
 - In the dashboard, the launch dialog lists Claude Code as `Claude Agent`, and
   the page of each agent says that it is an AI agent.
@@ -88,6 +90,11 @@ Agents use your network and the folder that you choose. Before you start, read
 [Points to note](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/cautions.md)
 and
 [SECURITY.md](https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md#trying-kaoiro-on-your-own-machine).
+
+**With an API key, the company bills you** for what the agents use. One message
+can lead to many requests, kaoiro sets no limit, and every agent in the trial
+can read the saved key. Use a separate key that you can revoke
+([more](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/standalone-trial.md#api-keys)).
 
 **The checksum does not prove who published the download.** The `.sha256` file
 comes from the same address as the archive. It finds a damaged download. It
