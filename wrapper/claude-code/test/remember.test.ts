@@ -52,7 +52,7 @@ const rows: Row[] = [
   shell(command, " *"), shell(command, "n*m *"), shell(command, "npm"),
   shell("python3 <<EOF\nprint(1)\nEOF", "python3"),
   ...["node s*.js", "node s.js *", "npm run *", "node", "bash -s",
-    "A=1 bash", 'A="x y" bash', "node '-'", "bash '-s'", 'node "-" a',
+    "A=1 bash", "A+=1 bash", 'A="x y" bash', "node '-'", "bash '-s'", 'node "-" a',
     "node \\- a", "bash ''",
     "python3 - arg", "node a\nx", "node a\u200bx", "node a\u2028x",
     "node a\u2029x", "node " + "x".repeat(496)].map(c => shell(c, c)),
@@ -123,6 +123,10 @@ it.each(rows)("describes the complete suggestion or none: %s",
     expect(offerFor(tool, input, options)?.public.allows).toEqual(expected);
   });
 
+it("makes no offer for a directory that cannot be resolved", () => {
+  expect(() => offerFor("Read", {},
+    { suggestions: [add(read(join(root, "missing")))] })).toThrow();
+});
 it.each(unsupported)("independently rejects %s at application", toolName => {
   expect(() => sessionUpdate([prefix, { toolName,
     ruleContent: command }])).toThrow();

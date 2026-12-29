@@ -47,7 +47,7 @@ function describe(tool: string, command: unknown,
   // A literal star in the submitted command becomes a pattern in a rule.
   if (text === command.trim()) {
     const args = text.replace(/['"\\]/g, "").trim().split(/\s+/).slice(1);
-    if (/^[A-Za-z_]\w*=/.test(text) || text.includes("*") ||
+    if (/^[A-Za-z_]\w*\+?=/.test(text) || text.includes("*") ||
       args.includes("-") || !args.some(arg => !arg.startsWith("-"))) {
       return null;
     }

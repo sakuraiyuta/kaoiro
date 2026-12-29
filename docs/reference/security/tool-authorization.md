@@ -34,7 +34,7 @@ The structural type for permission configurations is `PermissionConfiguration` i
   Bash and Monitor may suggest Bash or Read rules. Read, WebFetch and
   WebSearch may suggest only their own rules. An exact Bash rule must
   match the trimmed command, have a non-option argument and contain
-  neither a lone `-` argument nor a star. Leading assignments (`NAME=…`)
+  neither a lone `-` argument nor a star. Leading assignments (`NAME=…`, `NAME+=…`)
   disqualify exact rules. The argument check strips quotes and backslashes
   before splitting on whitespace. A prefix must end with a space
   and a single star and differ from the command. The operator sees the
