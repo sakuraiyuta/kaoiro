@@ -920,6 +920,11 @@ for (const ja of [false, true]) {
       const dock = page.locator(".permission-dock");
       const box = dock.getByRole("checkbox");
       const allow = dock.locator(".allow");
+      // Allow waits after a request appears and after each press.
+      const pressAllow = async () => {
+        await expect(allow).toHaveAttribute("aria-disabled", "false");
+        await allow.click();
+      };
       const deny = dock.locator(".deny");
       await expect(dock).toBeVisible();
       const once = await dock.innerText();
@@ -968,7 +973,7 @@ for (const ja of [false, true]) {
       const bottom = await allow.evaluate(b => b.getBoundingClientRect().bottom);
       expect(bottom).toBeLessThanOrEqual(
         await handle.evaluate(h => h.getBoundingClientRect().top));
-      await allow.click();
+      await pressAllow();
       const decisions = () => sent.filter(d => d.event === "permission_decision")
         .map(d => d.payload);
       const base = { agent_id: agentId, version: "0", request_id: "one" };
@@ -976,7 +981,7 @@ for (const ja of [false, true]) {
       await expect.poll(decisions).toEqual([one]);
       // An acknowledged relay may have been ignored by the wrapper.
       await box.uncheck();
-      await allow.click();
+      await pressAllow();
       await box.check();
       await deny.click();
       const first = [one, { ...base, allow: true }, { ...base, allow: false }];
@@ -992,14 +997,14 @@ for (const ja of [false, true]) {
         : /Applies to this agent .*This command: node script/);
       await expect(box).not.toBeChecked();
       await box.check();
-      await allow.click();
+      await pressAllow();
       const two = { ...one, request_id: "two", remember: ids.two };
       await expect.poll(decisions).toEqual([...first, two]);
       update("one", prefix, directory);
       await expect(list).toHaveCount(2);
       await expect(box).not.toBeChecked();
       await box.check();
-      await allow.click();
+      await pressAllow();
       await expect.poll(decisions).toEqual([...first, two, one]);
       update("three", { tool: "WebFetch", match: "domain", value: "a.test" });
       await expect(list).toHaveText([ja ? "a.test の page を取得する事" : "Fetching pages on a.test"]);
