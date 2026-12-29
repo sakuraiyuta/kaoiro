@@ -2,7 +2,7 @@
 title: Accept a standalone trial
 description: Test a trial candidate or a published trial, with an agent doing everything except the sign-ins.
 status: implemented
-last_updated: 2026-12-25
+last_updated: 2026-12-29
 ---
 
 # Accept a standalone trial
@@ -33,7 +33,7 @@ and correct this page:
 
 | Who | What |
 | --- | --- |
-| Operator | Says when to start and agrees to the removal at the end, in one answer. Runs the first setup in their own terminal: the shared folder, every consent, the engines, the sign-ins and the key. Makes a Mac or Windows computer reachable. Revokes keys and permissions at the providers. Opens the Windows entry when that is part of the test |
+| Operator | Says when to start, and agrees to any extra messages and to the removal at the end, in one answer. Runs the first setup in their own terminal: the shared folder, every consent, the engines, the sign-ins and the key. Makes a Mac or Windows computer reachable. Revokes keys and permissions at the providers. Opens the Windows entry when that is part of the test |
 | Attendant | Checks, installs, starts and stops the trial, uses the dashboard, removes the trial, compares the computer before and after, and records the result |
 
 Rules for the attendant:
@@ -43,9 +43,12 @@ Rules for the attendant:
   operator answers.
 - A rehearsal without an account is different: the attendant may answer the
   questions, must stop before the first sign-in, and removes everything at once.
-- **Send only the messages on this page**: at most two for each engine on each
-  computer, three for Claude Code when its approvals are checked, and one with a
-  Gemini API key. Ask the operator before sending more.
+- **Send only the messages on this page.** The usual limit is two for each
+  engine on each computer, three for Claude Code when its approvals are checked,
+  and one with a Gemini API key. If the chosen checks need more, ask for the
+  extra messages in the one question that starts the test
+  ([Before the day](#before-the-day)). Ask the operator before sending more than
+  that.
 - Allow a request only after reading all of it, and only if it is exactly the
   action that the message asked for, with nothing added. Deny anything else,
   also a request whose input is not shown in full, and report it.
@@ -58,10 +61,10 @@ Rules for the attendant:
 | Check | When |
 | --- | --- |
 | **Change of version**: from the newest published trial to the candidate. A reply comes without signing in again, and the agent remembers the word | Every candidate, on Linux |
-| **New installation**: each engine signs in and replies once, one agent asks another, and removal leaves nothing | Every candidate, on a Mac. On Linux instead if only the amd64 images changed |
-| **Approvals**: refusing has no effect, and allowing has | For an engine whose version or approval code changed |
+| **Sign-ins and approvals**: each engine signs in. For each engine, one request is refused and has no effect, and one is allowed and has, which also counts as that engine's reply. Claude Code asks Codex and gets the reply | Every candidate, on Linux |
+| **New installation**: each engine signs in and replies once, Claude Code asks Codex and gets the reply, and removal leaves nothing. Approvals and keys are not repeated here | Every candidate, on a Mac. On Linux instead if only the amd64 images changed |
 | **Gemini API key** for Antigravity, which costs money | If Antigravity's version or the code for the key changed |
-| **Claude Console sign-in**, which costs money: the operator chooses it in setup, an agent replies once, the sign-in is still there after the containers were created again, the use shows up in the Console and not in a plan, and signing out works | Once. It must pass before a release offers this choice ([issue #1869](https://github.com/sakuraiyuta/kaoiro/issues/1869)). If it fails, stop: the operator decides again |
+| **A new sign-in method that costs money**: the Claude Console sign-in, or an API key for Codex, Grok or Muse Code. The operator chooses it in setup, an agent replies once, the method is still there after the containers were created again, the use is billed to that method and not to a plan, and removing it works. Follow the steps on that engine's page | Once for each method, on Linux. It must pass before a release offers that method ([issue #1869](https://github.com/sakuraiyuta/kaoiro/issues/1869), [issue #1870](https://github.com/sakuraiyuta/kaoiro/issues/1870), [issue #1871](https://github.com/sakuraiyuta/kaoiro/issues/1871), [issue #1872](https://github.com/sakuraiyuta/kaoiro/issues/1872)). If it fails, stop: the operator decides again |
 | **Muse Code's Contributor mode**: what Muse Code shows as its state for each of the two answers, with a signed-in subscription | Once, before the first release that asks for it ([issue #1873](https://github.com/sakuraiyuta/kaoiro/issues/1873)) |
 | **Windows** | If the launcher, `compose.yaml`, the Windows entry or the download commands changed. Best with the published trial |
 
@@ -82,8 +85,10 @@ other engines are not part of this test.
 
    > The test of `<version>` on `<computer>` with `<engines>` can start on
    > `<day>`. You run one command, answer its questions and sign in, about five
-   > minutes for five engines. May I sign out and remove the trial when the test
-   > ends? This deletes its sign-ins and conversations.
+   > minutes for five engines. The checks need up to `<number>` messages for
+   > `<engine>`, more than the usual limit. May I send them, and may I sign out
+   > and remove the trial when the test ends? Removing it deletes its sign-ins
+   > and conversations.
 
 4. Give the operator one short page in their language: the start command, the
    shared folder to type, the engines to choose and how to answer. Take the

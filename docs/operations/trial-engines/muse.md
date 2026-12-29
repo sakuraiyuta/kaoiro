@@ -2,7 +2,7 @@
 title: Muse in the standalone trial
 description: Muse's settings and folder trust in the trial, its data use, what we measured and the limits of those tests.
 status: provisional
-last_updated: 2026-12-25
+last_updated: 2026-12-29
 related: [standalone-trial, muse-acp]
 ---
 
@@ -19,8 +19,8 @@ related: [standalone-trial, muse-acp]
   leaves it on, and 2 turns it off. You can use Muse with either answer.
   - Left on: the judge can let an action go ahead, or refuse it, without a
     request to you. We cannot list in advance what it approves, and what it
-    approves can change without a new version of Muse. We tested with a fake
-    judge only, never with the real one
+    approves can change without a new version of Muse. The trial's own tests
+    used a fake judge only, never the real one
     ([what we saw](#through-the-trial-with-the-judge-on-2026-12-21)).
   - Turned off: kaoiro starts Muse with `MUSE_DISABLE_APPROVAL_JUDGE=1`. In
     our test the judge then received nothing and the same actions asked you.

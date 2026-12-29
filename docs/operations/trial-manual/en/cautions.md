@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-25
+last_updated: 2026-12-29
 ---
 
 # Points to note
@@ -71,6 +71,13 @@ Note that there is more than the shared folder.
   something can cost more than your plan.
 - If the shared folder contains Claude settings, a key or address in them can be
   used instead of your sign-in. A new, empty folder has no such settings.
+
+## The download
+
+- The check after the download ([step 3](03-download.md)) only finds a damaged
+  file. The `.sha256` file that it uses comes from the same address as the
+  trial. It does not prove who published the file, and the download has no
+  signature.
 
 ## More detail
 
