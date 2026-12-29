@@ -151,10 +151,12 @@ turn** ([ADR-0035](../../adr/0035-codex-model-catalog-and-mid-session-switch.md)
 - `ext.effective` (phase 16) also carries the **current effective model/effort**
   during the session, promoting pending values at the next turn boundary and
   retaining them on subsequent `state_change` events.
-- `ext.effort_reset?: boolean` — when the old effort is not in the new model's
-  `effort_levels`, report that it was reset to `default_effort` instead of
-  silently downgrading ([ADR-0035](../../adr/0035-codex-model-catalog-and-mid-session-switch.md)).
-  UI states that the old effort was unavailable.
+- `ext.effort_reset?: boolean` — reports that the wrapper will resolve a
+  default effort because the catalog excludes the selected effort. This
+  applies when switching models, restoring an incompatible selection, or
+  retrying a failed first turn after a fresh launch. UI states that the old
+  effort was unavailable. See [Codex settings](../engines/codex-app-server-settings.md)
+  for the retry behavior.
 - `ext.switch_error?: {kind: "model" | "effort" | "permission_mode", requested: string, reason: string, rolled_back_to?: string}` — one-shot report when the post-switch turn
   fails loudly (400/404, etc.); clear it at the next turn boundary (one stamp,
   ADR-0035 F3). `rolled_back_to` is the previous pinned last-known-good value
@@ -166,6 +168,9 @@ turn** ([ADR-0035](../../adr/0035-codex-model-catalog-and-mid-session-switch.md)
   from every other reason. `permission_mode` reports a mode that Claude Code
   refused; it is sent at once, `rolled_back_to` is the mode still in place, and
   the server keeps the refused choice for the next launch.
+
+  Codex reports a failure using only startup selections as a turn failure.
+  `switch_error` describes a failed operator switch.
 
 **Operator drift filter for `resume_drift`** (phase-16 addendum, [ADR-0035](../../adr/0035-codex-model-catalog-and-mid-session-switch.md) F2): do not include
 model/effort changes intentionally made by an operator mid-session (intentional

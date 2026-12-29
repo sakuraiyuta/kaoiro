@@ -12,7 +12,12 @@ export const appServerHostConfig: WrapperConfig = { agent_id: "host-app", person
   server_url: "ws://unused", model: "gpt-5.6-sol", effort: "high", codex_auth_mode: "chatgpt", codex_chatgpt_plan: "plus" };
 
 export function appServerHostFixture(overrides: Partial<CodexHostOptions> = {}, launch = appServerHostConfig, omitBackend = false,
-  options: { autoRun?: boolean; threadId?: string; onTurnStart?: (request: RpcObject, number: number) => void } = {}) {
+  options: {
+    autoRun?: boolean;
+    threadId?: string;
+    threadEffort?: string | null;
+    onTurnStart?: (request: RpcObject, number: number) => void;
+  } = {}) {
   const threadId = options.threadId ?? "thread";
   const child = new EventEmitter() as ChildProcessWithoutNullStreams;
   const stdout = new PassThrough(), stderr = new PassThrough(), sent: RpcObject[] = [];
@@ -29,7 +34,14 @@ export function appServerHostFixture(overrides: Partial<CodexHostOptions> = {}, 
   const stdin = new Writable({ write(chunk, _encoding, cb) {
     const request = JSON.parse(String(chunk)) as RpcObject;sent.push(request);
     if (request.method === "initialize") reply(request, { userAgent: "test/0.153.4" });
-    if (request.method === "thread/start" || request.method === "thread/resume") reply(request, { thread: { id: threadId }, model: "gpt-5.6-sol", reasoningEffort: "medium" });
+    if (request.method === "thread/start" || request.method === "thread/resume") {
+      reply(request, {
+        thread: { id: threadId },
+        model: "gpt-5.6-sol",
+        reasoningEffort: options.threadEffort === undefined
+          ? "medium" : options.threadEffort,
+      });
+    }
     if (request.method === "account/rateLimits/read") send({ id: request.id, error: { code: -32600, message: "no account" } });
     if (request.method === "config/read") void (holdConfig ?? Promise.resolve()).then(() => reply(request, { config: { model_reasoning_effort: "low" } }));
     if (request.method === "thread/read") void (holdHistory ?? Promise.resolve()).then(() => reply(request, invalidHistory ? {} : {

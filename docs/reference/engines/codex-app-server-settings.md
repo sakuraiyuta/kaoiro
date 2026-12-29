@@ -57,6 +57,20 @@ previous successful model/effort; default intent resolves again. Unknown
 baseline/default fails with `default_effort_unavailable`, without exposing raw
 RPC errors.
 
+Before the first successful turn, the Host retains explicit model and effort
+selections from launch or restore through a failed attempt. The next turn
+uses those selections unless an operator switch takes precedence. If the
+selected model's catalog entry excludes the explicit effort, a fresh launch
+tries the selection once and uses default-effort resolution after failure.
+A restored incompatible effort uses default-effort resolution from the first
+attempt. A failed reset keeps that resolution in effect for the next turn.
+This decision uses the kaoiro catalog loaded at launch. A value omitted from
+that catalog may still work in Codex, and an unrelated first-turn failure
+can trigger the default in this case. Without a model row or effort list,
+the explicit choice stays in force. Default resolution still prefers the
+configured effort from `config/read`, which may also fail on this model.
+An explicit operator effort can override the default on a usable thread.
+
 ## Runtime admission
 
 The owner of the hook below is [AppServerHostRuntime](../../architecture/codex-backends.md).

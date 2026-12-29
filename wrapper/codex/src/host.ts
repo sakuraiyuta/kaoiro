@@ -446,7 +446,7 @@ export class CodexHost implements EngineAdapter {
   }
   #appRuntime: AppServerHostRuntime | null = null;
   #appTurnToken: string | null = null;
-  #appFirstDispatch = true;
+  #startupSettingsUncommitted = true;
   #appFailure: unknown = null;
   #historyJob: AppServerHistoryJob | null = null;
   readonly #now: () => string;
@@ -456,12 +456,10 @@ export class CodexHost implements EngineAdapter {
   #model: string | null;
   #modelPending: string | null = null;
   #modelLastGood: string | null = null;
-  #modelLastGoodSource: ModelSource | null = null;
   #modelSource: ModelSource | null;
   #effort: string | null;
   #effortPending: string | null = null;
   #effortLastGood: string | null = null;
-  #effortLastGoodSource: ModelSource | null = null;
   #effortResetPending = false;
   #effortResetOnce = false;
   #switchErrorOnce: SwitchErrorExt | null = null;
@@ -649,13 +647,9 @@ export class CodexHost implements EngineAdapter {
     // Scope: RESUME PATH ONLY (`#resumeSnapshot !== null`). Fresh spawn
     // must retain the pre-Phase-23 behaviour — an operator-picked
     // incompatible effort passes through to the SDK unchanged, and the
-    // SDK's own error / the existing switch_error rollback in
-    // `#finishTurn` handles the mismatch. Widening the reset to fresh
-    // spawn would silently override a launch-time choice that the
-    // dashboard never explicitly asked to reset (藤 R1 must-fix).
-    // Model absence / catalog entry without effort_levels → SDK 委任
-    // (unchanged): the SDK's own error path handles a genuine mismatch,
-    // covered by the existing switch_error rollback in #finishTurn.
+    // turn result reports any failure. #finishTurn recalculates the reset
+    // for the next attempt if the startup effort is absent from the model's
+    // catalog levels.
     if (
       this.#resumeSnapshot !== null &&
       this.#model !== null &&
@@ -1516,7 +1510,7 @@ export class CodexHost implements EngineAdapter {
         snapshot: () => {
           // The runtime rechecks this snapshot just before dispatch.
           // A startup effort uses the same wire field as a pending switch.
-          effortFromStartup = this.#appFirstDispatch &&
+          effortFromStartup = this.#startupSettingsUncommitted &&
             this.#effortPending === null && !this.#effortResetPending &&
             this.#effortSource !== "default" && this.#effort !== null;
           pending = { model: this.#modelPending,
@@ -1530,7 +1524,7 @@ export class CodexHost implements EngineAdapter {
         },
         onDispatch: (attempt, identity) => {
           this.#contextMeter.begin(identity.threadId, turnToken, attempt.prepared.model ?? runtime.baseline?.model ?? null);
-          this.#appFirstDispatch = false;started = true;
+          started = true;
           this.#activeTurnToken = turnToken;this.#activeTurnConversationIds = conversationIds;
           this.#bridgeTurnApproval = attempt.bridgeApproval === null
             ? null : { token: turnToken, approval: attempt.bridgeApproval };
@@ -1583,9 +1577,9 @@ export class CodexHost implements EngineAdapter {
       const baseline = runtime.baseline;
       if (settingsCommitted && baseline) {
         this.#model = this.#modelLastGood = baseline.model;
-        this.#modelSource ??= "default";this.#modelLastGoodSource = this.#modelSource;
+        this.#modelSource ??= "default";
         this.#effort = this.#effortLastGood = baseline.effort;
-        this.#effortSource = this.#effortLastGoodSource = baseline.effortIntent === "default" ? "default" : (this.#effortSource ?? "config");
+        this.#effortSource = baseline.effortIntent === "default" ? "default" : (this.#effortSource ?? "config");
       }
       this.#contextMeter.finish(completion.identity, settingsCommitted, this.#model);
       if (terminal.status === "completed" && this.#sessionId !== null) {
@@ -2097,19 +2091,19 @@ export class CodexHost implements EngineAdapter {
         this.#operatorSwitchedFields.add("effort_source");
       }
       this.#modelLastGood = this.#model;
-      this.#modelLastGoodSource = this.#modelSource;
       this.#effortLastGood = this.#effort;
-      this.#effortLastGoodSource = this.#effortSource;
       if (this.#modelPending === attempted.model) this.#modelPending = null;
       if (this.#effortResetPending === attempted.effortReset) {
         this.#effortResetPending = false;
       }
       this.#switchErrorOnce = null;
+      this.#startupSettingsUncommitted = false;
       return;
     }
 
     const kind = attempted.model !== null ? "model" : "effort";
-    const requested = attempted.model ?? attempted.effort;
+    const requested = attempted.model ??
+      (attempted.effortFromStartup ? null : attempted.effort);
     if (requested !== null) {
       const rolledBackTo =
         kind === "model" ? this.#modelLastGood : this.#effortLastGood;
@@ -2120,14 +2114,18 @@ export class CodexHost implements EngineAdapter {
         ...(rolledBackTo === null ? {} : { rolled_back_to: rolledBackTo }),
       };
     }
-    if (requested !== null) {
-      this.#model = this.#modelLastGood;
-      this.#modelSource = this.#modelLastGoodSource;
-      this.#effort = this.#effortLastGood;
-      this.#effortSource = this.#effortLastGoodSource;
-    }
     if (this.#modelPending === attempted.model) this.#modelPending = null;
-    if (this.#effortResetPending === attempted.effortReset) {
+    if (this.#startupSettingsUncommitted && this.#effortPending === null &&
+        this.#effortSource !== "default") {
+      const model = this.#modelPending ??
+        (this.#modelSource === "default" ? null : this.#model);
+      const levels = this.#catalog
+        .find((entry) => entry.value === model)?.effort_levels;
+      const reset = this.#effort !== null && levels !== undefined &&
+        !levels.includes(this.#effort);
+      this.#effortResetOnce ||= reset && !this.#effortResetPending;
+      this.#effortResetPending = reset;
+    } else if (this.#effortResetPending === attempted.effortReset) {
       this.#effortResetPending = false;
     }
   }

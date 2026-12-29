@@ -183,7 +183,10 @@ it("projects logs and one result, and reports only progress for valid plans", as
 });
 
 it("keeps queued text after token-fenced interrupt and omits the reset-authorizing terminal", async () => {
-  const f = fixture();await f.host.send("A", undefined, [], "A");await f.host.send("B", undefined, [], "B");await f.until(1);
+  const f = fixture({ effortSource: "launch" });
+  await f.host.send("A", undefined, [], "A");
+  await f.host.send("B", undefined, [], "B");
+  await f.until(1);
   expect(f.host.requestInterruptForTurn("wrong")).toBe(false);
   expect(f.host.requestInterruptForTurn("A")).toBe(true);
   await f.until(2);expect(f.ends.mock.calls[0]?.[0]).toMatchObject({ error: { reason: "watchdog_interrupted" }, abandoned: "watchdog_interrupt" });
@@ -191,6 +194,9 @@ it("keeps queued text after token-fenced interrupt and omits the reset-authorizi
   expect(f.logs.find(e => e.type === "result")?.payload).toMatchObject({
     is_error: true, error_subtype: "watchdog_interrupted",
   });
+  expect(f.turns()[1]?.params).toMatchObject({ effort: "high" });
+  expect(f.host.statusSnapshot())
+    .toMatchObject({ effort: "high", effort_source: "launch" });
   expect(f.host.requestInterruptForTurn("A")).toBe(false);f.terminal();
 });
 
@@ -239,6 +245,132 @@ it("keeps an unattributed SDK interruption generic", async () => {
   });
   expect(f.logs.find(e => e.type === "result")?.payload.error_subtype)
     .toBe("interrupted");
+});
+
+it.each([
+  { label: "fresh terminal failure", resume: false, prepare: false },
+  { label: "fresh preparation failure", resume: false, prepare: true },
+  { label: "resumed terminal failure", resume: true, prepare: false },
+])("keeps launch settings after a $label even if thread effort is null",
+  async ({ resume, prepare }) => {
+    const launchSettings = {
+      model: config.model!,
+      model_source: "launch",
+      effort: "high",
+      effort_source: "launch",
+    } as const;
+    const f = fixture({
+      modelSource: launchSettings.model_source,
+      effortSource: launchSettings.effort_source,
+      ...(resume ? {
+        resumeSessionId: "thread",
+        resumeSnapshot: launchSettings,
+      } : {}),
+    }, config, false, { threadEffort: null });
+    if (prepare) {
+      vi.spyOn(AppServerSession.prototype, "startProjectedTurn")
+        .mockRejectedValueOnce(new AppServerSettingsError("invalid_settings"));
+    }
+
+    await f.host.send("first");
+    if (!prepare) {
+      await f.until(1);
+      f.terminal("failed");
+    }
+    await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(1));
+    expect(f.host.statusSnapshot()).toMatchObject(launchSettings);
+    expect(f.states.some((state) => state.ext?.switch_error)).toBe(false);
+    expect(f.ends.mock.calls[0]?.[0].error).toBeDefined();
+    expect(f.sent.find((call) => call.method ===
+      (resume ? "thread/resume" : "thread/start"))?.params)
+      .toMatchObject({ model: launchSettings.model });
+
+    await f.host.send("second");
+    await f.until(prepare ? 1 : 2);
+    expect(f.turns().at(-1)?.params).toMatchObject({ effort: "high" });
+    if (!prepare) {
+      expect(f.turns().at(-1)?.params)
+        .toMatchObject({ model: launchSettings.model });
+    }
+    f.terminal();
+    await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(2));
+    expect(f.host.statusSnapshot()).toMatchObject(launchSettings);
+    expect(f.host.statusExtSnapshot().effective).toMatchObject(launchSettings);
+  },
+);
+
+it.each([false, true])(
+  "retries the reset of an incompatible saved effort (before dispatch: %s)",
+  async (prepare) => {
+    const f = fixture({
+      modelSource: "launch",
+      effortSource: "launch",
+      resumeSessionId: "thread",
+      resumeSnapshot: { effort: "xlow", effort_source: "launch" },
+    }, { ...config, effort: "xlow" });
+    if (prepare) {
+      vi.spyOn(AppServerSession.prototype, "startProjectedTurn")
+        .mockRejectedValueOnce(new AppServerSettingsError("invalid_settings"));
+    }
+
+    await f.host.send("first");
+    if (!prepare) {
+      await f.until(1);
+      expect(f.turns()[0]?.params).toMatchObject({ effort: "low" });
+      f.terminal("failed");
+    }
+    await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(1));
+    await f.host.send("second");
+    await f.until(prepare ? 1 : 2);
+    expect(f.turns().at(-1)?.params).toMatchObject({ effort: "low" });
+    f.terminal();
+    await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(2));
+    expect(f.host.statusSnapshot())
+      .toMatchObject({ effort: "low", effort_source: "default" });
+  },
+);
+
+it("uses the default after a fresh startup effort fails and is not in the catalog", async () => {
+  const f = fixture({ effortSource: "launch" }, { ...config, effort: "xlow" });
+  await f.host.send("first");
+  await f.until(1);
+  expect(f.turns()[0]?.params).toMatchObject({ effort: "xlow" });
+  f.terminal("failed");
+  await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(1));
+  expect(f.states.some((state) => state.ext?.effort_reset)).toBe(true);
+
+  await f.host.send("second");
+  await f.until(2);
+  expect(f.turns()[1]?.params).toMatchObject({ effort: "low" });
+  f.terminal();
+  await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(2));
+  expect(f.host.statusSnapshot())
+    .toMatchObject({ effort: "low", effort_source: "default" });
+});
+
+it("keeps a catalog-supported startup effort through failures until switched", async () => {
+  const f = fixture({ effortSource: "launch" });
+  await f.host.setEffort("low");
+  for (const [index, effort] of ["low", "high", "high"].entries()) {
+    await f.host.send("try");
+    await f.until(index + 1);
+    expect(f.turns()[index]?.params).toMatchObject({ effort });
+    f.terminal("failed");
+    await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(index + 1));
+    expect(f.host.statusSnapshot())
+      .toMatchObject({ effort: "high", effort_source: "launch" });
+  }
+  expect(f.states.flatMap((state) => state.ext?.switch_error ?? []))
+    .toEqual([{ kind: "effort", requested: "low", reason: "turn_failed" }]);
+
+  await f.host.setEffort("medium");
+  await f.host.send("switched");
+  await f.until(4);
+  expect(f.turns()[3]?.params).toMatchObject({ effort: "medium" });
+  f.terminal();
+  await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(4));
+  expect(f.host.statusSnapshot())
+    .toMatchObject({ effort: "medium", effort_source: "config" });
 });
 
 it.each(["completed", "failed"])(
@@ -338,11 +470,8 @@ it.each(["completed", "failed"])(
     await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(1));
     const ext = f.host.statusExtSnapshot();
     expect(ext.pending_effort).toBe("high");
-    if (status === "completed") {
-      expect(ext).toMatchObject({ effort: "high", effort_source: "launch" });
-    } else {
-      expect(f.states.some(e => e.ext?.switch_error)).toBe(true);
-    }
+    expect(ext).toMatchObject({ effort: "high", effort_source: "launch" });
+    expect(f.states.some(e => e.ext?.switch_error)).toBe(false);
 
     await f.host.send("second");
     await f.until(2);
@@ -376,7 +505,7 @@ it("drops an explicit effort switch whose turn failed", async () => {
 
   await f.host.send("third");
   await f.until(3);
-  expect(f.turns()[2]?.params).not.toMatchObject({ effort: "low" });
+  expect(f.turns()[2]?.params).toMatchObject({ effort: "high" });
 });
 
 it("credits a same-value switch before dispatch to config", async () => {
@@ -408,8 +537,7 @@ it("keeps a switch queued during rejected startup preparation", async () => {
   }
   await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(1));
   expect(f.host.statusExtSnapshot().pending_effort).toBe("high");
-  expect(f.states.some(e =>
-    e.ext?.switch_error?.reason === "invalid_settings")).toBe(true);
+  expect(f.states.some(e => e.ext?.switch_error)).toBe(false);
 });
 
 it("resets an incompatible restored effort to the default source", async () => {
@@ -635,7 +763,8 @@ it("keeps the turn running when the input handoff callback throws", async () => 
 });
 
 it("marks only the active turn's outcome unknown when the app-server ends after turn/start was written", async () => {
-  const f = fixture();f.startReply = "exit";
+  const f = fixture({ modelSource: "launch", effortSource: "launch" });
+  f.startReply = "exit";
   await f.host.send("A", undefined, [], "A");await f.host.send("B", undefined, [], "B");
   await vi.waitFor(() => expect(f.ends).toHaveBeenCalledTimes(2));
   const ended = (token: string) => f.ends.mock.calls.map(([info]) => info).find(info => info.turnToken === token)!;
@@ -644,6 +773,10 @@ it("marks only the active turn's outcome unknown when the app-server ends after 
   expect(ended("B")).not.toHaveProperty("handoff");
   expect(ended("B").error).toBeDefined();
   expect(ended("B").error).not.toHaveProperty("reason");
+  expect(f.host.statusSnapshot()).toMatchObject({
+    model: config.model, model_source: "launch",
+    effort: "high", effort_source: "launch",
+  });
 });
 
 it("does not mark the outcome unknown when turn/start is rejected, skipped or succeeds", async () => {
