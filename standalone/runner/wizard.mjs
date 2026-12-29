@@ -6,7 +6,7 @@ import {
   inspect, keyPath, leftovers, publish, readHidden, remove, UnsafeKeyFile,
   usable,
 } from "./apikey.mjs";
-import { choose, confirm, enter, interrupted } from "./ask.mjs";
+import { choose, confirm, enter, forgetTyped, interrupted } from "./ask.mjs";
 import {
   antigravityMethods, choiceLine, choices, engines, sharedFolder,
 } from "./engines.mjs";
@@ -228,6 +228,7 @@ function reportLeftovers(id) {
 // so that lines pasted after it are never shown. EOF and Ctrl-C stop like a
 // question.
 async function enterKey(id, replaces) {
+  if (id) forgetTyped();
   show(t("keyPage", id, replaces) + "\n");
   const key = question(t("keyPrompt", id)) + " ";
   process.stdout.write(key);
@@ -263,6 +264,8 @@ function saveKey(bytes) {
 // Whether the user keeps the saved key. Otherwise a new one replaces it, or
 // setup stops, after `removal` if the user wants the key removed.
 async function keepKey(id, removal) {
+  // A key pasted too early must not become the answer, which is shown.
+  if (id !== "antigravity") forgetTyped();
   say(t("keySaved", id));
   if (await confirm(t("keyKeep"), true)) return true;
   if (!await confirm(t("keyReplace"), true)) {
@@ -311,8 +314,7 @@ function named(stderr, states) {
 // "expired" for an account that must sign in again, "key", "broken" for a key
 // that cannot be used, or "both". Anything else is "unknown".
 const saved = {
-  codex() {
-    const { status, stderr } = quiet("codex", "login", "status");
+  codex({ status, stderr }) {
     const found = named(stderr, {
       none: line => line === "Not logged in",
       account: line => line === "Logged in using ChatGPT",
@@ -324,9 +326,8 @@ const saved = {
       ? "unknown" : found;
   },
   // `whoami` knows the sign-in alone, which Grok prefers to a key.
-  grok() {
-    const account = answerJson(quiet("grok", "whoami", "--format", "json"))
-      ?.isAuthenticated;
+  grok(child) {
+    const account = answerJson(child)?.isAuthenticated;
     if (typeof account !== "boolean") return "unknown";
     if (inspect(savedFile.grok) === "absent") {
       return account ? "account" : "none";
@@ -334,8 +335,7 @@ const saved = {
     return account ? "both" : usable(savedFile.grok) ? "key" : "broken";
   },
   // Without a network, a sign-in answers "(transient)", which is unknown.
-  muse() {
-    const child = quiet("muse", "usage", "--json");
+  muse(child) {
     if (child.status === 0) return museAnswer(answerJson(child));
     const refused = "muse usage: usage refresh failed ";
     return child.status !== 1 ? "unknown" : named(child.stderr, {
@@ -361,11 +361,26 @@ function museAnswer(usage) {
     !Array.isArray(allowance) ? "account" : "unknown";
 }
 
+const statusArgs = {
+  codex: ["login", "status"], grok: ["whoami", "--format", "json"],
+  muse: ["usage", "--json"],
+};
+
+// Whether the program succeeded. Of a failure only the status is shown.
+function succeeded(id, [command], status) {
+  if (status === 0) return true;
+  console.error(`standalone-runner: ${id} ${command} ended with ${status}`);
+  return false;
+}
+
 // The program would follow a link and write to its target, so a file that is
 // not a private one stops setup before the program runs.
 function look({ id }) {
   if (inspect(savedFile[id]) === "unsafe") unsafeKey(savedFile[id], id);
-  return saved[id]();
+  const child = quiet(id, ...statusArgs[id]);
+  const found = saved[id](child);
+  if (found === "unknown") succeeded(id, statusArgs[id], child.status);
+  return found;
 }
 
 const unsure = ({ id }) => stop(t("unsure", id));
@@ -373,11 +388,8 @@ const unsure = ({ id }) => stop(t("unsure", id));
 // Run the program's command that saves or removes, without showing its output:
 // it can name the account or a part of the key.
 async function silent(id, args, input = "") {
-  const status = await official([id, ...args], { input, stdio: "pipe" });
-  if (status !== 0) {
-    console.error(`standalone-runner: ${id} ${args[0]} ended with ${status}`);
-  }
-  return status === 0;
+  return succeeded(id, args,
+    await official([id, ...args], { input, stdio: "pipe" }));
 }
 
 // Remove what is saved. Setup goes on only when nothing is left.
@@ -385,9 +397,19 @@ async function clear(engine, now) {
   const own = engine.id === "grok";
   if ((!own || ["account", "both"].includes(now)) &&
       !await silent(engine.id, ["logout"])) unsure(engine);
-  if (own) remove(home, "grok");
+  try {
+    if (own) remove(home, "grok");
+  } catch {
+    unsure(engine);
+  }
   if (look(engine) !== "none") unsure(engine);
 }
+
+// The programs can take seconds before the prompt for a key and after it. A
+// key pasted meanwhile must not show, so only the questions show what is
+// typed. The terminal still turns a Ctrl-C into a signal, which raw mode would
+// not. Node restores the terminal when setup ends early.
+const echo = on => run([0], "stty", [on ? "echo" : "-echo"]);
 
 const saveArgs = {
   codex: ["login", "--with-api-key"],
@@ -610,10 +632,17 @@ while (run([0, 1], entry, ["acquire"]) !== 0) {
 // The heading and number come from here, so every path of an engine's step
 // shows them once, including a saved key that is kept.
 for (const { engine, answers } of chosen) {
+  const byKey = keyed(engine, answers);
+  const unseen = byKey && engine.id !== "antigravity";
+  if (unseen) echo(false);
   open(steps.label("signin:" + engine.id) + " " +
-    (keyed(engine, answers) ? t("keyHeading", engine.id)
+    (byKey ? t("keyHeading", engine.id)
       : t("signInHeading", engine.name)));
   await signIns[engine.id](engine, answers);
+  if (unseen) {
+    forgetTyped();
+    echo(true);
+  }
 }
 
 // The names of what each yes and each answer stands for, in one replacement.
