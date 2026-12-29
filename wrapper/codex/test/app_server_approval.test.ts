@@ -183,6 +183,30 @@ describe("ApprovalRouter", () => {
     expect(transitions.map(t => `${t.from}.${t.event}>${t.to}`)).toEqual(["absent.R>pending", "pending.D>replied", "replied.S>replied"]);
   });
 
+  it("requires a separate decision for an unsandboxed retry of the same item", () => {
+    const { router, broker, slots } = routerRig();
+    const c = channel();
+    const facts = { boundThreadId: "th", owner: owner({ approvalPolicy: "untrusted" }) };
+    const command = { command: "touch ../target", itemId: "same-item" };
+    router.receive(raw(0, command), c, facts);
+    expect(slots.at(-1)).toMatchObject({ request_id: "req-1" });
+    broker.resolve({ request_id: "req-1", allow: true });
+    router.resolved("n:0");
+    expect(c.writes).toEqual([{ id: 0, result: { decision: "accept" } }]);
+
+    router.receive(raw(1, { ...command, approvalId: "opaque-retry" }), c, facts);
+    expect(slots.at(-1)).toMatchObject({
+      request_id: "req-2", input: { approval_id: "opaque-retry" },
+    });
+    broker.resolve({ request_id: "req-1", allow: true });
+    expect(c.writes).toHaveLength(1);
+    broker.resolve({ request_id: "req-2", allow: false });
+    expect(c.writes).toEqual([
+      { id: 0, result: { decision: "accept" } },
+      { id: 1, result: { decision: "decline" } },
+    ]);
+  });
+
   it("maps an operator deny to decline and a deadline to decline", async () => {
     vi.useFakeTimers();
     try {

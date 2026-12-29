@@ -1,0 +1,18 @@
+{
+  "version": "0.180.0",
+  "native_version": "codex-cli 0.180.0",
+  "native_sha256": "046cfe6da4cb02263537141873d63f8a7b457062aabc4a47d99a08c37ccec51b",
+  "fixture_sha256": "cb040ea612515bd190efe6fce64770f2c5681aadb02bc99b1bd3c6ac4d8c957a",
+  "initialize": {
+    "userAgent": "codex_pin_capture/0.180.0 (Debian 13.0.0; x86_64) unknown (codex_pin_capture; 1)",
+    "codexHome": "<scratch>/home",
+    "platformFamily": "unix",
+    "platformOs": "linux"
+  },
+  "capture_command": "python3 -u - < approval-capture.py",
+  "captured_at": "2026-12-29T09:52:09.594652+00:00",
+  "auth_method": "local provider; no credentials",
+  "experimental_api": true,
+  "outside_file_absent": true,
+  "provider_requests": 2
+}
