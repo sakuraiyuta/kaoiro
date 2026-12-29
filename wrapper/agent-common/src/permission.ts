@@ -12,6 +12,7 @@
 import { randomUUID } from "node:crypto";
 import type { PermissionDecisionMessage } from "@kaoiro/wrapper-core";
 import { PendingRegistry } from "./pending.js";
+import { writeRedactedStderr } from "./redact.js";
 import { makePermissionRequest } from "./state.js";
 import type { Envelope, PendingPermissionExt, WrapperConfig } from "./types.js";
 
@@ -216,7 +217,7 @@ export class PermissionBroker {
       const pending = this.#live.get(decision.request_id);
       if (!pending) return;
       if (pending.remember?.id !== decision.remember) {
-        process.stderr.write("Ignored permission decision: offer mismatch\n");
+        writeRedactedStderr("Ignored permission decision: offer mismatch\n");
         return;
       }
       resolved.remember = decision.remember;
