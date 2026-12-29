@@ -218,13 +218,17 @@ export interface PermissionRequestPayload {
 // Either describe the entire grant or keep the ordinary one-shot dialog.
 function displayableOffer(raw: unknown): raw is RememberOffer {
   if (!lifecycleObject(raw) || raw.scope !== "session" ||
+      Object.keys(raw).some(k => !["id", "scope", "allows"].includes(k)) ||
       typeof raw.id !== "string" ||
       !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(raw.id) ||
       !Array.isArray(raw.allows) || raw.allows.length < 1 ||
       raw.allows.length > 5 ||
       new TextEncoder().encode(JSON.stringify(raw)).length > 2048) return false;
   return raw.allows.every(item => {
-    if (!lifecycleObject(item)) return false;
+    if (!lifecycleObject(item) ||
+        Object.keys(item).some(k => !["tool", "match", "value"].includes(k))) {
+      return false;
+    }
     const { tool, match, value } = item;
     if (tool === "WebSearch") return match === "any" && !("value" in item);
     if (typeof value !== "string" || !value.trim() || [...value].length > 500 ||

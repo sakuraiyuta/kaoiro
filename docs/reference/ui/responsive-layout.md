@@ -2,7 +2,7 @@
 title: Responsive layout specification
 description: Breakpoint definitions, area-specific layout rules, sheet mechanism, and safe-area handling that make the dashboard equally viable at PC, tablet, and smartphone sizes.
 status: provisional
-last_updated: 2026-12-25
+last_updated: 2026-12-29
 related: [design, protocol, responsive-reachability]
 ---
 
@@ -70,7 +70,7 @@ sprite alone, so it does not fit.
 | Response timeline | Side-by-side right pane | Side-by-side right pane | Bottom sheet |
 | AgentDetail status | Left sidebar | Bottom sheet | Bottom sheet |
 | AgentDetail pinned area (ctx / rate-limit gauges, status line) | Under the agent ID; above the log when 699px high or less | Above the log, always open | Above the log, collapsed until opened from the name and face |
-| In-flow docks | Unchanged | Same | Same |
+| In-flow docks | At viewport heights of 501px or more, cap the permission dock at 70% and scroll internally when the [session approval](../protocol/permission-requests.md#remembering-a-tool-approval) appears above the buttons. | Same | Same |
 
 Lobby-grid columns depend on role and timeline placement. **Fix columns only
 when placing the timeline side by side**; otherwise `auto-fill` is correct.
@@ -109,7 +109,7 @@ already determined those and the horizontal layout remains viable when short.
 | Header | Reduce vertical padding. |
 | Composer | Start at one-line height and expand only on focus. |
 | Floating previous / next buttons (smartphone) | 36px high instead of 40px. |
-| In-flow docks | Set a height cap and scroll internally. Do not change expansion state. |
+| In-flow docks | Cap height at 45% and scroll internally. Do not change expansion state. |
 | Global dialog / drawer | Vertical scroll owner at all heights whenever content exceeds available height (also under `short`). |
 | Lobby grid / timeline / status / sheet maximum height | Unchanged. |
 

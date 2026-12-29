@@ -51,6 +51,8 @@ at most 500 Unicode code points and no control, format, line separator or
 paragraph separator characters. The serialized offer fits in 2 KiB.
 For a truncated request, an unknown scope, tool or match, or a malformed
 offer, hide the entire choice and retain ordinary Allow and Deny.
+Hide the entire choice if the offer has a field other than `id`, `scope`
+or `allows`, or any item has a field other than `tool`, `match` or `value`.
 Clear the selection when the request changes, including on return to a
 previous request. Checking the box changes the Allow label to make the
 longer duration explicit. Only a separate confirmation grants it.

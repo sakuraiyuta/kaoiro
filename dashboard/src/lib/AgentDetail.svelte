@@ -1458,6 +1458,7 @@
     }
   });
 
+  const rememberDescription = $props.id();
   let rememberChecked = $state(false);
   const offerKey = $derived(JSON.stringify([
     envelope.agent_id, permission?.request_id, permission?.remember?.id,
@@ -5000,25 +5001,28 @@
                 {#if offer}
                   <div class="remember">
                     <label>
-                      <input type="checkbox" bind:checked={rememberChecked} />
+                      <input type="checkbox" bind:checked={rememberChecked}
+                        aria-describedby={rememberDescription} />
                       {copy.label}
                     </label>
-                    <p>{copy.agents}</p>
-                    <p>{copy.items}</p>
-                    {#if offer.allows.some(item => item.tool === "Bash")}
-                      <p>{copy.monitor}</p>
-                      <p>{copy.input}</p>
-                    {/if}
-                    <ul>
-                      {#each offer.allows as item}
-                        {#if item.match === "any"}
-                          <li>{copy.any}</li>
-                        {:else}
-                          {@const parts = copy[item.match]}
-                          <li>{parts[0]}<code>{item.value}</code>{parts[1]}</li>
-                        {/if}
-                      {/each}
-                    </ul>
+                    <div id={rememberDescription}>
+                      <p>{copy.agents}</p>
+                      <p>{copy.items}</p>
+                      {#if offer.allows.some(item => item.tool === "Bash")}
+                        <p>{copy.monitor}</p>
+                        <p>{copy.input}</p>
+                      {/if}
+                      <ul>
+                        {#each offer.allows as item}
+                          {#if item.match === "any"}
+                            <li>{copy.any}</li>
+                          {:else}
+                            {@const parts = copy[item.match]}
+                            <li>{parts[0]}<code>{item.value}</code>{parts[1]}</li>
+                          {/if}
+                        {/each}
+                      </ul>
+                    </div>
                   </div>
                 {/if}
                 <div class="permission-actions">

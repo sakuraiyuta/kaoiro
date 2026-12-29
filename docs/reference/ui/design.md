@@ -882,6 +882,11 @@ gives the log its height back; clicking the bar expands it again. There is no
 transition between the two. The border is always `var(--c-waiting_permission)`
 and the surface is `bg-card` (master decision history: #82 / ADR-0022 family).
 
+The optional [session approval](../protocol/permission-requests.md#remembering-a-tool-approval)
+appears below the input and above the buttons. Its checkbox starts unchecked
+and changes the Allow label when checked. At viewport heights of 501px or
+more, a dock with this choice scrolls internally at a 70% height cap.
+
 ### Lamp (State Indicator)
 
 Circle, 0.55–0.7rem in diameter. Background `var(--tone)`, glow

@@ -891,14 +891,22 @@ for (const ja of [false, true]) {
     test.use({ locale: ja ? "ja-JP" : "en-US" });
     test("session permission scope and live request binding", async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
-      const id = "00000000-1234-4321-8000-000000000001";
+      const ids = {
+        one: "00000000-1234-4321-8000-000000000001",
+        two: "00000000-1234-4321-8000-000000000002",
+        three: "00000000-1234-4321-8000-000000000003",
+        four: "00000000-1234-4321-8000-000000000004",
+        five: "00000000-1234-4321-8000-000000000005",
+      };
       const value = "npm run <img src=x>".padEnd(500, "x");
       const prefix = { tool: "Bash", match: "prefix", value };
       const directory = { tool: "Read", match: "directory", value: "/data" };
-      const request = (request_id: string, allows?: object[]) => ({
+      const request = (request_id: keyof typeof ids, allows?: object[]) => ({
         ...envelope(agentId, "Child request", { pending_permission: {
           request_id, tool_name: "Bash", input: { command: "npm run build" },
-          ...(allows && { remember: { id, scope: "session", allows } }),
+          ...(allows && { remember: {
+            id: ids[request_id], scope: "session", allows,
+          } }),
         } }), state: "waiting_permission",
       });
       const { send, sent } = await openRequests(page, {
@@ -916,7 +924,7 @@ for (const ja of [false, true]) {
       await expect(dock).toBeVisible();
       const once = await dock.innerText();
       await expect(box).toHaveCount(0);
-      const update = (key: string, ...items: object[]) =>
+      const update = (key: keyof typeof ids, ...items: object[]) =>
         send("envelope", request(key, items));
       update("one", prefix, directory);
       await expect(box).not.toBeChecked();
@@ -964,21 +972,35 @@ for (const ja of [false, true]) {
       const decisions = () => sent.filter(d => d.event === "permission_decision")
         .map(d => d.payload);
       const base = { agent_id: agentId, version: "0", request_id: "one" };
-      await expect.poll(decisions).toEqual([{ ...base, allow: true, remember: id }]);
+      const one = { ...base, allow: true, remember: ids.one };
+      await expect.poll(decisions).toEqual([one]);
       // An acknowledged relay may have been ignored by the wrapper.
       await box.uncheck();
       await allow.click();
       await box.check();
       await deny.click();
-      await expect.poll(decisions).toEqual([{ ...base, allow: true, remember: id },
-        { ...base, allow: true }, { ...base, allow: false }]);
-      update("two", { tool: "Bash", match: "exact", value: "node script" });
-      await expect(list).toHaveText([ja ? "この命令: node script" : "This command: node script"]);
+      const first = [one, { ...base, allow: true }, { ...base, allow: false }];
+      await expect.poll(decisions).toEqual(first);
+      const exact = "node  script";
+      update("two", { tool: "Bash", match: "exact", value: exact });
+      await expect(list).toHaveText([
+        (ja ? "この命令: " : "This command: ") + exact,
+      ]);
+      expect(await list.locator("code").innerText()).toBe(exact);
+      await expect(box).toHaveAccessibleDescription(ja
+        ? /この agent .*この命令: node script/
+        : /Applies to this agent .*This command: node script/);
       await expect(box).not.toBeChecked();
       await box.check();
+      await allow.click();
+      const two = { ...one, request_id: "two", remember: ids.two };
+      await expect.poll(decisions).toEqual([...first, two]);
       update("one", prefix, directory);
       await expect(list).toHaveCount(2);
       await expect(box).not.toBeChecked();
+      await box.check();
+      await allow.click();
+      await expect.poll(decisions).toEqual([...first, two, one]);
       update("three", { tool: "WebFetch", match: "domain", value: "a.test" });
       await expect(list).toHaveText([ja ? "a.test の page を取得する事" : "Fetching pages on a.test"]);
       await expect(dock.locator(".remember p")).toHaveCount(2);

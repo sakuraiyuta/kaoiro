@@ -422,11 +422,13 @@ describe("pendingPermissionFrom (ADR-0022)", () => {
     for (const bad of [
       null, "offer", { ...offer, id: 2 }, { ...offer, id: [offer.id] }, { ...offer, id: "" },
       { ...offer, scope: "project" }, { ...offer, allows: {} },
+      { ...offer, expires: "never" },
       { ...offer, allows: [] }, { ...offer, allows: Array(6).fill(prefix) },
       { ...offer, allows: Array(2).fill({ ...prefix, value: "字".repeat(400) }) },
     ]) expect(read(bad)).toEqual(pending);
     for (const item of [
       null, { ...prefix, match: "any" }, { ...prefix, tool: "unknown" },
+      { ...prefix, except: "npm run x" },
       { ...prefix, value: 1 }, { ...prefix, value: " " },
       { ...prefix, value: "x".repeat(501) }, { ...prefix, value: "a\u200bb" },
       { ...prefix, value: "node *" },
