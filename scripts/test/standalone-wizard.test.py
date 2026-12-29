@@ -2535,6 +2535,17 @@ class AntigravityKeyTest(Antigravity):
             f"acquire install --root {self.root} --engine antigravity",
             self.calls.read_text().splitlines())
 
+    def test_what_is_typed_before_the_step_still_answers_it(self):
+        """Only the keys of the engines that keep one method drop it."""
+        wait = self.root / "wait"
+        for prompt, typed in ((KEY_PROMPT, KEY + b"\ry\r"), (KEEP_KEY, b"\r")):
+            with self.subTest(prompt=prompt):
+                wait.write_text("sane")
+                self.completes(
+                    *self.by_key, ("Fake download?", [typed, 0.1, wait.unlink]),
+                    (prompt, b""))
+                self.assertEqual(self.key.read_bytes(), KEY)
+
     def test_setup_can_keep_replace_remove_or_keep_out_the_key(self):
         self.setup_key()
         before = self.key.stat()
