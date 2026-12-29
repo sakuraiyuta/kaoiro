@@ -166,9 +166,18 @@ esac
 # exit status on the first line, then the lines on its standard error and any
 # JSON, which goes to standard output;
 # `<engine>-next` becomes that file at the next command that changes something;
-# `<engine>-fail` names a command, as in ONE, that fails and changes nothing.
+# `<engine>-fail` names a command, as in ONE, that fails and changes nothing;
+# `<engine>-wait` names one that waits while the file is there, after a prompt
+# that only the test answers.
 ONE_METHOD = STREAMS + """
+waits() {
+  if [ "$(cat "$root/$1-wait" 2>/dev/null)" = "$2" ]; then
+    printf 'Fake %s? [y/N] ' "$2" > /dev/tty
+    while [ -f "$root/$1-wait" ]; do sleep 0.01; done
+  fi
+}
 answered() {
+  waits "$1" status
   if [ -f "$root/$1-status" ]; then
     sed 1d "$root/$1-status" | grep -v '^{' >&2
     sed 1d "$root/$1-status" | grep '^{'
@@ -176,6 +185,7 @@ answered() {
   fi
 }
 changes() {
+  waits "$1" "$2"
   if [ "$(cat "$root/$1-fail" 2>/dev/null)" = "$2 INT" ]; then kill -INT $$; fi
   if [ "$(cat "$root/$1-fail" 2>/dev/null)" = "$2" ]; then
     # The output of a sign-in belongs on the screen, and only that.
@@ -270,6 +280,8 @@ esac
 """
 
 MUSE_AUTH = ".config/muse/auth.json"
+# What `muse logout` leaves, as measured. It counts as nothing saved.
+MUSE_NOTHING = '{"schema_version":1,"providers":{}}'
 MUSE_SECRET = re.compile(r"secret-account|api_key|allowance|"
                          r"private-terminal")
 
@@ -277,7 +289,7 @@ MUSE_SECRET = re.compile(r"secret-account|api_key|allowance|"
 # measured (issue #1778), an API key from META_API_KEY or `muse auth set`
 # also succeeds, with the reason "api_key", and the interactive CLI saves
 # the user's trust in its working directory to trust.json.
-MUSE_CLI = "#!/bin/sh\n" + ONE_METHOD + """
+MUSE_CLI = "#!/bin/sh\n" + ONE_METHOD + f"nothing='{MUSE_NOTHING}'" + """
 echo "muse $*" >> "$root/calls"
 echo "judge=${MUSE_DISABLE_APPROVAL_JUDGE-unset}" \\
   "training=${MUSE_CONTRIBUTOR_MODE-unset}" >> "$root/muse-env"
@@ -294,7 +306,7 @@ case "$*" in
       if [ -n "$META_API_KEY" ]; then mode=api_key
       else case "$(cat "$auth" 2>/dev/null)" in
         account) mode=allowance ;; expired) mode=terminal ;;
-        ""|broken) mode=none ;; *) mode=api_key ;;
+        ""|broken|"$nothing") mode=none ;; *) mode=api_key ;;
       esac; fi
     fi
     case "$mode" in
@@ -346,7 +358,9 @@ case "$*" in
     if [ "$(cat "$auth" 2>/dev/null)" = broken ]; then exit 1; fi
     changes muse save
     mkdir -p "${auth%/*}"; printf %s "$key" > "$auth" ;;
-  logout) changes muse clear; rm -f "$auth" ;;
+  logout)
+    changes muse clear
+    mkdir -p "${auth%/*}"; echo "$nothing" > "$auth" ;;
   "--provider echo")
     mkdir -p "$HOME/.config/muse"
     printf '{"schema_version":1,"projects":{"%s":' "$PWD" \\
@@ -691,12 +705,14 @@ class Setup(unittest.TestCase):
                 path.chmod(0o600)
 
     def held(self, id):
-        """What is saved now, without what Grok leaves after a removal."""
+        """What is saved now, without what Grok and Muse leave after a
+        removal."""
         paths = [self.home / ONE[id][name] for name in ("file", "sign_in")
                  if name in ONE[id]]
         found = [path.read_bytes() if path.exists() else None
                  for path in paths]
-        return [None if data == b"{}\n" else data for data in found]
+        nothing = (b"{}\n", MUSE_NOTHING.encode() + b"\n")
+        return [None if data in nothing else data for data in found]
 
     def leaks(self, value, screen, saved=None):
         """Every surface that shows the value: the screen, and each file
@@ -1501,6 +1517,21 @@ class PageTest(Setup):
         self.assertEqual(section(GUIDE, "Grok, Muse and Antigravity"),
                          approved("en", "help"))
 
+    def test_the_guide_quotes_the_warning_that_decides_the_repair(self):
+        """In each language, so that nobody who saw the warning signs out."""
+        steps = section(GUIDE, "If setup cannot check what is saved")
+        either, neither = steps.split("**If it showed neither**")
+        self.assertNotIn("logout", either)
+        self.assertIn("logout", neither)
+        lines = re.findall(r"(?m)^   - `(.+)`$", either)
+        self.assertEqual(len(lines), 2)
+        for language, line in zip(("en", "ja"), lines):
+            path = "/state/home/file"
+            self.assertIn(line, message(language, "keyUnsafe", path))
+            self.assertNotIn(line, message(language, "keyLeftover", path))
+            for engine in ONE:
+                self.assertNotIn(line, message(language, "unsure", engine))
+
     def test_the_security_policy_has_the_notes_of_the_wizard(self):
         """The same words. Only the marks of Markdown and the line breaks
         differ, and the last sentence, which is about setup, is left out."""
@@ -1606,6 +1637,17 @@ class OneMethod:
         """The commands of a row of the tables for this engine."""
         return ran
 
+    def ended(self, name, status):
+        """The one line about a command, as in ONE, that failed."""
+        command = self.one[name].split()[1]
+        return (f"standalone-runner: {self.engine} {command} ended with "
+                f"{status}")
+
+    def early(self, name, typed):
+        """Type this while a command runs, as in ONE, before any prompt."""
+        wait = self.root / f"{self.engine}-wait"
+        return f"Fake {name}?", [typed, 0.1, "echo", wait.unlink]
+
     def never(self, status, *steps, **options):
         before = len(self.steps())
         screen = self.stops(status, *steps, **options)
@@ -1709,17 +1751,23 @@ class OneMethod:
                 self.put(self.engine, "none")
                 self.tells("status", *answer)
                 if state:
-                    self.never(130, *self.begins("key"),
-                               (shown[state], "\x03"))
+                    screen = self.never(130, *self.begins("key"),
+                                        (shown[state], "\x03"))
                 else:
                     screen = self.never(78, *self.begins("key"))
                     self.assertTrue(screen.endswith(self.unsure), screen)
                 self.assertEqual(self.ran(), "status")
+                # Of a failure, only the exit status is shown.
+                failed = [] if state or answer[0] == 0 else [
+                    self.ended("status", answer[0])]
+                self.assertEqual(re.findall(
+                    r"(?m)^standalone-runner: .* ended with .*$", screen),
+                    failed)
 
     def test_the_japanese_screen_says_how_to_go_on(self):
         ask = lambda key, *args: message("ja", key, *args)
         self.put(self.engine, "none")
-        self.tells("status", 7)
+        self.tells("status", 7, "secret-account")
         screen = self.never(
             78, (ask("noticeQuestion"), "y\r"),
             (ask("engineQuestion", NAMES[self.engine]), "y\r"),
@@ -1727,7 +1775,8 @@ class OneMethod:
             (ask("reviewQuestion"), "\r"),
             env=self.env | {"KAOIRO_LANG": "ja"})
         self.assertTrue(screen.endswith(
-            "\n\n" + ask("unsure", self.engine) + "\n"), screen)
+            "\n" + self.ended("status", 7) + "\n\n" +
+            ask("unsure", self.engine) + "\n"), screen)
 
     def test_a_failed_command_keeps_what_is_saved_and_shows_nothing(self):
         other, change = (KEEP_KEY, "n\r"), [(CHANGE, "y\r")]
@@ -1855,6 +1904,46 @@ class OneMethod:
         self.assertEqual(self.leaks(NEW_KEY, screen),
                          ["home/" + self.one["file"]])
 
+    def test_a_key_typed_too_early_is_neither_shown_nor_used(self):
+        """The commands can take seconds, and only a prompt takes a key."""
+        def wait():
+            self.tells("wait", "status")
+            return self.new[1]
+        key = EARLY_KEY + b"\ry\r"
+        for state, waiting, steps, then in (
+                ("none", "status", [self.early("status", key), self.new],
+                 NEW_KEY),
+                ("account", "clear", [
+                    (CHANGE, "y\r"), self.early("clear", key), self.new],
+                 NEW_KEY),
+                # Neither the answers nor the y after the key replace it.
+                ("key", "status", [self.early("status", b"n\r\r" + key),
+                                   (KEEP_KEY, "\r")], KEY),
+                # After the last prompt of the step.
+                ("none", None, [(self.one["ask"], wait),
+                                self.early("status", key)], NEW_KEY)):
+            with self.subTest(state=state, waiting=waiting):
+                self.put(self.engine, state)
+                if waiting:
+                    self.tells("wait", waiting)
+                before = len(self.steps())
+                screen = self.completes(*self.begins("key"), *steps)
+                self.assertEqual(self.later, [False])
+                self.assertEqual(self.leaks(EARLY_KEY, screen), [])
+                self.assertEqual(self.held(self.engine)[0], then)
+                # A question still shows its answer, and after the step the
+                # terminal shows again what is typed.
+                if state == "account":
+                    self.assertIn(f"\n{CHANGE} [y/N] y\n", screen)
+                echo = dict(zip((args[0] for args in self.steps()[before:]),
+                                self.steps("echo")[before:]))
+                self.assertIs(echo["manual"], True)
+        # Ctrl-C is still a signal, not something typed for later.
+        self.put(self.engine, "none")
+        self.tells("wait", "status")
+        self.never(130, *self.begins("key"), ("Fake status?", "\x03"))
+        self.assertEqual(self.ran(), "status")
+
     def test_a_file_that_is_not_private_stops_before_any_command(self):
         outside = self.root / "outside"
         path = self.home / self.one["file"]
@@ -1894,6 +1983,21 @@ class CodexMethodTest(OneMethod, Setup):
         (None, 0, "Logged in using a workspace"), (None, 0, ""),
         (None, 0, "Logged in using ChatGPT."), (None, 7, "Not logged in"),
         (None, 1, " Not logged in"), (None, 1, "not logged in"))
+
+    def test_a_key_typed_while_another_is_saved_reaches_no_later_page(self):
+        """The question of the next engine would show it."""
+        set_available(self.root / "bin", ["codex", "grok"])
+        self.engines = ["codex", "grok"]
+
+        def save():
+            self.tells("wait", "status")
+            return self.new[1]
+        screen = self.completes(
+            *self.begin("codex", "grok", numbers={"codex": ["2"]}),
+            (self.one["ask"], save),
+            self.early("status", EARLY_KEY + b"\r"),
+            (START, "\r"), (KEEP, "\r"))
+        self.assertEqual(self.leaks(EARLY_KEY, screen), [])
 
     def test_a_damaged_file_is_never_taken_for_nothing(self):
         """`{}` counts as a sign-in, because Codex itself says so."""
@@ -1969,6 +2073,24 @@ class GrokMethodTest(OneMethod, Setup):
                     message("en", "keySaveFailed", "grok") + "\n"), screen)
                 self.assertEqual(self.held("grok"), saved)
                 self.assertEqual(self.leaks(NEW_KEY, screen), [])
+                self.assertFalse(self.choice.exists())
+
+    def test_a_key_that_cannot_be_removed_stops_with_the_same_page(self):
+        def locked():
+            self.home.chmod(0o500)
+            return "y\r"
+        for method, steps in (
+                ("account", [(CHANGE, locked)]),
+                ("key", [(KEEP_KEY, "n\r"), (REPLACE_KEY, "n\r"),
+                         (REMOVE_KEY, locked)])):
+            with self.subTest(method=method):
+                self.put("grok", "key")
+                status, screen = self.wizard(*self.begins(method), *steps)
+                self.home.chmod(0o700)
+                self.assertEqual(status, 78, screen)
+                self.assertTrue(screen.endswith(self.unsure), screen)
+                self.assertEqual(self.ran(), "status")
+                self.assertEqual(self.held("grok"), [KEY, None])
                 self.assertFalse(self.choice.exists())
 
     def test_an_interrupted_save_is_reported_and_kept(self):
@@ -2248,16 +2370,15 @@ class MuseTest(Setup):
                 self.hidden(screen)
         self.assertNotIn("stream", self.calls.read_text())
 
-    def test_a_key_from_either_source_never_completes_the_account(self):
+    def test_a_key_from_elsewhere_never_completes_the_account(self):
         self.put("muse", "account")
         fake = "kaoiro-fake-not-a-secret"
-        # A key in the environment wins over what is saved, so nothing that
-        # setup removes makes the account the one in use.
-        screen = self.stops(78, *self.muse, (CHANGE, "y\r"),
-                            env={**self.env, "META_API_KEY": fake})
-        self.assertIn("could not check", screen)
-        self.assertNotIn(fake, screen)
-        self.hidden(screen)
+        # Muse prefers a key in its environment to what is saved, so none from
+        # outside may reach it.
+        self.hidden(self.completes(
+            *self.muse, (KEEP, "\r"),
+            env={**self.env, "META_API_KEY": fake}))
+        self.choice.unlink()
         # A key saved with the CLI's own command goes only after a yes.
         saved = subprocess.run(
             [self.entry, "cli", "muse", "auth", "set", "--api-key-stdin"],
@@ -2346,6 +2467,7 @@ ACCOUNT_RECORD = "antigravity-personal-sign-in"
 # Synthetic values only. No real key is ever used here.
 KEY = b"fake-gemini-key-0123456789abcdef"
 NEW_KEY = b"fake-gemini-key-fedcba9876543210"
+EARLY_KEY = b"fake-early-key-13579"
 
 
 class Antigravity(Setup):

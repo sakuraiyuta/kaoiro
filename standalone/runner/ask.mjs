@@ -25,6 +25,14 @@ function discardTyped() {
   closeSync(fd);
 }
 
+// Drop it also before a prompt that is not one of these questions. Afterwards
+// the terminal is as it was.
+export function forgetTyped() {
+  process.stdin.setRawMode(true);
+  discardTyped();
+  process.stdin.setRawMode(false);
+}
+
 // `read` returns the answer of a line, or undefined, after saying why, to ask
 // again. The interface is closed after each answer so that a child owns the
 // terminal. `intro` is shown once the interface has the terminal: before that,

@@ -343,7 +343,8 @@ an account.
   one is ready.
 - **Replace or remove the key.** Run setup again, choose the API key and answer
   `n` to `Keep using the saved key?`. Removing it here does not revoke it. Do
-  that at the company when you no longer use it.
+  that at the company when you no longer use it. A change that was cut off can
+  leave a temporary file that holds a key. Setup names it but never removes it.
 - **What kaoiro does not check.** Setup does not check whether a key works. After
   setup the trial does not notice when you sign in or out yourself inside its
   container, when the file of Codex or Muse Code is lost or damaged, or when you
@@ -475,11 +476,17 @@ with step 1 again. We ran them on Linux, not on macOS or in WSL.
    export KAOIRO_UID=$(id -u) KAOIRO_GID=$(id -g) KAOIRO_WORKSPACE="$PWD"
    ```
 
-2. Did setup show `kaoiro did not use or change this file` and a path?
+2. Did setup show one of these two lines, in English or in Japanese?
 
-   **If it did**, use only the commands here and not those below: the engine's
-   program would follow a link and change the file that it leads to. Put the path
-   from the screen in the first line. Look at the file, then remove it.
+   - `kaoiro did not use or change this file`
+   - `kaoiro は使わず、変えていません`
+
+   Only they count. Another message can name a path too.
+
+   **If it showed one of them**, use only the commands here and never the sign-out
+   below: the engine's program would follow a link and change the file that it
+   leads to. Put the path from the screen in the first line. Look at the file,
+   then remove it and go on with step 3.
 
    ```sh
    file=/state/home/.codex/auth.json
@@ -490,8 +497,8 @@ with step 1 again. We ran them on Linux, not on macOS or in WSL.
    `rm` asks before it removes anything. Of a link it removes only the link. If it
    says `Permission denied`, add `--user 0` after `--no-deps` in that line.
 
-   **If it did not**, sign out with the engine's own program. Write `grok` or
-   `muse` in place of `codex` for the others.
+   **If it showed neither**, sign out with the engine's own program. Write `grok`
+   or `muse` in place of `codex` for the others.
 
    ```sh
    docker compose run --rm --no-deps setup cli codex logout
