@@ -330,6 +330,65 @@ it.each([false, true])(
   },
 );
 
+it.each([
+  { label: "same model", model: "gpt-5.6-sol", prepare: false, retry: "low" },
+  { label: "changed model", model: "gpt-6-luna", prepare: false, retry: "high" },
+  { label: "preparation failure", model: "gpt-5.6-sol", prepare: true, retry: "low" },
+])("uses the resumed thread model to retry startup effort: $label",
+  async ({ model, prepare, retry }) => {
+    const { model: _model, ...launch } = config;
+    const f = fixture({
+      effortSource: "launch",
+      resumeSessionId: "thread",
+      resumeSnapshot: {
+        model: "gpt-5.6-sol",
+        model_source: "default",
+        effort: "high",
+        effort_source: "launch",
+      },
+    }, {
+      ...launch,
+      codex_engine_catalog: [
+        {
+          value: "gpt-5.6-sol", display_name: "Sol",
+          effort_levels: ["low", "medium"], default_effort: "low",
+        },
+        {
+          value: "gpt-6-luna", display_name: "Luna",
+          effort_levels: ["medium", "high"], default_effort: "medium",
+        },
+      ],
+    }, false, { threadModel: model, threadEffort: null });
+
+    if (prepare) {
+      const start = vi.spyOn(AppServerSession.prototype, "startProjectedTurn")
+        .mockRejectedValueOnce(new AppServerSettingsError("invalid_settings"));
+      await f.host.send("first");
+      await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(1));
+      expect(start.mock.calls[0]?.[0].settings)
+        .toMatchObject({ model, resetEffort: true });
+      expect(f.turns()).toHaveLength(0);
+    } else {
+      await f.host.send("first");
+      await f.until(1);
+      expect(f.turns()[0]?.params).toMatchObject({ effort: "low" });
+      f.terminal("failed");
+      await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(1));
+    }
+
+    for (let index = 2; index <= 3; index += 1) {
+      await f.host.send("retry");
+      await f.until(prepare ? index - 1 : index);
+      expect(f.turns().at(-1)?.params).toMatchObject({ effort: retry });
+      f.terminal(index === 2 ? "failed" : "completed");
+      await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(index));
+    }
+    expect(f.host.statusSnapshot()).toMatchObject({
+      model, effort: retry, effort_source: retry === "low" ? "default" : "launch",
+    });
+  },
+);
+
 it("uses the default after a fresh startup effort fails and is not in the catalog", async () => {
   const f = fixture({ effortSource: "launch" }, { ...config, effort: "xlow" });
   await f.host.send("first");

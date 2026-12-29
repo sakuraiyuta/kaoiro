@@ -13,7 +13,8 @@ export const agentDetail = {
   resumeCandidatesFailed: "候補を取得できませんでした。",
   resumeCandidatesFailedWith: (p: { reason: string }) =>
     `候補を取得できませんでした (${p.reason})`,
-  effortResetNotice: "新モデルで元の effort が使えないため既定へ戻しました",
+  effortResetNotice:
+    "選んだ effort はこのモデルの一覧に無いため、次の送信では既定の値を使います",
   modelsRefreshFailingNotice:
     "セッション中のモデル一覧更新に繰り返し失敗しています。切替 button 隣の ↻ から再取得を試みてください",
   modelsRefreshFailed: (p: { reason: string }) =>

@@ -64,6 +64,8 @@ selected model's catalog entry excludes the explicit effort, a fresh launch
 tries the selection once and uses default-effort resolution after failure.
 A restored incompatible effort uses default-effort resolution from the first
 attempt. A failed reset keeps that resolution in effect for the next turn.
+On retries without an explicit model, the Host checks the model that Codex
+reported when opening the thread.
 This decision uses the kaoiro catalog loaded at launch. A value omitted from
 that catalog may still work in Codex, and an unrelated first-turn failure
 can trigger the default in this case. Without a model row or effort list,

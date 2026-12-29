@@ -1573,8 +1573,8 @@ export class CodexHost implements EngineAdapter {
       });
       if (this.#watchdogFailStopped) return;
       const { terminal, settingsCommitted } = completion;
-      this.#finishTurn(settingsCommitted, attempted!);
       const baseline = runtime.baseline;
+      this.#finishTurn(settingsCommitted, attempted!, baseline?.model);
       if (settingsCommitted && baseline) {
         this.#model = this.#modelLastGood = baseline.model;
         this.#modelSource ??= "default";
@@ -1620,7 +1620,7 @@ export class CodexHost implements EngineAdapter {
           effortFromStartup, permission: null, accountDefault: false,
           resolutionGeneration: this.#modelResolutionGeneration };
         if (error instanceof AppServerSettingsError) failed.appServer = { switchFailureReason: error.reason };
-        this.#finishTurn(false, failed);
+        this.#finishTurn(false, failed, runtime.baseline?.model);
         // An unknown outcome means the app-server may still be running the turn:
         // the peer notice carries the timeout reason so it is told to wait, not to retry.
         const unknown = error instanceof AppServerTurnStartUnknownError ? error : null;
@@ -2056,6 +2056,7 @@ export class CodexHost implements EngineAdapter {
   #finishTurn(
     success: boolean,
     attempted: AttemptedTurnSettings,
+    threadModel: string | undefined,
   ): void {
     // A same-value switch queued after startup dispatch is still pending.
     if (!attempted.effortFromStartup &&
@@ -2118,7 +2119,8 @@ export class CodexHost implements EngineAdapter {
     if (this.#startupSettingsUncommitted && this.#effortPending === null &&
         this.#effortSource !== "default") {
       const model = this.#modelPending ??
-        (this.#modelSource === "default" ? null : this.#model);
+        (this.#modelSource === null || this.#modelSource === "default"
+          ? threadModel : this.#model);
       const levels = this.#catalog
         .find((entry) => entry.value === model)?.effort_levels;
       const reset = this.#effort !== null && levels !== undefined &&

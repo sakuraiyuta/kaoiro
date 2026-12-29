@@ -564,7 +564,9 @@ describe("phase-16 dashboard model switch integration", () => {
       effective: { effort: "medium" },
       effort_reset: true,
     });
-    expect(target.textContent).toContain("新モデルで元の effort が使えないため既定へ戻しました");
+    expect(target.textContent).toContain(
+      "選んだ effort はこのモデルの一覧に無いため、次の送信では既定の値を使います",
+    );
     (target.querySelector('[title="effort を切替"]') as HTMLButtonElement).click();
     await tick();
     const choices = [...target.querySelectorAll('[aria-label="effort 候補"] [role="option"]')]

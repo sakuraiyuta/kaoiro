@@ -18,7 +18,7 @@ export const agentDetail = {
   resumeCandidatesFailedWith: ({ reason }) =>
     `Could not get the candidates (${reason})`,
   effortResetNotice:
-    "The previous effort is not available on the new model, so it was reset to the default",
+    "The selected effort is not listed for this model, so the next message uses the default",
   modelsRefreshFailingNotice:
     "Updating the model list during the session keeps failing. Try reloading it with ↻ next to the switch button",
   modelsRefreshFailed: ({ reason }) =>

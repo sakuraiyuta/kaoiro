@@ -15,6 +15,7 @@ export function appServerHostFixture(overrides: Partial<CodexHostOptions> = {}, 
   options: {
     autoRun?: boolean;
     threadId?: string;
+    threadModel?: string;
     threadEffort?: string | null;
     onTurnStart?: (request: RpcObject, number: number) => void;
   } = {}) {
@@ -37,7 +38,7 @@ export function appServerHostFixture(overrides: Partial<CodexHostOptions> = {}, 
     if (request.method === "thread/start" || request.method === "thread/resume") {
       reply(request, {
         thread: { id: threadId },
-        model: "gpt-5.6-sol",
+        model: options.threadModel ?? "gpt-5.6-sol",
         reasoningEffort: options.threadEffort === undefined
           ? "medium" : options.threadEffort,
       });
