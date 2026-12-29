@@ -254,7 +254,7 @@ that internal log.
 
 The complete JSON-encoded argument is limited to 16,384 UTF-8 bytes; an
 oversized argument stops startup and reports its size and limit. The limit
-leaves about 1.84 times the measured 8,890-byte maximum of bundled personas
+is about 1.44 times the measured 11,354-byte maximum of bundled personas
 and the system footer, but user footers and overlays are not bounded by
 [ADR-0045](../../adr/0045-footer-file-externalization.md). Other OS command
 line limits may still prevent startup. Muse 1.4.21 is the supported minimum;
