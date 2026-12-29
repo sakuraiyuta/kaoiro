@@ -54,7 +54,8 @@ This is the same for Codex, Antigravity, Grok and Muse Code
 ([how to get a key](engines.md#api-keys)).
 
 1. When you see a line such as `OpenAI API key:`, paste the key and press Enter. What
-   you paste does not appear on the screen.
+   you paste does not appear on the screen. Paste the key only after this line appears:
+   for Codex, Grok and Muse Code, setup drops what you typed before.
 2. Then type `y` and press Enter to save the key. The `y` does not appear either.
 
 ## 1. Sign in to Claude Code
