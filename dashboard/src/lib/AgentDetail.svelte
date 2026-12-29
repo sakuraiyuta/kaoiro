@@ -4976,71 +4976,71 @@
                   {msg().agentDetail.permissionAskBefore}<code>{permission.tool_name}</code>{msg().agentDetail.permissionAskAfter}
                 </p>
                 {#key shownRequest}
-                <ShownRequest>
-                {#snippet children(shown)}
-                {#if permission.tool_name.startsWith("codex:")}
-                  <p class="permission-note">
-                    {msg().agentDetail.codexDenyNote({
-                      minutes:
-                        typeof permission.input?.inactivity_limit_ms === "number"
-                          ? Math.round(permission.input.inactivity_limit_ms / 60_000)
-                          : null,
-                    })}
-                  </p>
-                {/if}
-                {#if permission.input}
-                  <!-- Open by default: the input carries the actual command
-                       or path being approved, so it must be readable before
-                       the operator presses 許可. -->
-                  <details open>
-                    <summary>input</summary>
-                    <pre>{JSON.stringify(permission.input, null, 2)}</pre>
-                  </details>
-                {/if}
-                {#if permission.truncated}
-                  <p class="permission-blocked">{msg().agentDetail.permissionInputTruncated}</p>
-                  <label class="permission-unseen">
-                    <input type="checkbox" bind:checked={shown.unseen} />
-                    {msg().agentDetail.permissionAllowUnseen}
-                  </label>
-                {/if}
-                {#if offer}
-                  <div class="remember">
-                    <label>
-                      <input type="checkbox" bind:checked={shown.remember}
-                        aria-describedby={rememberDescription} />
-                      {copy.label}
-                    </label>
-                    <div id={rememberDescription}>
-                      <p>{copy.agents}</p>
-                      <p>{copy.items}</p>
-                      {#if offer.allows.some(item => item.tool === "Bash")}
-                        <p>{copy.monitor}</p>
-                        <p>{copy.input}</p>
+                  <ShownRequest>
+                    {#snippet children(shown)}
+                      {#if permission.tool_name.startsWith("codex:")}
+                        <p class="permission-note">
+                          {msg().agentDetail.codexDenyNote({
+                            minutes:
+                              typeof permission.input?.inactivity_limit_ms === "number"
+                                ? Math.round(permission.input.inactivity_limit_ms / 60_000)
+                                : null,
+                          })}
+                        </p>
                       {/if}
-                      <ul>
-                        {#each offer.allows as item}
-                          {#if item.match === "any"}
-                            <li>{copy.any}</li>
-                          {:else}
-                            {@const parts = copy[item.match]}
-                            <li>{parts[0]}<code>{item.value}</code>{parts[1]}</li>
-                          {/if}
-                        {/each}
-                      </ul>
-                    </div>
-                  </div>
-                {/if}
-                <div class="permission-actions">
-                  <button class="allow" disabled={permission.truncated && !shown.unseen}
-                    aria-disabled={(permission.truncated && !shown.unseen) || !shown.ready}
-                    onclick={() => shown.allow(() => decide(true, shown.remember, shown.unseen))}
-                    >{offer && shown.remember
-                      ? copy.allow : msg().agentDetail.allow}</button>
-                  <button class="deny" onclick={() => decide(false)}>{msg().agentDetail.deny}</button>
-                </div>
-                {/snippet}
-                </ShownRequest>
+                      {#if permission.input}
+                        <!-- Open by default: the input carries the actual command
+                             or path being approved, so it must be readable before
+                             the operator presses 許可. -->
+                        <details open>
+                          <summary>input</summary>
+                          <pre>{JSON.stringify(permission.input, null, 2)}</pre>
+                        </details>
+                      {/if}
+                      {#if permission.truncated}
+                        <p class="permission-blocked">{msg().agentDetail.permissionInputTruncated}</p>
+                        <label class="permission-unseen">
+                          <input type="checkbox" bind:checked={shown.unseen} />
+                          {msg().agentDetail.permissionAllowUnseen}
+                        </label>
+                      {/if}
+                      {#if offer}
+                        <div class="remember">
+                          <label>
+                            <input type="checkbox" bind:checked={shown.remember}
+                              aria-describedby={rememberDescription} />
+                            {copy.label}
+                          </label>
+                          <div id={rememberDescription}>
+                            <p>{copy.agents}</p>
+                            <p>{copy.items}</p>
+                            {#if offer.allows.some(item => item.tool === "Bash")}
+                              <p>{copy.monitor}</p>
+                              <p>{copy.input}</p>
+                            {/if}
+                            <ul>
+                              {#each offer.allows as item}
+                                {#if item.match === "any"}
+                                  <li>{copy.any}</li>
+                                {:else}
+                                  {@const parts = copy[item.match]}
+                                  <li>{parts[0]}<code>{item.value}</code>{parts[1]}</li>
+                                {/if}
+                              {/each}
+                            </ul>
+                          </div>
+                        </div>
+                      {/if}
+                      <div class="permission-actions">
+                        <button class="allow" disabled={permission.truncated && !shown.unseen}
+                          aria-disabled={(permission.truncated && !shown.unseen) || !shown.ready}
+                          onclick={() => shown.allow(() => decide(true, shown.remember, shown.unseen))}
+                          >{offer && shown.remember
+                            ? copy.allow : msg().agentDetail.allow}</button>
+                        <button class="deny" onclick={() => decide(false)}>{msg().agentDetail.deny}</button>
+                      </div>
+                    {/snippet}
+                  </ShownRequest>
                 {/key}
               </div>
             </div>
