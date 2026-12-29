@@ -1,6 +1,6 @@
 ---
 title: Release note draft for the next standalone trial
-description: Text for the trial's release page, and the part for the production release note.
+description: Text for the trial's release page.
 status: draft
 last_updated: 2026-12-30
 ---
@@ -8,16 +8,12 @@ last_updated: 2026-12-30
 # Release note draft for the next standalone trial
 
 The trial has its own release on GitHub (`trial-vYYYY.MM.DD.N`), and
-[docs/release](../release/README.md) holds production releases only. So there
-are two texts:
+[docs/release](../release/README.md) holds production releases only. So the
+text is kept here. It replaces the two lines that `publish-trial.yml` writes on
+the release page. Its links are absolute, because the page is outside the
+repository.
 
-- [For the trial's release page](#for-the-trials-release-page): replaces the
-  two lines that `publish-trial.yml` writes there. Its links are absolute,
-  because the page is outside the repository.
-- [For the production release note](#for-the-production-release-note): copy it
-  into the note of the release that the trial is built from.
-
-Delete this file once both texts are in place.
+Delete this file once the text is in place.
 
 ## Before you publish
 
@@ -146,23 +142,3 @@ endorsed by any provider
 
 If something goes wrong, read
 [this page](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/troubleshooting.md).
-
-## For the production release note
-
-**Grok failures.** When Grok cannot start because it needs a sign-in or a valid
-API key, or its provider refuses a request (HTTP 401, 402, 403 or 429), the
-agent now says so
-([issue #1871](https://github.com/sakuraiyuta/kaoiro/issues/1871)).
-
-**AI agents.** The page of an agent in the dashboard says that it is an AI
-agent, and the launch dialog lists Claude Code as `Claude Agent`
-([issue #2141](https://github.com/sakuraiyuta/kaoiro/issues/2141)).
-
-**Standalone trial.** Codex, Grok and Muse Code can also be used with an API
-key, billed by use, instead of an account sign-in
-([issue #1870](https://github.com/sakuraiyuta/kaoiro/issues/1870),
-[issue #1871](https://github.com/sakuraiyuta/kaoiro/issues/1871) and
-[issue #1872](https://github.com/sakuraiyuta/kaoiro/issues/1872)). The list of
-engines in setup says that kaoiro is not affiliated with or endorsed by any of
-the providers ([issue #2141](https://github.com/sakuraiyuta/kaoiro/issues/2141)).
-The release page of the trial describes it.
