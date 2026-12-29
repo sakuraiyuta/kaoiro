@@ -939,6 +939,7 @@ describe("muse host", () => {
       "write fixture",
       { path: "x", tool_call_id: "perm-tool" },
       expect.anything(),
+      { omitted: false },
     );
     expect(envelopes.find((e) => e.type === "result")?.payload)
       .toMatchObject({ text: "allowed" });

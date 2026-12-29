@@ -202,6 +202,17 @@ describe("what counts as another request", () => {
       });
   }
 
+  // An offer changes with its command, so this request has none.
+  it("only the input changed: waits again", () => {
+    const plain = (command: string) => ({ request_id: "one", tool_name: "Bash", input: { command } });
+    const { sent, show } = open(plain("one"));
+    pass(1_000);
+    show(plain("other"));
+    pass(999);
+    use("pointer", ALLOW);
+    expect(sent).toEqual([]);
+  });
+
   it("only the truncation changed: waits again", () => {
     const plain = { request_id: "one", tool_name: "Bash", input: { command: "one" } };
     const { sent, show } = open({ ...plain, truncated: true });
