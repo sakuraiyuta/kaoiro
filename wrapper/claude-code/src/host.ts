@@ -420,7 +420,7 @@ export function nativeUnavailableMessage(reason: NativeUnavailableReason): strin
     "relaunch the wrapper to restore native coordination";
 }
 
-/** The `UserPromptSubmit` prompt the pinned CLI (2.1.354) gives for array
+/** The `UserPromptSubmit` prompt the pinned CLI (2.1.358) gives for array
  * content with two or more text blocks: the text blocks in order, joined by a
  * newline, the whole trimmed. Undefined for any other content, which keeps the
  * per-block rule. */

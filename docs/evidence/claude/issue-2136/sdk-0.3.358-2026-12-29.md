@@ -42,11 +42,10 @@ and 0.3.357 were published and superseded by the selected version.
 Read every section from SDK 0.3.355 through 0.3.358 and CLI 2.1.355 through
 2.1.358. The [SDK changelog][sdk] lists CLI parity in all four releases.
 The [CLI changelog][cli] gives general bug-fix notes in 2.1.355–2.1.357.
-CLI 2.1.358 says it “Improved auto mode to check an `rm` in Git Bash whose
-target isn't written out” on Windows. That is the vendor's permission
-decision before calling `host.ts`'s `canUseTool`. kaoiro handles the
-callbacks it receives through its existing permission broker. The Linux
-measurements do not cover Windows Git Bash in auto mode.
+CLI 2.1.358, verbatim from the changelog.
+
+> Windows: Improved auto mode to check an `rm` in Git Bash whose target
+> isn't written out, such as `cd out && rm -rf *`, instead of asking or refusing
 
 ## E1 to E4
 
@@ -72,7 +71,10 @@ harness's explicit bypass permissions setting.
 
 - [Pin CI run](https://github.com/sakuraiyuta/kaoiro/actions/runs/52444528821).
   The [draft PR](https://github.com/sakuraiyuta/kaoiro/pull/2137/checks)
-  shows CI for the evidence commit.
+  shows CI for the current head.
+- In candidate CI, `wrapper (rest)` passed `test/remember_native.test.ts`
+  in 5294 ms. That test checks the scope of remembered approvals with
+  the bundled native CLI. [Candidate CI job][remember-ci].
 - The native Haiku check passed 4 of 4 cases using a fake Messages API.
   The test command exited 0. The SDK emitted four warnings about the
   test's explicit bypass permission mode.
@@ -93,17 +95,28 @@ harness's explicit bypass permissions setting.
   offline frozen install.
 - X3 No. Every fold judgement passed, the controls bit and the harness
   needed no changes.
-- X4 No observed kaoiro behavior change in the measured composition.
-  Windows Git Bash auto mode is outside that measurement.
+- X4 No. The one named change is a CLI permission decision before
+  `host.ts`'s `canUseTool`. kaoiro relays the requests it receives.
+  Runner archives target `linux-x64` and `darwin-arm64`, outside the scope
+  of the Windows Git Bash change.
+  Versions 2.1.355–2.1.357 name no changes in the four checklist categories.
+  E1–E4 and candidate CI, including the native remembered-approval test,
+  found no regression.
 - X6 No. The selected version is the registry latest on selection and
   within 0.3.x.
 - X7 No. The target engine is Claude Code.
 
 ## Release-note candidates and limits
 
-Windows Git Bash's auto-mode decision can change which approvals a user
-sees on that platform. Neither catalog comparison yielded release-note
-changes. The fake API checks do not measure live model behavior.
+The CLI's Windows Git Bash auto-mode change can affect approval prompts.
+kaoiro publishes no Windows runner archive. Neither catalog comparison
+yielded release-note changes.
+
+The 2.1.355–2.1.357 notes only say “Bug fixes and reliability improvements”.
+They leave the specific changes unknown. The Linux measurements leave
+Windows Git Bash in auto mode unmeasured. The fake API checks leave live
+model behavior unmeasured.
 
 [sdk]: https://github.com/anthropics/claude-agent-sdk-typescript/blob/d4a2192f785bdfd1b2e7a0f561ce1ed2b4986b1f/CHANGELOG.md#03358
 [cli]: https://github.com/anthropics/claude-code/blob/ff48a07d3757af172f872b73df0d97143f0330d9/CHANGELOG.md#21358
+[remember-ci]: https://github.com/sakuraiyuta/kaoiro/actions/runs/52444971851/job/162236926877
