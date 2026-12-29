@@ -235,7 +235,12 @@ the model, including where an alias points: `fable` resolves to
 `claude-fable-5-1` on 0.3.319 and to `claude-fable-5-2` on 0.3.321. Where the
 rows come from has not been measured.
 
-The current pin is SDK 0.3.354. Its catalog probe ran on 2026-12-22 on the
+The current pin is SDK 0.3.358. The 2026-12-29 probe returned the same five
+model rows as 0.3.354 without a login. With a login both returned the same
+15 model rows and 113 commands
+([record](../../evidence/claude/issue-2136/sdk-0.3.358-2026-12-29.md)).
+
+The 0.3.354 catalog probe ran on 2026-12-22 on the
 candidate and on 0.3.347, once in an isolated home with no login and once with
 a login. Without a login both returned the same five rows and effort levels;
 `default` and `opus` resolve to `claude-opus-5-6` instead of `claude-opus-5-5`,
