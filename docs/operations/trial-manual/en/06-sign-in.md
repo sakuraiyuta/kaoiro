@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-25
+last_updated: 2026-12-30
 ---
 
 # 6. Sign in
@@ -45,7 +45,16 @@ The picture is an example with two engines.
 
 After the sign-in, go back to the terminal. When you see `Use this sign-in? [Y/n]`,
 press Enter. If you signed in the wrong way, type `n` and press Enter, then Enter
-again to repeat it.
+again to repeat it. Codex asks once more, because the current sign-in is removed first.
+
+## If you chose an API key
+
+This is the same for Codex, Antigravity, Grok and Muse Code
+([how to get a key](engines.md#api-keys)).
+
+1. When you see a line such as `OpenAI API key:`, paste the key and press Enter. What
+   you paste does not appear on the screen.
+2. Then type `y` and press Enter to save the key. The `y` does not appear either.
 
 ## 1. Sign in to Claude Code
 
@@ -58,7 +67,8 @@ again to repeat it.
 If you were already signed in the other way, for example with a plan when you chose a
 Console account, you are asked `Remove the current sign-in? [y/N]`. Type `y` and press
 Enter to go on with your choice. With Enter alone, the sign-in stays and the setup
-stops.
+stops. Codex, Grok and Muse Code ask `Remove what is saved now and change? [y/N]` in the
+same way. What is removed does not come back, even if you stop halfway.
 
 ## 2. Sign in to Codex
 
@@ -71,19 +81,11 @@ stops.
 
 ## 3. Sign in to Antigravity
 
-If you chose your Google account:
-
 1. Press Enter to start.
 2. Open the address in the terminal in your browser and sign in with your own
    Google account.
 3. If the browser shows a code, copy it, paste it into the terminal and press
    Enter. If you are asked for a plan, choose your own.
-
-If you chose an API key ([how to get one](engines.md#antigravity)):
-
-1. When you see `Gemini API key:`, paste the key and press Enter. What you paste
-   does not appear on the screen.
-2. Then type `y` and press Enter to save the key. The `y` does not appear either.
 
 ## 4. Sign in to Grok
 
@@ -135,8 +137,11 @@ trial does not read or change those settings and sign-ins.
 - If you cannot sign in to Codex, check that
   [signing in with a device code](01-account.md#3-only-if-you-use-codex) is
   turned on.
-- If you stop on the way, the sign-ins you finished are kept. Run the start
-  command again.
+- If you see `Setup could not check what is saved` or `The key could not be saved`,
+  open the address below it. It leads to the
+  [steps for the repair](../../standalone-trial.md#if-setup-cannot-check-what-is-saved).
+- If you stop on the way, the sign-ins you finished for other engines are kept. Run the
+  start command again.
 
 ---
 

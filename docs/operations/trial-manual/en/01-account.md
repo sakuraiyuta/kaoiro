@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-25
+last_updated: 2026-12-30
 ---
 
 # 1. Get an account
@@ -28,10 +28,13 @@ enough to begin.
 | Engine | Provider | What you need |
 | --- | --- | --- |
 | Claude Code | Anthropic | A Claude plan: Pro, Max, Ultra, Team or Enterprise. Or a Claude Console account, which you pay by use |
-| Codex | OpenAI | A ChatGPT plan: Plus, Pro, Business, Enterprise or Education |
+| Codex | OpenAI | A ChatGPT plan: Plus, Pro, Business, Enterprise or Education. Or an OpenAI API key |
 | Antigravity | Google | A personal Google account, or a Gemini API key |
-| Grok | SpaceXSI | A Grok account |
-| Muse Code | Meta | A Meta account and a Muse Code subscription |
+| Grok | SpaceXSI | A Grok account, or an xAI API key |
+| Muse Code | Meta | A Meta account and a Muse Code subscription, or a Meta API key |
+
+If you do not know what an API key is, choose the plan or the account. Otherwise see
+[what a key costs and how to get one](engines.md#api-keys).
 
 What happens to the content you send, such as whether it is used for training,
 [depends on the engine and the plan](engines.md).
@@ -61,9 +64,9 @@ Prices and plans change. Check the official pages before you pay for anything.
 
 ## 3. Only if you use Codex
 
-In the security settings of ChatGPT, turn on signing in with a device code. You
-need it when you sign in later. The
-[official page](https://learn.chatgpt.com/docs/auth) shows where it is. For a
+With an API key there is nothing to do here. With a ChatGPT plan, turn on signing in
+with a device code in the security settings of ChatGPT. You need it when you sign in
+later. The [official page](https://learn.chatgpt.com/docs/auth) shows where it is. For a
 company or school account, an administrator has to allow it.
 
 If you do not use Codex, there is nothing to do here.
@@ -72,7 +75,7 @@ If you do not use Codex, there is nothing to do here.
 
 - You signed in to the provider's page with your own account.
 - You have what the table above says you need.
-- If you use Codex, signing in with a device code is turned on.
+- If you use Codex with a ChatGPT plan, signing in with a device code is turned on.
 
 ## If something goes wrong
 

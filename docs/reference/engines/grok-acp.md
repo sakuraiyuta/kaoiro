@@ -2,7 +2,7 @@
 title: Grok Build ACP engine
 description: Resident ACP host, tools, permissions and unsupported operations.
 status: accepted
-last_updated: 2026-12-28
+last_updated: 2026-12-30
 ---
 
 # Grok Build ACP engine
@@ -22,6 +22,19 @@ The server-composed persona and common footer are sent in `session/new`
 HTTP MCP server on `127.0.0.1` and passed as `mcpServers` with a per-run
 bearer token (see [Tool transport](#tool-transport)). Grok discovers tools
 through its `search_tool` and `use_tool` interfaces.
+
+## API key in the standalone trial
+
+In the trial (`KAOIRO_STANDALONE=true`) a start with an xAI API key sets
+`KAOIRO_GROK_API_KEY_FILE` to the path of the
+[saved key](../deployment/standalone-trial.md#one-method-of-codex-grok-and-muse-code).
+The wrapper and the runner's probes then read the file for each Grok process that
+opens a session or lists models, and set `XAI_API_KEY` in a copy of the
+environment for that process. The queries of the version and the settings get no
+key. If the file cannot be used, no process starts, and the wrapper says
+`Grok could not start: the saved API key cannot be used. Run setup again.`
+Outside the trial the variable is ignored, and an `XAI_API_KEY` of your own stays
+as it is ([issue #1871](https://github.com/sakuraiyuta/kaoiro/issues/1871)).
 
 ## Tool transport
 
@@ -387,6 +400,9 @@ The wrapper's first lane attaches with `session/resume` (session id, launch
 cwd, the fresh MCP server) instead of `session/new`. Resume replays no
 history. Grok answers `-32603` for an unknown id and for a session bound to
 another cwd; the start then fails with `grok could not resume the session`.
+With neither a sign-in nor an accepted key, a new and a resumed session both get
+`-32000` with `Authentication required`, and the start fails with
+`Grok could not start: it needs a sign-in or a valid API key.`
 Without `sessionCapabilities.resume` the start fails too. Persona rules are not
 sent again: the rules given at creation stay with the session. A later
 permission switch still uses `session/load`. Every status carries `ext.cwd`.
@@ -442,6 +458,15 @@ empty still gets an empty `tool_result`.
 The live log path publishes a `tool_use` without its id or input and no
 `tool_result`, so the replayed history shows more than the live log did. See
 the [dated evidence](../../evidence/grok/2026-10-15-history-replay.md).
+
+## Refused turns
+
+A failed turn ends with `error_code: grok_turn_failed`. When the provider refused
+the request, `error_summary` also names the HTTP status and says what to check.
+Grok 2.0.21 gives 401, 402 and 403 as `http_status` in the data of its error
+`-32603`, and 429 as the error `-32003`. The summary takes only the number,
+because Grok repeats the provider's text, which can hold the key. Any other
+failure has no summary. Measure these answers again when the pin of Grok changes.
 
 ## Launch catalog
 

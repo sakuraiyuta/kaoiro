@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-25
+last_updated: 2026-12-30
 ---
 
 # Engines and sign-in
@@ -20,15 +20,23 @@ to. There are two ways.
   key. You usually pay for what you use. Anyone who knows the key can use it,
   so do not show it to others.
 
+## API keys
+
+With a key you pay the company for what the agents use, and one message can cause many
+requests. Every agent in the trial can read the saved key. So create a separate key, set a
+limit if the company offers one, and revoke the key when you no longer use it. The
+[trial guide](../../standalone-trial.md#api-keys) has the pages for keys and prices and
+explains how to replace or remove a key.
+
 ## The engines
 
 | Engine | How you get access | What you need | Disk space |
 | --- | --- | --- | --- |
 | Claude Code | Sign in | A paid Claude plan, or a Claude Console account | About 0.3 GB |
-| Codex | Sign in | A ChatGPT plan that includes the Codex CLI | About 0.6 GB |
+| Codex | Sign in, or an API key | A ChatGPT plan that includes the Codex CLI, or an OpenAI API key | About 0.6 GB |
 | Antigravity | Sign in, or an API key | A personal Google account, or a Gemini API key | About 0.5 GB |
-| Grok | Sign in | A Grok account | About 1.1 GB |
-| Muse Code | Sign in | A Meta account and a Muse Code subscription | About 1.1 GB |
+| Grok | Sign in, or an API key | A Grok account, or an xAI API key | About 1.1 GB |
+| Muse Code | Sign in, or an API key | A Meta account and a Muse Code subscription, or a Meta API key | About 1.1 GB |
 
 We measured the disk space on Linux after one start. It grows as you use the
 engine. The trial itself needs about 0.8 GB more.
@@ -58,16 +66,14 @@ affiliated with or endorsed by any of these companies.
 
 ## Codex
 
-- You need a plan that includes the Codex CLI, the form of Codex used in a
+- You use a ChatGPT plan or an [API key](#api-keys). You need a plan that includes the Codex CLI, the form of Codex used in a
   text window. The official table lists Plus, Pro, Business, Enterprise and
   Education ([official table](https://learn.chatgpt.com/docs/pricing)).
-- You sign in by typing a code from the terminal into your browser. This needs a
+- With a plan, you sign in by typing a code from the terminal into your browser. This needs a
   [ChatGPT setting](01-account.md#3-only-if-you-use-codex) first.
 - Codex has its own way of limiting where commands can act, called a sandbox.
   The trial runs Codex without it. Read
   [Points to note](cautions.md#requests-for-permission) too.
-- An API key also works, but not from the setup screen. There are
-  [steps for experienced users](../../../reference/deployment/standalone-trial.md#sign-in-outside-the-wizard).
 
 For more detail, read the [Codex page](../../trial-engines/codex.md).
 
@@ -96,7 +102,7 @@ For more detail, read the [Antigravity page](../../trial-engines/antigravity.md)
 
 ## Grok
 
-- You sign in with your own account
+- You use your own account or an [API key](#api-keys)
   ([plans](https://docs.grok.com/x-subscription/pricing)).
 - The "Model" list also has models of other companies. These may use
   prepaid credit instead of what your plan includes. It depends on your plan, so
@@ -111,8 +117,8 @@ For more detail, read the [Grok page](../../trial-engines/grok.md).
 
 ## Muse Code
 
-- You sign in with a Meta account that has a Muse Code subscription
-  ([about subscriptions](https://dev.meta.ai/docs/muse-code/subscriptions)).
+- You use a Meta account that has a Muse Code subscription, or an
+  [API key](#api-keys) ([about subscriptions](https://dev.meta.ai/docs/muse-code/subscriptions)).
 - Muse's provider has an automatic judge that can allow or refuse an action in
   your place. The setup asks whether to leave permissions to it. You can use Muse
   with either answer.
@@ -120,7 +126,8 @@ For more detail, read the [Grok page](../../trial-engines/grok.md).
   the dashboard does not show it. The whole conversation so far is sent to the
   judge.
 - Even with the judge off, some reads and writes happen without asking.
-- The setup asks whether the provider may use what you send to train its AI. If you
+- With the account, the setup asks whether the provider may use what you send to train
+  its AI. If you
   press only Enter, the answer is no. If you say yes, you get a higher usage limit.
   kaoiro passes your answer to Muse Code at every start. We have not checked what
   the provider then does with it.
@@ -130,9 +137,10 @@ For more detail, read the [Muse page](../../trial-engines/muse.md).
 
 ## What we have not checked yet
 
-For Antigravity, Grok and Muse, we have not checked these yet.
+We have not checked these yet for the engines other than Claude Code.
 
 - Whether they work on Windows (WSL).
+- Codex, Grok and Muse Code with a real API key.
 - Antigravity with plans other than Google AI Pro, and the screen that asks for a
   plan while you sign in.
 - An answer from Antigravity with an API key of the free tier. We tried, but got none

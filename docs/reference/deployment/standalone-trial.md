@@ -2,7 +2,7 @@
 title: Standalone trial stack
 description: Provisioning, startup order and storage for the trial stack.
 status: accepted
-last_updated: 2026-12-26
+last_updated: 2026-12-30
 related: [deployment]
 ---
 
@@ -159,7 +159,7 @@ with code 1 and changes nothing. It goes through these steps
 | `notice` | The notes that hold for every engine, the same as the trial's section of the [security policy](../../../SECURITY.md#trying-kaoiro-on-your-own-machine) | Accept? No, which stops setup |
 | `engines` | What each engine needs, then the notes of each offered engine on its own page | Use it? No. After a yes, the engine's [numbered questions](#numbered-questions): the first choice |
 | `review` | The choices, and what the download needs | Go on? Yes. A no goes back to `engines` |
-| `signin:<engine>`, once for each chosen engine | The steps of the [sign-in](#sign-in-in-the-wizard), or of entering the [Gemini API key](#gemini-api-key-for-antigravity) | Use this sign-in? Yes |
+| `signin:<engine>`, once for each chosen engine | The steps of the [sign-in](#sign-in-in-the-wizard), or of entering an [API key](#gemini-api-key-for-antigravity) | Use this sign-in, or keep the saved key? Yes. Before setup [removes another method](#one-method-of-codex-grok-and-muse-code): no |
 | `done` | The engines that can be used and what to try first | None |
 
 Until the user goes on at `review`, the wizard saves no choice, fetches no
@@ -224,8 +224,11 @@ not show it.
 | Engine | Question | Choices |
 | --- | --- | --- |
 | Claude Code | How to sign in ([issue #1869](https://github.com/sakuraiyuta/kaoiro/issues/1869)) | A Claude plan, or a Console account, which is billed by use |
+| Codex | How to use it ([issue #1870](https://github.com/sakuraiyuta/kaoiro/issues/1870)) | A ChatGPT plan, or an OpenAI API key |
 | Antigravity | How to use it ([issue #1803](https://github.com/sakuraiyuta/kaoiro/issues/1803), [issue #1781](https://github.com/sakuraiyuta/kaoiro/issues/1781)) | The user's own Google account, or a Gemini API key |
-| Muse Code | Whether Meta may train on the content, Muse Code's Contributor mode ([issue #1873](https://github.com/sakuraiyuta/kaoiro/issues/1873)) | No, or yes |
+| Grok | How to use it ([issue #1871](https://github.com/sakuraiyuta/kaoiro/issues/1871)) | A Grok account, or an xAI API key |
+| Muse Code | How to use it ([issue #1872](https://github.com/sakuraiyuta/kaoiro/issues/1872)) | A Meta account, or a Meta API key |
+| Muse Code, only with the account | Whether Meta may train on the content, Muse Code's Contributor mode ([issue #1873](https://github.com/sakuraiyuta/kaoiro/issues/1873)) | No, or yes |
 | Muse Code | Whether Meta's automatic judge may decide on permissions ([issue #1782](https://github.com/sakuraiyuta/kaoiro/issues/1782)) | Yes, or no |
 
 The answers are part of the [completion record](#engine-selection).
@@ -252,20 +255,16 @@ counts as signed in:
 | Engine | Status command | Signed in | Sign-in command |
 | --- | --- | --- | --- |
 | Claude Code | `auth status --json` | The kind that the user chose, see below | `auth login --claudeai` or `--console` |
-| Codex | `login status` | Exit code 0 | `login --device-auth`, because the container has no browser |
+| Codex | `login status` | [See below](#one-method-of-codex-grok-and-muse-code) | `login --device-auth`, because the container has no browser |
 | Antigravity | `login --status` | Exit code 0 ([details](#google-account-for-antigravity)) | `login --no-browser` |
-| Grok | `whoami --format json` | Exit code 0 and a boolean `isAuthenticated` of `true` ([issue #1774](https://github.com/sakuraiyuta/kaoiro/issues/1774)) | `login --device-auth` |
-| Muse Code | `usage --json` | An account's answer: an allowance object with no reason, or no allowance with the reason `no_allowance` or `server_sent_no_usage` ([issue #1778](https://github.com/sakuraiyuta/kaoiro/issues/1778)) | `login` |
+| Grok | `whoami --format json` | See below ([issue #1774](https://github.com/sakuraiyuta/kaoiro/issues/1774)) | `login --device-auth` |
+| Muse Code | `usage --json` | See below ([issue #1778](https://github.com/sakuraiyuta/kaoiro/issues/1778)) | `login` |
 
-An API key also passes Muse's command and reports the reason `api_key`, which
-does not count. The account answers come from the CLI. In an acceptance run on
-2026-12-22 setup accepted a real account; which of these answers it gave was not
-recorded. For Claude Code and Codex, a status command that ends with a code
-other than 0 or 1 stops setup and shows the reason. The status output, account
-names and token fields reach no file or log. Only for a saved Claude Code
-sign-in does the wizard also show the CLI's own `auth status --text`, so that
-the user can recognize the account. For Codex, setup neither checks nor shows
-whether the sign-in is ChatGPT or an API key; `codex login status` tells it.
+For Claude Code, a status command that ends with a code other than 0 or 1 stops
+setup and shows the reason. The status output, account names and token fields
+reach no file or log. Only for a saved Claude Code sign-in does the wizard also
+show the CLI's own `auth status --text`, so that the user can recognize the
+account.
 
 For Claude Code the kind of the sign-in has to match the choice:
 
@@ -287,6 +286,60 @@ The user controls
 [billing and the destination](../../operations/standalone-trial.md#risks).
 Signing out later keeps the user's choice, and a start does not check the kind
 of the sign-in again. Never pass credentials on the command line.
+
+### One method of Codex, Grok and Muse Code
+
+Setup keeps a sign-in or an API key of these three, never both. Of Antigravity
+both stay, and the configuration names the one in use.
+
+The wizard looks at what is saved when the engine's page starts and after every
+change. If the file in the last row exists but is not a regular file with one
+link, mode `0600` and the trial's user as owner, it runs no program, changes
+nothing, names the file and stops with code 78. Otherwise it reads the program's
+answer:
+
+| Saved | Codex, `login status` on standard error | Grok, `isAuthenticated` of `whoami --format json` | Muse Code, `usage --json` |
+| --- | --- | --- | --- |
+| Nothing | Exit 1, `Not logged in`, and no file | `false`, and no file | Exit 1, `muse usage: not logged in: …` |
+| A sign-in | Exit 0, `Logged in using ChatGPT` | `true`, and no file | Exit 0, an allowance without a reason, or none with `no_allowance` or `server_sent_no_usage` |
+| A sign-in to renew | Not told apart | Not told apart | Exit 1, `usage refresh failed (terminal)` or `(credential_rejected)` |
+| A key | Exit 0, `API key configured - …` | `false`, and the file | Exit 0, no allowance with the reason `api_key` |
+| Both | Cannot happen | `true`, and the file | Cannot happen |
+| File in `/state/home` | `.codex/auth.json` | `grok-api-key`, which kaoiro keeps | `.config/muse/auth.json` |
+
+Any other answer is unknown, also two of these at once and a Muse sign-in without
+a network. The wizard compares the answer with the user's choice:
+
+| Saved | What follows |
+| --- | --- |
+| Nothing | The chosen method starts |
+| Only the chosen method | A key: keep it (the default), replace it or remove it. A sign-in: use it (the default) or sign in again. Codex's program drops the old sign-in as soon as a new one starts, so there the wizard asks first, with no as the default. For the others it says that the new one replaces the old one |
+| Anything else that is known | The wizard names all of it and asks whether to remove it, with no as the default. A no changes nothing and stops setup. A yes runs the official `logout` and removes kaoiro's key file, and the chosen method starts only when nothing is left |
+| Unknown | Nothing changes and setup stops with code 78 |
+
+After a key was saved or kept, only a usable key goes on. After a sign-in, a
+sign-in goes on to the question above and nothing saved to another try. Any
+other state stops setup, so an unclear answer never opens a second sign-in. What
+a yes removed does not come back when the new method fails or is stopped.
+
+The key is entered as the [Gemini key](#gemini-api-key-for-antigravity) is. The
+wizard gives it on standard input to `codex login --with-api-key` or
+`muse auth set --api-key-stdin`; the installer that `cli` runs first cannot read
+it. Grok has no such command, so kaoiro saves its key by the rules for the Gemini
+key file. The output of these commands and of `logout` can name the account or a
+part of the key and is never shown. A failure shows only a line such as
+`standalone-runner: codex login ended with 1`.
+
+At a start the programs of Codex and Muse Code read their own file; kaoiro does
+not look at it, nor at any sign-in. With Grok's key, `check` and `run` require a
+usable key file, with the exit codes of [Antigravity's key](#engine-selection),
+and `run` passes only its path to
+[Grok's wrapper and probes](../engines/grok-acp.md#api-key-in-the-standalone-trial).
+
+The words are those of Codex 0.180.0, Grok 2.0.21 and Muse Code 1.5.0-R11039.1,
+measured on 2026-12-29 with stand-ins for the companies. CI compares Codex's with
+the wizard. The programs of Grok and Muse Code are not in CI, so measure theirs
+again by hand when their pin changes. If the words changed, setup stops.
 
 ### Completion
 
@@ -323,7 +376,7 @@ supported.
 | Exit code | `wizard` | `check` |
 | --- | --- | --- |
 | 0 | Complete | Complete. Start the stack |
-| 78 | You declined the notes or a repeated download, kept a Claude Code sign-in of another kind, or entered no key | Incomplete. Run `provision` and the wizard |
+| 78 | You declined the notes or a repeated download, kept what was saved for another method, entered no key, or setup could not tell what is saved | Incomplete. Run `provision` and the wizard |
 | 130 | Interrupted, or input ended. The wizard says so | |
 | 75 | Another setup, key change or runner holds the lock. Nothing changed | |
 | 1 | Failed. The reason is on the screen | The private files are damaged. Stop and recover |
@@ -350,7 +403,8 @@ change the completion record.
 | Sign out of Claude Code | `run --rm --no-deps setup cli claude-code auth logout` |
 | Sign out of Codex | `run --rm --no-deps setup cli codex logout` |
 | See which Codex sign-in is saved | `run --rm --no-deps setup cli codex login status` |
-| Save an API key for Codex | `run --rm --no-deps setup cli codex login --with-api-key` |
+| Sign out of Grok, which keeps an API key | `run --rm --no-deps setup cli grok logout` |
+| Sign out of Muse Code | `run --rm --no-deps setup cli muse logout` |
 | Sign out of Antigravity | `run --rm --no-deps setup cli antigravity logout` |
 
 A trial started with `kaoiro-trial` has the same command in its running
@@ -361,12 +415,6 @@ Codex:
 docker exec -it kaoiro-trial-runner-1 \
   /opt/kaoiro/bin/standalone-runner cli codex logout
 ```
-
-For the API key, paste the key, press Enter and Ctrl-D, set
-`codex.auth_mode` to `apikey` in `runner.config.json` and repeat setup.
-`auth_mode` tells kaoiro which models to list. It does not choose the sign-in
-or who is billed. If the model list is empty, launching with the default
-model may still work.
 
 ### Google account for Antigravity
 
@@ -499,7 +547,7 @@ The runner fills an omitted axis with this setting. It
 refuses any other value, and a record it cannot read, at the same points as
 for [Antigravity](#antigravitys-one-setting), before an agent is started or
 the running one is stopped. There is no separate acceptance to record: the
-runner does not start unless the setup record holds the `grok-v2` line for a
+runner does not start unless the setup record holds the `grok-v3` line for a
 selected Grok.
 
 The dashboard offers no permission choice for Grok here, and the server
@@ -545,10 +593,10 @@ writes. It holds one line for each engine that the user accepted:
 | Engine | ID in `capabilities` | Line |
 | --- | --- | --- |
 | Claude Code | `claude-code` | `claude-code-v2` |
-| Codex | `codex` | `codex-v2` |
+| Codex | `codex` | `codex-v3` |
 | Antigravity | `antigravity` | `antigravity-v2` |
-| Grok | `grok` | `grok-v2` |
-| Muse Code | `muse` | `muse-v2` |
+| Grok | `grok` | `grok-v3` |
+| Muse Code | `muse` | `muse-v3` |
 
 An existing sign-in alone does not
 count. If the record is missing, invalid or lacks a selected engine, startup
@@ -569,17 +617,23 @@ lines:
 | --- | --- | --- |
 | `claude-code-method-plan-v1` | A Claude plan | Nothing |
 | `claude-code-method-console-v1` | A Console account | Nothing |
-| `muse-contributor-mode-off-v1` | Meta may not train on the content | `MUSE_CONTRIBUTOR_MODE=0` |
-| `muse-contributor-mode-on-v1` | Meta may train on it | `MUSE_CONTRIBUTOR_MODE=1` |
-| `muse-approval-judge-enabled-v3` | Leave the judge on | Nothing, which leaves Muse's own default |
-| `muse-approval-judge-disabled-v3` | Turn it off | `MUSE_DISABLE_APPROVAL_JUDGE=1` |
+| `codex-method-plan-v1` | A ChatGPT plan | `codex.auth_mode` `chatgpt`, see below |
+| `codex-method-key-v1` | An OpenAI API key | `codex.auth_mode` `apikey` |
+| `grok-method-account-v1` | A Grok account | Nothing |
+| `grok-method-key-v1` | An xAI API key | `KAOIRO_GROK_API_KEY_FILE` |
+| `muse-method-account-v1` | A Meta account | Nothing |
+| `muse-method-key-v1` | A Meta API key | `MUSE_CONTRIBUTOR_MODE=0`, whatever the next line says |
+| `muse-contributor-mode-off-v2` | Meta may not train on the content | `MUSE_CONTRIBUTOR_MODE=0` |
+| `muse-contributor-mode-on-v2` | Meta may train on it | `MUSE_CONTRIBUTOR_MODE=1` |
+| `muse-approval-judge-enabled-v4` | Leave the judge on | Nothing, which leaves Muse's own default |
+| `muse-approval-judge-disabled-v4` | Turn it off | `MUSE_DISABLE_APPROVAL_JUDGE=1` |
 
 The wizard writes them in the same replacement as the others. No line, more
 than one, or any other line with the same beginning, such as the former
 `muse-approval-judge-disabled-v2`, exits with code 78 and setup asks again. A
-missing answer is never read as either one. Every command first removes both
-variables from its environment. Only `run`, with Muse Code selected, reads the
-two answers again after the check (`state.mjs answer <question>`). If it cannot
+missing answer is never read as either one. Every command first removes the
+variables from its environment. Only `run`, with the engine selected, reads the
+answers again after the check (`state.mjs answer <question>`). If it cannot
 read one, the runner does not start. The runner passes its environment on
 unchanged, so every engine's process in that start, not only Muse's, sees the
 values. The Claude Code, Codex and Grok programs measured for this trial do not
@@ -606,7 +660,7 @@ setup asks again. In key mode an unexpected type, owner or mode of the key file
 exits with 1. The wizard writes the line in the same replacement as the others,
 after it has checked the configuration and, for the key, the file.
 
-With Muse Code the record also holds `muse-v2-trust=` and the exact host path that
+With Muse Code the record also holds `muse-v3-trust=` and the exact host path that
 the user trusted. Startup compares it with `KAOIRO_TRIAL_HOST_FOLDER` as a
 string, without resolving either path. A missing, malformed, older or
 different entry exits with code 78, and setup asks again. Only then does
@@ -654,8 +708,11 @@ container's architecture and never look on `PATH`
 
 Before acquisition, `engines`, `acquire`, `cli` and `run` replace
 `runner.effective.json` in the same private directory. Both deploy scripts
-use that file. With Codex selected, it declares `codex.auth_mode` as
-`chatgpt` unless your configuration sets another value. Edit only the requested configuration.
+use that file. With Codex selected, `run` declares `codex.auth_mode` from the
+recorded method, whatever your configuration says: it tells kaoiro which models
+to list, and does not choose who is billed. The other commands also run during
+setup, without a record, and keep the configured value, or `chatgpt`. Edit only
+the requested configuration.
 Restart the runner for changes to take effect.
 
 ## Network and storage

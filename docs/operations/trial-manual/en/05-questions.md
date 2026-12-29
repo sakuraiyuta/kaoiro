@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-25
+last_updated: 2026-12-30
 ---
 
 # 5. Answer the questions
@@ -60,13 +60,16 @@ and a question such as `Use Claude Code? [y/N]` (1 in the picture).
 
 ![The terminal. Below the heading Claude Code (Anthropic) are its notes. "Use Claude Code?" is answered with y and marked 1. The question about the way to sign in below it is marked 2.](../../../images/trial-manual/en/engines.png)
 
-After a `y`, three of the engines ask you to choose a number (2 in the picture).
+After a `y`, setup asks you to choose a number (2 in the picture).
 
 | Engine | Question | Choices |
 | --- | --- | --- |
 | Claude Code | `Choose how to sign in.` | 1: your Claude plan. 2: a Claude Console account, which you pay by use |
+| Codex | `Choose how to use it.` | 1: your ChatGPT plan. 2: an API key, which you [pay by use](engines.md#api-keys) |
 | Antigravity | `Choose how to use it.` | 1: your Google account. 2: an API key |
-| Muse Code | `May Meta use what you send to train its AI?` | 1: no. 2: yes, and you get a higher usage limit |
+| Grok | `Choose how to use it.` | 1: your Grok account. 2: an API key |
+| Muse Code | `Choose how to use it.` | 1: your Meta account. 2: an API key |
+| Muse Code, with the account | `May Meta use what you send to train its AI?` | 1: no. 2: yes, and you get a higher usage limit |
 | Muse Code | `Leave permissions to Meta's automatic judge?` | 1: yes. 2: no, you allow or deny actions yourself ([what the judge is](engines.md#muse-code)) |
 
 If you chose no engine at all, the list comes up again.
