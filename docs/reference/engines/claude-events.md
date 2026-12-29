@@ -2,7 +2,7 @@
 title: Claude events
 description: Actual message/callback specification of the TypeScript Claude Agent SDK and its verified derivation mapping to kaoiro state.
 status: accepted
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 related: [protocol, plugin-model, architecture, subagent-tasks]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -557,6 +557,16 @@ type PermissionResult =
 With `permissionMode: 'default'`, `canUseTool` is called for tools not decided
 by a rule/mode. kaoiro leaves the Promise pending, waits for client-UI approval
 or denial, and returns `behavior` = the driver for `waiting_permission`.
+
+On a confirmed [session offer](../protocol/permission-requests.md#remembering-a-tool-approval),
+the host returns one `updatedPermissions` entry with `type: "addRules"`,
+`behavior: "allow"` and `destination: "session"`. An ordinary approval
+omits it. The host emits one system line such as
+`Permission for the rest of this session was chosen: commands, reading files`
+when it returns the update. The engine still decides whether a rule applies.
+With SDK
+0.3.354 and CLI 2.1.354, a remembered `npm run *` rule stopped applying
+in auto mode and applied again on return to default.
 
 `toolName === "AskUserQuestion"` takes a separate path. It carries structured
 questions (`AskUserQuestionInput`: `questions[].{question, header, multiSelect,

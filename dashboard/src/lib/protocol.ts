@@ -13,6 +13,7 @@ import { agentDisplayName, own } from "./personaName";
 import { Socket } from "phoenix";
 import type { Channel } from "phoenix";
 import type {
+  RememberOffer,
   SessionLifecycleEventKind,
   SessionLifecycleEventList,
   SessionLifecycleEventView,
@@ -206,11 +207,37 @@ export function disconnectLabel(disconnect: DisconnectInfo): string {
  *  payload as initial notification. `ts` is present on ext, optional on
  *  the legacy payload — the dashboard does not depend on it. */
 export interface PermissionRequestPayload {
+  remember?: RememberOffer;
   request_id: string;
   tool_name: string;
   input?: Record<string, unknown>;
   truncated?: boolean;
   ts?: string;
+}
+
+// Either describe the entire grant or keep the ordinary one-shot dialog.
+function displayableOffer(raw: unknown): raw is RememberOffer {
+  if (!lifecycleObject(raw) || raw.scope !== "session" ||
+      typeof raw.id !== "string" ||
+      !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(raw.id) ||
+      !Array.isArray(raw.allows) || raw.allows.length < 1 ||
+      raw.allows.length > 5 ||
+      new TextEncoder().encode(JSON.stringify(raw)).length > 2048) return false;
+  return raw.allows.every(item => {
+    if (!lifecycleObject(item)) return false;
+    const { tool, match, value } = item;
+    if (tool === "WebSearch") return match === "any" && !("value" in item);
+    if (typeof value !== "string" || !value.trim() || [...value].length > 500 ||
+        /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)) return false;
+    if (tool === "Bash") {
+      return (match === "exact" || match === "prefix") && !value.includes("*");
+    }
+    if (tool === "Read") {
+      return match === "directory" && value.startsWith("/") && value !== "/" &&
+        !/[\\*?{}[\]]/.test(value);
+    }
+    return tool === "WebFetch" && match === "domain" && /^[A-Za-z0-9.-]+$/.test(value);
+  });
 }
 
 /**
@@ -234,7 +261,13 @@ export function pendingPermissionFrom(
   ) {
     return null;
   }
-  return record as unknown as PermissionRequestPayload;
+  const request = record as unknown as PermissionRequestPayload;
+  if ("remember" in record &&
+      (request.truncated || !displayableOffer(record.remember))) {
+    const { remember: _, ...once } = request;
+    return once;
+  }
+  return request;
 }
 
 /** One option of an AskUserQuestion question (ADR-0027). */
@@ -3219,6 +3252,7 @@ export interface KaoiroConnection {
     agentId: string,
     requestId: string,
     allow: boolean,
+    remember?: string,
   ) => Promise<void>;
   /** Answers a pending question_request (AskUserQuestion, ADR-0027); rejects
    *  like sendInstruction. `answers` is keyed by question text; `cancelled`
@@ -5745,11 +5779,12 @@ export function connectKaoiro(
         INSTRUCTION_UNCONFIRMED,
       );
     },
-    sendPermissionDecision: (agentId, requestId, allow) =>
+    sendPermissionDecision: (agentId, requestId, allow, remember) =>
       pushAsync(channel, "permission_decision", {
         agent_id: agentId,
         request_id: requestId,
         allow,
+        ...(allow && remember ? { remember } : {}),
       }),
     sendQuestionResponse: (agentId, requestId, answers, cancelled) =>
       pushAsync(channel, "question_response", {

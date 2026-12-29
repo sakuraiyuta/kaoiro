@@ -30,10 +30,19 @@ records threats and mitigations before full operation or external release
    read/write files and execute commands within its authority (an impact scope
    equivalent to compromising the development machine).
 2. **Approval abuse**: If an attacker returns allow for `permission_decision`,
-   tool execution that a human should have stopped can proceed.
+   tool execution that a human should have stopped can proceed. A confirmed
+   [session offer](../reference/protocol/permission-requests.md#remembering-a-tool-approval)
+   can also allow later calls by any helper agent. The wrapper binds the
+   selection to a live request and keeps the actual rules local. The history
+   line records the duration chosen and kinds (commands, reading files, web
+   pages or web search). It omits values and actor. This volatile line can
+   expire while permission still applies. It proves neither engine acceptance
+   nor who answered.
 3. **Information leakage through tool input**: The `input` of
    `permission_request` can contain secrets such as command lines, file paths,
-   and environment values. Viewers receive only a synthetic
+   and environment values. The offer can repeat sensitive values (up to
+   2 KiB) in operator requests and pending state. A rejected offer ID is
+   logged without its value. Viewers receive only a synthetic
    `state_change(waiting_permission)` with an empty payload and no `ext` except
    the fixed safe projection of `ext.delivery_policy`, so they do not receive
    the input. Lax management of operator credentials

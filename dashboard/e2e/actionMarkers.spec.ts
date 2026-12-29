@@ -885,3 +885,108 @@ test("a question without dialog support has neither a row nor a dialog", async (
   await expect(page.locator("form.instruct")).toBeVisible();
   await expect(page.locator(".question-dock")).toHaveCount(0);
 });
+
+for (const ja of [false, true]) {
+  test.describe(ja ? "ja" : "en", () => {
+    test.use({ locale: ja ? "ja-JP" : "en-US" });
+    test("session permission scope and live request binding", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const id = "00000000-1234-4321-8000-000000000001";
+      const value = "npm run <img src=x>".padEnd(500, "x");
+      const prefix = { tool: "Bash", match: "prefix", value };
+      const directory = { tool: "Read", match: "directory", value: "/data" };
+      const request = (request_id: string, allows?: object[]) => ({
+        ...envelope(agentId, "Child request", { pending_permission: {
+          request_id, tool_name: "Bash", input: { command: "npm run build" },
+          ...(allows && { remember: { id, scope: "session", allows } }),
+        } }), state: "waiting_permission",
+      });
+      const { send, sent } = await openRequests(page, {
+        agents: { [agentId]: request("one") }, markers: {},
+        requests: { [agentId]: [{ kind: "permission" }] },
+      });
+      await page.locator(".marker-toggle").click();
+      await page.getByRole("dialog").getByRole("button", {
+        name: "Child request",
+      }).click();
+      const dock = page.locator(".permission-dock");
+      const box = dock.getByRole("checkbox");
+      const allow = dock.locator(".allow");
+      const deny = dock.locator(".deny");
+      await expect(dock).toBeVisible();
+      const once = await dock.innerText();
+      await expect(box).toHaveCount(0);
+      const update = (key: string, ...items: object[]) =>
+        send("envelope", request(key, items));
+      update("one", prefix, directory);
+      await expect(box).not.toBeChecked();
+      await expect(allow).toHaveText(ja ? "許可" : "Allow");
+      await expect(dock.locator(".remember label")).toHaveText(ja
+        ? "この session では次から聞かない"
+        : "Do not ask again in this session");
+      await expect(dock.locator(".remember p")).toHaveText(ja ? [
+        "この agent と、その手伝いの agent の全部に効きます。",
+        "下の項目は、1 つずつ別に許可されます。",
+        "Monitor にも、長い命令の一部として現れた時にも効きます。",
+        "渡す入力 (ヒアドキュメントや pipe) の中身は、プログラムの時も限定しません。",
+      ] : [
+        "Applies to this agent and all of its helper agents.",
+        "Each item below is allowed on its own.",
+        "Also applies to Monitor, and when the command is part of a longer line.",
+        "Input given to the command (a here-document or a pipe) is not limited, even when it is a program.",
+      ]);
+      const list = dock.locator(".remember li");
+      await expect(list).toHaveText(ja ? [
+        value + " で始まる命令 (後ろに何が付いても)",
+        "/data の下を読む事 (cat などの命令でも)",
+      ] : [
+        "Commands that begin with " + value + ", whatever follows",
+        "Reading anything under /data, also with commands such as cat",
+      ]);
+      await expect(dock.locator("img")).toHaveCount(0);
+      expect(await list.first().locator("code").textContent()).toBe(value);
+      const scroll = dock.locator(".permission-scroll");
+      expect(await scroll.evaluate(e => e.scrollWidth <= e.clientWidth))
+        .toBe(true);
+      const right = await dock.locator(".remember")
+        .evaluate(e => e.getBoundingClientRect().right);
+      expect(right).toBeLessThanOrEqual(await dock.locator(".dock-min")
+        .evaluate(e => e.getBoundingClientRect().left));
+      await box.check();
+      await expect(allow).toHaveText(ja ? "許可して、次から聞かない"
+        : "Allow and do not ask again");
+      await allow.scrollIntoViewIfNeeded();
+      const handle = page.locator(".handle:visible").first();
+      const bottom = await allow.evaluate(b => b.getBoundingClientRect().bottom);
+      expect(bottom).toBeLessThanOrEqual(
+        await handle.evaluate(h => h.getBoundingClientRect().top));
+      await allow.click();
+      const decisions = () => sent.filter(d => d.event === "permission_decision")
+        .map(d => d.payload);
+      const base = { agent_id: agentId, version: "0", request_id: "one" };
+      await expect.poll(decisions).toEqual([{ ...base, allow: true, remember: id }]);
+      // An acknowledged relay may have been ignored by the wrapper.
+      await box.uncheck();
+      await allow.click();
+      await box.check();
+      await deny.click();
+      await expect.poll(decisions).toEqual([{ ...base, allow: true, remember: id },
+        { ...base, allow: true }, { ...base, allow: false }]);
+      update("two", { tool: "Bash", match: "exact", value: "node script" });
+      await expect(list).toHaveText([ja ? "この命令: node script" : "This command: node script"]);
+      await expect(box).not.toBeChecked();
+      await box.check();
+      update("one", prefix, directory);
+      await expect(list).toHaveCount(2);
+      await expect(box).not.toBeChecked();
+      update("three", { tool: "WebFetch", match: "domain", value: "a.test" });
+      await expect(list).toHaveText([ja ? "a.test の page を取得する事" : "Fetching pages on a.test"]);
+      await expect(dock.locator(".remember p")).toHaveCount(2);
+      update("four", { tool: "WebSearch", match: "any" });
+      await expect(list).toHaveText([ja ? "Web 検索の全部" : "Every web search"]);
+      update("five", directory, { tool: "unknown", match: "any" });
+      await expect(box).toHaveCount(0);
+      expect(await dock.innerText()).toBe(once);
+    });
+  });
+}

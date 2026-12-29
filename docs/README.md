@@ -126,6 +126,7 @@ and unresolved questions.
 | [0091](adr/0091-operator-questions.md) | Operator questions claimed by the agent's wrapper | accepted |
 | [0092](adr/0092-state-sheets.md) | Private state sheets per matter and between matters | accepted |
 | [0093](adr/0093-read-only-panels.md) | Read-only panels on state sheets | accepted |
+| [0094](adr/0094-session-tool-approvals.md) | Session-scoped tool approvals in Claude Code | accepted |
 <!-- adr-index:end -->
 
 Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh docs` (the script lives in the skill, not in this repository). Do not edit inside the markers manually.

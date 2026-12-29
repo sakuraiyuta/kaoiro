@@ -408,6 +408,40 @@ describe("pendingPermissionFrom (ADR-0022)", () => {
     state: "waiting_permission",
   };
 
+  it("shows only complete session offers with known item shapes", () => {
+    const prefix = { tool: "Bash", match: "prefix", value: "npm run" };
+    const offer = { id: "017935d7-b37c-4b66-8c01-178b9c54acc8",
+      scope: "session", allows: [prefix] };
+    const pending = { request_id: "p", tool_name: "Bash" };
+    const read = (remember: unknown, other = {}) =>
+      pendingPermissionFrom({ ...base, ext: {
+        pending_permission: { ...pending, ...other, remember },
+      } });
+    expect(read(offer)?.remember).toEqual(offer);
+    expect(read(offer, { truncated: true })).toEqual({ ...pending, truncated: true });
+    for (const bad of [
+      null, "offer", { ...offer, id: 2 }, { ...offer, id: [offer.id] }, { ...offer, id: "" },
+      { ...offer, scope: "project" }, { ...offer, allows: {} },
+      { ...offer, allows: [] }, { ...offer, allows: Array(6).fill(prefix) },
+      { ...offer, allows: Array(2).fill({ ...prefix, value: "字".repeat(400) }) },
+    ]) expect(read(bad)).toEqual(pending);
+    for (const item of [
+      null, { ...prefix, match: "any" }, { ...prefix, tool: "unknown" },
+      { ...prefix, value: 1 }, { ...prefix, value: " " },
+      { ...prefix, value: "x".repeat(501) }, { ...prefix, value: "a\u200bb" },
+      { ...prefix, value: "node *" },
+      { tool: "Read", match: "directory", value: "/" },
+      { tool: "Read", match: "directory", value: "relative" },
+      { tool: "Read", match: "directory", value: "/a*" },
+      { tool: "Read", match: "domain", value: "/data" },
+      { tool: "Other", match: "domain", value: "a.test" },
+      { tool: "WebFetch", match: "domain", value: "a/b" },
+      { tool: "WebFetch", match: "exact", value: "host" },
+      { tool: "WebSearch", match: "any", value: "q" },
+      { tool: "WebSearch", match: "domain" },
+    ]) expect(read({ ...offer, allows: [prefix, item] })).toEqual(pending);
+  });
+
   it("state_change.ext.pending_permission を絞り込む", () => {
     const envelope: Envelope = {
       ...base,

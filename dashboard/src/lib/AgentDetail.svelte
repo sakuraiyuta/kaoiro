@@ -1458,6 +1458,15 @@
     }
   });
 
+  let rememberChecked = $state(false);
+  const offerKey = $derived(JSON.stringify([
+    envelope.agent_id, permission?.request_id, permission?.remember?.id,
+  ]));
+  $effect(() => {
+    void offerKey;
+    rememberChecked = false;
+  });
+
   // Collapsed state of the permission / question docks (#46, #78). Both sit
   // in-flow and push the log up rather than overlaying it; collapsing swaps the
   // full panel for a one-line bar so the operator can reclaim log height when a
@@ -3402,6 +3411,8 @@
         envelope.agent_id,
         permission.request_id,
         allow,
+        ...(allow && rememberChecked && permission.remember
+          ? [permission.remember.id] : []),
       ),
     );
   }
@@ -4937,6 +4948,8 @@
                the composer, pushing the log up rather than overlaying it, so
                the context stays visible while the operator decides. Collapses
                to a one-line bar to reclaim log height when needed. -->
+          {@const offer = permission.remember}
+          {@const copy = msg().agentDetail.remember}
           {#if permMinimized}
             <button
               type="button"
@@ -4984,8 +4997,34 @@
                 {:else if permission.truncated}
                   <p class="permission-note">{msg().agentDetail.permissionInputTruncated}</p>
                 {/if}
+                {#if offer}
+                  <div class="remember">
+                    <label>
+                      <input type="checkbox" bind:checked={rememberChecked} />
+                      {copy.label}
+                    </label>
+                    <p>{copy.agents}</p>
+                    <p>{copy.items}</p>
+                    {#if offer.allows.some(item => item.tool === "Bash")}
+                      <p>{copy.monitor}</p>
+                      <p>{copy.input}</p>
+                    {/if}
+                    <ul>
+                      {#each offer.allows as item}
+                        {#if item.match === "any"}
+                          <li>{copy.any}</li>
+                        {:else}
+                          {@const parts = copy[item.match]}
+                          <li>{parts[0]}<code>{item.value}</code>{parts[1]}</li>
+                        {/if}
+                      {/each}
+                    </ul>
+                  </div>
+                {/if}
                 <div class="permission-actions">
-                  <button class="allow" onclick={() => decide(true)}>{msg().agentDetail.allow}</button>
+                  <button class="allow" onclick={() => decide(true)}
+                    >{offer && rememberChecked
+                      ? copy.allow : msg().agentDetail.allow}</button>
                   <button class="deny" onclick={() => decide(false)}>{msg().agentDetail.deny}</button>
                 </div>
               </div>
@@ -6978,6 +7017,21 @@
     box-shadow: 0 0 6px var(--dock-accent);
     animation: blink 1.2s ease-in-out infinite;
   }
+
+  /* Keep long offers inside the existing scroller, above the sheet handle. */
+  @media (min-height: 501px) {
+    .permission-dock:has(.remember) { max-block-size: 70%; }
+  }
+  .permission-scroll:has(.remember) { padding-right: 2.2rem; }
+  .remember + .permission-actions .allow { flex: 2; }
+  .remember {
+    margin-top: 0.6rem;
+    overflow-wrap: anywhere;
+  }
+  .remember label { font-weight: 600; cursor: pointer; }
+  .remember p, .remember ul { margin: 0.3rem 0 0; }
+  .remember ul { padding-left: 1.3rem; }
+  .remember code { white-space: pre-wrap; }
 
   .permission-actions {
     display: flex;

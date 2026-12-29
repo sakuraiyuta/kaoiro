@@ -1,11 +1,85 @@
 ---
 title: Permission request contract
 status: accepted
-last_updated: 2026-12-02
-description: The set_permission wire contract -- request validation, relay, and acknowledgement.
+last_updated: 2026-12-29
+description: Session approval offers and the set_permission request contract.
 ---
 
 # Permission requests
+
+## Remembering a tool approval
+
+An operator can ask Claude Code to allow a described set of calls for the
+rest of this session. The wrapper includes the same optional `remember`
+object in `permission_request.payload` and `ext.pending_permission`. The
+latter is authoritative, including after a reconnect. The object itself
+advertises support. Other engines omit it.
+
+```json
+{
+  "id": "23aaf6cc-9357-4115-8ab1-941962b06d59",
+  "scope": "session",
+  "allows": [{"tool": "Bash", "match": "prefix", "value": "npm run"}]
+}
+```
+
+### What a client must show
+
+Start with an unchecked choice to stop asking for this session. Show all
+the effects below, in the operator's language, **before** selection. Each
+item grants permission independently. All apply to the agent and every
+helper agent, including when the request came from a helper.
+
+| Tool | Match | Meaning of the grant |
+|---|---|---|
+| Bash | exact | This command |
+| Bash | prefix | Commands that begin with the value, whatever follows |
+| Read | directory | Reading anything under the directory, also with commands such as `cat` |
+| WebFetch | domain | Fetching any page on this host |
+| WebSearch | any | Every web search (no value) |
+
+For either Bash item, also say that it covers Monitor and a command that
+occurs as part of a longer line. Input through a pipe or here-document
+is unrestricted, even when it is a program. For example, an exact rule
+for `node s.js` can cover `timeout 5 node s.js` and `echo x | node s.js`.
+The rule does not grant an extra argument or approve the other commands
+in the line. Claude Code decides how it recognizes command parts.
+
+Render each value completely as literal, wrapping text, preserving spaces.
+The wrapper sends a UUID and one to five items. Values are nonempty, with
+at most 500 Unicode code points and no control, format, line separator or
+paragraph separator characters. The serialized offer fits in 2 KiB.
+For a truncated request, an unknown scope, tool or match, or a malformed
+offer, hide the entire choice and retain ordinary Allow and Deny.
+Clear the selection when the request changes, including on return to a
+previous request. Checking the box changes the Allow label to make the
+longer duration explicit. Only a separate confirmation grants it.
+
+### Answer and lifetime
+
+Send the offer ID as the optional `remember` string on an affirmative
+`permission_decision`. Send no rule or destination. Omit the key for
+one-time approval and denial. The server requires a string of 1 to 64
+bytes when present (`invalid_payload` otherwise). A successful relay
+does not imply acceptance. The wrapper drops a non-string decision field
+along with its decision. A valid denial always denies.
+
+The broker compares an affirmative answer with the live offer on that
+request. A mismatch, including an ID on a request without an offer, leaves
+the request open. Allow and Deny remain usable. Only the first valid
+answer settles the request. Other open requests remain separate. A late
+answer after cancellation has no effect.
+
+The rule survives another turn, interruption and compaction. Resetting the
+session or restarting the wrapper, even with resume, clears it. Another
+agent in the same directory is unaffected. Use a new session to clear the
+set. There is no list or individual withdrawal control. The engine's own
+ask and deny rules still apply. A mode change can suspend a rule until the
+previous mode returns. See [Claude's callback](../engines/claude-events.md#permission-callback-canusetool).
+
+An old client ignores the offer and allows once. An old wrapper never
+offers it and ignores an unsolicited ID. A server predating this field can
+relay it as an extra key. No data migration is needed.
 
 ## Permission changes at an execution boundary
 
