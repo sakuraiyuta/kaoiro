@@ -416,7 +416,7 @@ import { fileURLToPath } from "node:url";
 const args = process.argv.slice(2);
 // Whether the terminal shows input again by the time the step runs.
 const tty = spawnSync("stty", ["-a"], { stdio: ["inherit", "pipe", "pipe"] });
-const echo = tty.status === 0 ? !/(^|\\s)-echo(\\s|;|$)/.test(tty.stdout)
+const echo = tty.status === 0 ? !/(^|\\s)-(echo|icanon)\\b/.test(tty.stdout)
   : null;
 appendFileSync(process.env.KAOIRO_TRIAL_ROOT + "/steps",
   JSON.stringify({ args, echo, env: process.env }) + "\\n");
@@ -1910,22 +1910,20 @@ class OneMethod:
             self.tells("wait", "status")
             return self.new[1]
         key = EARLY_KEY + b"\ry\r"
-        for state, waiting, steps, then in (
-                ("none", "status", [self.early("status", key), self.new],
-                 NEW_KEY),
-                ("account", "clear", [
-                    (CHANGE, "y\r"), self.early("clear", key), self.new],
-                 NEW_KEY),
+        for state, waiting, then, steps in (
+                ("none", "status", NEW_KEY,
+                 [self.early("status", key), self.new]),
+                ("account", "clear", NEW_KEY,
+                 [(CHANGE, "y\r"), self.early("clear", key), self.new]),
                 # Neither the answers nor the y after the key replace it.
-                ("key", "status", [self.early("status", b"n\r\r" + key),
-                                   (KEEP_KEY, "\r")], KEY),
+                ("key", "status", KEY, [
+                    self.early("status", b"n\r\r" + key), (KEEP_KEY, "\r")]),
                 # After the last prompt of the step.
-                ("none", None, [(self.one["ask"], wait),
-                                self.early("status", key)], NEW_KEY)):
+                ("none", None, NEW_KEY,
+                 [(self.one["ask"], wait), self.early("status", key)])):
             with self.subTest(state=state, waiting=waiting):
                 self.put(self.engine, state)
-                if waiting:
-                    self.tells("wait", waiting)
+                self.tells("wait", waiting)
                 before = len(self.steps())
                 screen = self.completes(*self.begins("key"), *steps)
                 self.assertEqual(self.later, [False])
@@ -2089,6 +2087,7 @@ class GrokMethodTest(OneMethod, Setup):
                 self.home.chmod(0o700)
                 self.assertEqual(status, 78, screen)
                 self.assertTrue(screen.endswith(self.unsure), screen)
+                self.assertNotIn("ended with", screen)
                 self.assertEqual(self.ran(), "status")
                 self.assertEqual(self.held("grok"), [KEY, None])
                 self.assertFalse(self.choice.exists())
