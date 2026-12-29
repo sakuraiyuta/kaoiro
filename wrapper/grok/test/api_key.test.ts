@@ -1,3 +1,4 @@
+import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
   symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
