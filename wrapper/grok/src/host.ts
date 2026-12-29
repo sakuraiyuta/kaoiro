@@ -42,6 +42,7 @@ import {
 } from "@kaoiro/agent-common";
 import { AcpSession } from "./acp/session.js";
 import { connectAcp } from "./acp/connection.js";
+import { withTrialApiKey } from "./grok/api_key.js";
 import { GrokProcess } from "./grok/process.js";
 import {
   backgroundedTask,
@@ -653,7 +654,7 @@ export class GrokHost implements EngineAdapter {
         { turnSignal: () => this.#signal?.signal ?? null });
       check();
       await at("spawn");
-      const childProcess = new GrokProcess(executable, this.#options.cwd, env);
+      const childProcess = new GrokProcess(executable, this.#options.cwd, withTrialApiKey(env));
       let fail!: (error: Error) => void;
       const failed = new Promise<never>((_, reject) => { fail = reject; });
       void failed.catch(() => {});

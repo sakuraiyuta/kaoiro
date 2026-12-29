@@ -24,6 +24,9 @@ unset MUSE_DISABLE_APPROVAL_JUDGE
 # Only a checked start of a selected Muse sets this, always to 0 or 1: without
 # it, Muse can let Meta train on the content (issue #1873).
 unset MUSE_CONTRIBUTOR_MODE
+# Only a checked start of a selected Grok whose user chose an API key sets
+# this. The variable names the file, never the key (issue #1871).
+unset KAOIRO_GROK_API_KEY_FILE
 # Only a checked start whose user accepted Antigravity's one setting sets
 # this. Without it the runner does not fill that setting in (issue #1753).
 unset KAOIRO_TRIAL_ANTIGRAVITY_DN
@@ -201,6 +204,12 @@ case "$1" in
       on) export MUSE_CONTRIBUTOR_MODE=1 ;;
       unselected) ;;
       *) die "cannot read the answer about Muse's Contributor mode" ;;
+    esac
+    answer=$(node "$state" answer grok-method)
+    case "$answer" in
+      key) export KAOIRO_GROK_API_KEY_FILE="$HOME/grok-api-key" ;;
+      account|unselected) ;;
+      *) die "cannot read the answer about how to use Grok" ;;
     esac
     if node "$state" judged antigravity; then
       export KAOIRO_TRIAL_ANTIGRAVITY_DN=1

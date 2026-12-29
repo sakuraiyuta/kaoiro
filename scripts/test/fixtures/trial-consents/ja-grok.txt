@@ -15,4 +15,7 @@ Grok (SpaceXSI)
 詳しく (英語):
 https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/grok.md
 
+y と答えた場合は、次に Grok のアカウントと API キーの
+どちらを使うかをお伺いします。
+
 Grok を使いますか? [y/N]

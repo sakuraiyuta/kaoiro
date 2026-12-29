@@ -16,4 +16,7 @@ Grok (SpaceXSI)
 Details:
 https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/grok.md
 
+If you answer y, setup next asks whether to use a Grok
+account or an API key.
+
 Use Grok? [y/N]

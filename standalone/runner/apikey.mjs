@@ -1,6 +1,7 @@
-// The Gemini API key for Antigravity (issue #1781). The value lives only in
-// one private file under the runner's HOME. The runner configuration and
-// the setup record name the file, never the value.
+// The API keys that kaoiro keeps itself: Gemini's for Antigravity (issue
+// #1781) and xAI's for Grok (issue #1871). Each lives only in one private file
+// under the runner's HOME. The runner configuration and the setup record can
+// name the file, never the value.
 import { randomUUID } from "node:crypto";
 import {
   closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync,
@@ -9,15 +10,17 @@ import {
 import { join } from "node:path";
 import { antigravityMethods } from "./engines.mjs";
 
-const name = "antigravity-gemini-api-key";
-// The wrapper's reader (wrapper/antigravity/src/api_key.ts) has the same
+const names = {
+  antigravity: "antigravity-gemini-api-key", grok: "grok-api-key",
+};
+// The wrappers' readers (api_key.ts of antigravity and grok) have the same
 // limit, so a file that setup accepts is one that the wrapper can read.
 export const maxBytes = 4096;
 // The line in the setup record that completes key mode.
 export const keyRecord = antigravityMethods["gemini-api-key"];
 
-export const keyPath = home => join(home, name);
-const tempPrefix = "." + name + ".";
+export const keyPath = (home, id = "antigravity") => join(home, names[id]);
+const tempPrefix = id => "." + names[id] + ".";
 
 const owned = stat => stat.isFile() && stat.nlink === 1 &&
   stat.uid === process.getuid() && (stat.mode & 0o777) === 0o600;
@@ -58,8 +61,8 @@ export function usable(path) {
 }
 
 // Temporary files that an interrupted save left behind. Names only.
-export function leftovers(home) {
-  return readdirSync(home).filter(entry => entry.startsWith(tempPrefix))
+export function leftovers(home, id = "antigravity") {
+  return readdirSync(home).filter(entry => entry.startsWith(tempPrefix(id)))
     .map(entry => join(home, entry));
 }
 
@@ -67,10 +70,10 @@ export class UnsafeKeyFile extends Error {}
 
 // Write a complete private copy, then rename it over the saved key. A
 // failure leaves the previous key as it was.
-export function publish(home, bytes) {
-  const path = keyPath(home);
+export function publish(home, bytes, id = "antigravity") {
+  const path = keyPath(home, id);
   if (inspect(path) === "unsafe") throw new UnsafeKeyFile(path);
-  const temp = join(home, tempPrefix + randomUUID());
+  const temp = join(home, tempPrefix(id) + randomUUID());
   const fd = openSync(temp, "wx", 0o600);
   let open = true;
   try {
@@ -90,8 +93,8 @@ export function publish(home, bytes) {
 }
 
 // Unlink only. Other copies, such as backups, stay where they are.
-export function remove(home) {
-  const path = keyPath(home);
+export function remove(home, id = "antigravity") {
+  const path = keyPath(home, id);
   const found = inspect(path);
   if (found === "unsafe") throw new UnsafeKeyFile(path);
   if (found === "file") unlinkSync(path);

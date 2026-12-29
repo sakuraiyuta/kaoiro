@@ -13,6 +13,7 @@ y か n を、半角で入力してください。
   Antigravity   Google アカウントでログイン
   Antigravity   Gemini API キー
   Grok          Grok アカウントでログイン
+  Grok          xAI API キー
   Grok          使わない
   Muse Code     Meta アカウントでログイン
                 学習に使わせない、自動判定に任せる

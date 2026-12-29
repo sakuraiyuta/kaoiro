@@ -4,6 +4,7 @@
 // process it started.
 
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { withTrialApiKey } from "@kaoiro/grok";
 import { trackAcpProbe } from "./acp_probe.js";
 
 export const GROK_PROBE_DEADLINE_MS = 10_000;
@@ -111,7 +112,7 @@ export async function runGrokProbe<T>(
       ["--no-auto-update", "agent", "--no-leader", "stdio"],
       {
         cwd: options.cwd,
-        env: options.env ?? process.env,
+        env: withTrialApiKey(options.env ?? process.env),
         detached: true,
         stdio: "pipe",
       },
