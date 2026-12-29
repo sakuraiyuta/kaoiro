@@ -3806,6 +3806,12 @@
         <div class="meta">
           <div class="name-row">
             <h2>{name}</h2>
+            <!-- issue #2141: say next to the name that the agent is an AI. A
+                 restored agent never passes through the launch dialog. -->
+            <span class="ai-label" title={msg().agentDetail.aiAgentNotice}>
+              <span aria-hidden="true">{msg().agentDetail.aiAgentLabel}</span>
+              <span class="sr-only">{msg().agentDetail.aiAgentNotice}</span>
+            </span>
             {#if onRename}
               <!-- issue #187 段階3 unit B: operator-only rename affordance.
                    `.cc-switchbox` reuses the model/effort/permission
@@ -6003,10 +6009,22 @@
 
   .name-row h2 {
     grid-column: 2;
+    grid-row: 1;
+  }
+
+  /* A second row across all three columns, so the label never widens the
+     name's column or moves the ✎. */
+  .name-row .ai-label {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
+    font-size: var(--fs-metadata);
+    color: var(--fg-dim);
   }
 
   .name-row .rename-switchbox {
     grid-column: 3;
+    grid-row: 1;
     justify-self: start;
   }
 
