@@ -313,25 +313,31 @@ a network. The wizard compares the answer with the user's choice:
 | Saved | What follows |
 | --- | --- |
 | Nothing | The chosen method starts |
-| Only the chosen method | A key: keep it (the default), replace it or remove it. A sign-in: use it (the default) or sign in again. Codex's program drops the old sign-in as soon as a new one starts, so there the wizard asks first, with no as the default. For the others it says that the new one replaces the old one |
-| Anything else that is known | The wizard names all of it and asks whether to remove it, with no as the default. A no changes nothing and stops setup. A yes runs the official `logout` and removes kaoiro's key file, and the chosen method starts only when nothing is left |
+| Only the chosen method | A key: keep it (the default), replace it or remove it. A sign-in: use it (the default) or sign in again. Codex's program drops the old sign-in as soon as a new one starts, so there the wizard asks first, with no as the default. For the others it says that the new one replaces the old one. A sign-in of Muse Code to renew skips the first question and starts again |
+| Anything else that is known | The wizard names all of it and asks whether to remove it, with no as the default. A no changes nothing and stops setup. A yes removes it: what the engine's program keeps with its official `logout`, and Grok's key, which kaoiro keeps, by deleting the file. So a Grok key alone runs no `logout`. The chosen method starts only when nothing is left |
 | Unknown | Nothing changes and setup stops with code 78 |
 
 After a key was saved or kept, only a usable key goes on. After a sign-in, a
-sign-in goes on to the question above and nothing saved to another try. Any
-other state stops setup, so an unclear answer never opens a second sign-in. What
-a yes removed does not come back when the new method fails or is stopped.
+sign-in goes on to the question above, and nothing saved or a sign-in to renew to
+another try. Any other state stops setup, so an unclear answer never opens a
+second sign-in. What a yes removed does not come back when the new method fails or
+is stopped. If Grok's key file cannot be deleted, setup stops like after a failed
+`logout`.
 
-The key is entered as the [Gemini key](#gemini-api-key-for-antigravity) is. The
+The key is entered as the [Gemini key](#gemini-api-key-for-antigravity) is. In
+the whole step only the questions show what is typed, and what is typed before the
+prompt for the key, or before the question about a saved one, is dropped. The
 wizard gives it on standard input to `codex login --with-api-key` or
 `muse auth set --api-key-stdin`; the installer that `cli` runs first cannot read
 it. Grok has no such command, so kaoiro saves its key by the rules for the Gemini
 key file. The output of these commands and of `logout` can name the account or a
-part of the key and is never shown. A failure shows only a line such as
-`standalone-runner: codex login ended with 1`.
+part of the key and is never shown. Of a failure, also of the status in the first
+table, setup shows only the exit status, in a line such as
+`standalone-runner: codex login ended with 1`, before its own page.
 
 At a start the programs of Codex and Muse Code read their own file; kaoiro does
-not look at it, nor at any sign-in. With Grok's key, `check` and `run` require a
+not look at it, nor at any sign-in. An `XAI_API_KEY` or `META_API_KEY` from outside
+is dropped at every start and in setup. With Grok's key, `check` and `run` require a
 usable key file, with the exit codes of [Antigravity's key](#engine-selection),
 and `run` passes only its path to
 [Grok's wrapper and probes](../engines/grok-acp.md#api-key-in-the-standalone-trial).
@@ -345,9 +351,10 @@ again by hand when their pin changes. If the words changed, setup stops.
 
 The wizard clears the completion record before the first question and writes
 it after the last one. If you decline, press Ctrl-C or close the terminal,
-setup is incomplete and the next run starts from the first question. Saved
-sign-ins and downloads are kept. To change one part, repeat setup and keep
-the other answers.
+setup is incomplete and the next run starts from the first question. Downloads
+and what is saved for each engine are kept, except a sign-in or a key that was
+already removed: after your yes to that, or with Codex once a new sign-in started.
+To change one part, repeat setup and keep the other answers.
 
 The wizard, the runner and `antigravity-key` take one lock,
 `/state/home/trial.lock` in the shared `runner-state` volume, before they

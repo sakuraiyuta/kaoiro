@@ -45,7 +45,8 @@ The picture is an example with two engines.
 
 After the sign-in, go back to the terminal. When you see `Use this sign-in? [Y/n]`,
 press Enter. If you signed in the wrong way, type `n` and press Enter, then Enter
-again to repeat it. Codex asks once more, because the current sign-in is removed first.
+again to repeat it. Codex asks once more, because the current sign-in is removed first:
+type `y` and press Enter, then Enter again.
 
 ## If you chose an API key
 
