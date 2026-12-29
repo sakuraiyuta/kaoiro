@@ -63,6 +63,12 @@ test("the trial offers exactly the approved engines", () => {
     ["antigravity", "claude-code", "codex", "grok", "muse"]);
 });
 
+// The names from which Grok, three of them, and Muse Code take a key.
+const outerKeys = ["XAI_API_KEY", "GROK_CODE_XAI_API_KEY", "CURSOR_API_KEY",
+  "META_API_KEY"];
+const noOuterKey = outerKeys.map(name =>
+  `test -z "\${${name}+set}" || exit 2`).join("\n");
+
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "trial-runner-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -82,13 +88,13 @@ test -z "\${MUSE_DISABLE_APPROVAL_JUDGE+set}" || exit 2
 test -z "\${MUSE_CONTRIBUTOR_MODE+set}" || exit 2
 test -z "\${KAOIRO_TRIAL_ANTIGRAVITY_DN+set}" || exit 2
 test -z "\${KAOIRO_GROK_API_KEY_FILE+set}" || exit 2
-test -z "\${XAI_API_KEY+set}\${META_API_KEY+set}" || exit 2
+${noOuterKey}
 test "$KAOIRO_RUNNER_CONFIG" = "$HOME/runner.effective.json" || exit 2
 echo "$@" >> "$KAOIRO_TRIAL_ROOT/calls"
 exit "\${RESULT:-0}"
 `, { mode: 0o755 });
   writeFileSync(join(deploy, "kaoiro-runner-launch.sh"), `#!/bin/sh
-test -z "\${XAI_API_KEY+set}\${META_API_KEY+set}" || exit 2
+${noOuterKey}
 echo "launch standalone=$KAOIRO_STANDALONE" >> "$KAOIRO_TRIAL_ROOT/calls"
 echo "trust=\${KAOIRO_MUSE_TRUST_WORKSPACE-unset}" \\
   "judge=\${MUSE_DISABLE_APPROVAL_JUDGE-unset}" \\
@@ -1193,7 +1199,7 @@ test("only a start with Grok's key names the key file, and needs it", linux,
     const key = join(fx.home, "grok-api-key");
     const launch = join(fx.root, "launch-grok");
     const other = { ...mount, KAOIRO_GROK_API_KEY_FILE: "/other",
-      XAI_API_KEY: "fake-other", META_API_KEY: "fake-other" };
+      ...Object.fromEntries(outerKeys.map(name => [name, "fake-other"])) };
     const save = (data, fileMode = 0o600) => {
       rmSync(key, { force: true });
       writeFileSync(key, data, { mode: fileMode });
@@ -1213,7 +1219,7 @@ test("only a start with Grok's key names the key file, and needs it", linux,
     const { binary } = cache(fx.root, `grok-1-linux-${process.arch}`,
       ["payload", "bin", "grok"]);
     writeFileSync(binary, `#!/bin/sh
-test -z "\${XAI_API_KEY+set}\${META_API_KEY+set}" || exit 2
+${noOuterKey}
 echo "cli file=\${KAOIRO_GROK_API_KEY_FILE-unset}" >> "$KAOIRO_TRIAL_ROOT/calls"
 `);
     for (const command of [["engines"], ["acquire"], ["cli", "grok"]]) {

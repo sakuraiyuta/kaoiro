@@ -343,8 +343,9 @@ an account.
   one is ready.
 - **Replace or remove the key.** Run setup again, choose the API key and answer
   `n` to `Keep using the saved key?`. Removing it here does not revoke it. Do
-  that at the company when you no longer use it. A change that was cut off can
-  leave a temporary file that holds a key. Setup names it but never removes it.
+  that at the company when you no longer use it. kaoiro itself saves the keys of
+  Grok and Antigravity. If that is cut off, a temporary file with the key can stay.
+  Setup names it but never removes it.
 - **What kaoiro does not check.** Setup does not check whether a key works. After
   setup the trial does not notice when you sign in or out yourself inside its
   container, when the file of Codex or Muse Code is lost or damaged, or when you

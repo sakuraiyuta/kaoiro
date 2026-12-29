@@ -336,10 +336,11 @@ table, setup shows only the exit status, in a line such as
 `standalone-runner: codex login ended with 1`, before its own page.
 
 At a start the programs of Codex and Muse Code read their own file; kaoiro does
-not look at it, nor at any sign-in. An `XAI_API_KEY` or `META_API_KEY` from outside
-is dropped at every start and in setup. With Grok's key, `check` and `run` require a
-usable key file, with the exit codes of [Antigravity's key](#engine-selection),
-and `run` passes only its path to
+not look at it, nor at any sign-in. Grok would also take a key from `XAI_API_KEY`,
+`GROK_CODE_XAI_API_KEY` or `CURSOR_API_KEY`, and Muse Code from `META_API_KEY`, so
+every start and setup drop these variables when they come from outside. With
+Grok's key, `check` and `run` require a usable key file, with the exit codes of
+[Antigravity's key](#engine-selection), and `run` passes only its path to
 [Grok's wrapper and probes](../engines/grok-acp.md#api-key-in-the-standalone-trial).
 
 The words are those of Codex 0.180.0, Grok 2.0.21 and Muse Code 1.5.0-R11039.1,
