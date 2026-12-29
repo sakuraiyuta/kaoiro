@@ -1,0 +1,10 @@
+Saved now:
+  Sign-in with a ChatGPT plan
+
+To change to your choice (an OpenAI API key), setup
+first removes what is saved now. It does not come back, even
+if you stop before the new method is ready.
+
+If you answer n, setup keeps it and stops.
+
+Remove what is saved now and change? [y/N]

@@ -11,4 +11,4 @@ The steps from here
   4. If you are asked for a plan, choose your own.
 
 Press Enter to start.
-(Press Ctrl-C to stop. Finished sign-ins are kept.)
+(Press Ctrl-C to stop. Other finished sign-ins are kept.)

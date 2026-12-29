@@ -1,0 +1,6 @@
+Setup could not check what is saved for Codex,
+and stopped.
+
+Check your internet connection and start kaoiro again.
+If it happens again, see:
+https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/codex.md#if-setup-cannot-check-what-is-saved

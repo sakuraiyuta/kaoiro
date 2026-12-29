@@ -9,6 +9,7 @@ Back to the choice of engines. Your earlier answers are
 cleared, so please answer them again.
 
   Codex         Sign in with a ChatGPT plan
+  Codex         OpenAI API key
   Antigravity   Sign in with a Google account
   Antigravity   Gemini API key
   Grok          Sign in with a Grok account
@@ -23,14 +24,14 @@ Downloading. Please wait.
 The sign-in could not be confirmed.
 
 Press Enter to start the sign-in again.
-(Press Ctrl-C to stop. Finished sign-ins are kept.)
+(Press Ctrl-C to stop. Other finished sign-ins are kept.)
 
 Grok is signed in.
 
 Use this sign-in? [Y/n]
 
-Setup was stopped before the end. Finished sign-ins are
-kept. Start kaoiro again to continue.
+Setup was stopped before the end. Finished sign-ins of other
+engines are kept. Start kaoiro again to continue.
 
 Setup stopped. Start kaoiro again to continue.
 
@@ -46,3 +47,14 @@ download. Check your internet connection.
 Try again? [Y/n]
 
 Type y and press Enter to save this key:
+
+An OpenAI API key for Codex is saved.
+
+The saved key was removed. This does not revoke it at
+OpenAI or erase copies, such as backups. Start kaoiro
+again to set up Codex.
+
+The key could not be saved, and setup stopped.
+Start kaoiro again to continue.
+If it happens again, see:
+https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/codex.md#if-setup-cannot-check-what-is-saved

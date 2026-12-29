@@ -1,0 +1,6 @@
+If you sign in again, the current sign-in is removed when
+the new one starts, even if you stop halfway.
+
+If you answer n, setup keeps the current sign-in and stops.
+
+Sign in again? [y/N]

@@ -11,8 +11,7 @@ Codex (OpenAI)
 Details:
 https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/codex.md
 
-If you answer y, you need to turn on device code login in
-your ChatGPT security settings before you sign in later. The
-sign-in screen shows you the steps.
+If you answer y, setup next asks whether to use a ChatGPT
+plan or an API key.
 
 Use Codex? [y/N]

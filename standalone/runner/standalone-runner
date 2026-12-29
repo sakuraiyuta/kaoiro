@@ -145,7 +145,11 @@ if [ "$1" = run ]; then
   fi
 fi
 
-if ! "$deploy/kaoiro-runner-engines.sh" install --install-dir "$root"; then
+# The wizard passes an API key to `cli` on standard input. Only the engine's own
+# program may read it.
+if ! "$deploy/kaoiro-runner-engines.sh" install --install-dir "$root" \
+  </dev/null
+then
   echo "standalone-runner: check the download and retry engines" >&2
   exit 1
 fi

@@ -23,7 +23,7 @@ ENGINE_IDS = ["claude-code", "codex", "antigravity", "grok", "muse"]
 NAMES = dict(zip(ENGINE_IDS, (
     "Claude Code", "Codex", "Antigravity", "Grok", "Muse Code")))
 # How many numbered questions follow a yes.
-NUMBERS = {"claude-code": 1, "antigravity": 1, "muse": 2}
+NUMBERS = {"claude-code": 1, "codex": 1, "antigravity": 1, "muse": 2}
 
 ACCEPT = "Do you accept and continue?"
 GO = "Continue with these choices?"
@@ -45,7 +45,7 @@ PROMPT = re.compile(
     r"(?P<number>Enter a number|番号を入力してください) \[1\]: |"
     r"^(?P<enter>(?:Press Enter to start|Enter を押すと)[^\n]*)\n"
     r"\([^\n]*\)\n|"
-    r"(?P<key>Gemini API (?:key|キー)): ", re.MULTILINE)
+    r"(?P<key>(?:Gemini|OpenAI) API (?:key|キー)): ", re.MULTILINE)
 COUNTER = re.compile(r"^\((\d+)/(\d+)\) (.+)$", re.MULTILINE)
 
 
@@ -83,14 +83,16 @@ def assert_counters(test, screen, chosen=None, done=0):
         test.assertEqual(numbers[-1], done + 4 + chosen, found)
 
 
+# It takes everything on its standard input, which must never be a key.
 INSTALL = """#!/bin/sh
+cat > /dev/null
 echo install >> "$KAOIRO_TRIAL_ROOT/calls"
 wait=$KAOIRO_TRIAL_ROOT/wait
 if [ -f "$wait" ]; then
-  stty "$(cat "$wait")"
+  stty "$(cat "$wait")" < /dev/tty
   printf 'Fake download? [y/N] '
   while [ -f "$wait" ]; do sleep 0.01; done
-  stty sane
+  stty sane < /dev/tty
 fi
 if [ -f "$KAOIRO_TRIAL_ROOT/offline" ]; then
   rm "$KAOIRO_TRIAL_ROOT/offline"
@@ -158,13 +160,64 @@ case "$2 $3" in
   *) exit 2 ;;
 esac
 """
-CODEX_CLI = "#!/bin/sh\n" + STREAMS + """
+# What the tests tell the fake of an engine that keeps one method (issue
+# #1870): `<engine>-status` replaces its answer about what is saved, with the
+# exit status on the first line and then the lines on its standard error;
+# `<engine>-next` becomes that file at the next command that changes something;
+# `<engine>-fail` names a command that fails and changes nothing.
+ONE_METHOD = STREAMS + """
+answered() {
+  if [ -f "$root/$1-status" ]; then
+    sed 1d "$root/$1-status" >&2; exit "$(sed -n 1p "$root/$1-status")"
+  fi
+}
+changes() {
+  if [ "$(cat "$root/$1-fail" 2>/dev/null)" = "$2 INT" ]; then kill -INT $$; fi
+  if [ "$(cat "$root/$1-fail" 2>/dev/null)" = "$2" ]; then
+    # The output of a sign-in belongs on the screen, and only that.
+    if [ "$2" = login ]; then exit 7; fi
+    echo "secret-account $key"; echo "secret-account $key" >&2; exit 7
+  fi
+  if [ -f "$root/$1-next" ]; then mv "$root/$1-next" "$root/$1-status"; fi
+}
+# A new key arrives on standard input and nowhere else.
+read_key() {
+  key=$(cat)
+  if tr '\\0' '\\n' < /proc/$$/environ | grep -qF "$key"; then
+    echo "$1: key in the environment" >> "$root/calls"
+  fi
+}
+umask 077
+key=
+"""
+
+# As measured with 0.180.0: every answer is on standard error, a key is shown
+# in part, and a sign-in removes what is saved as soon as it starts.
+CODEX_CLI = "#!/bin/sh\n" + ONE_METHOD + """
+auth=$HOME/.codex/auth.json
 echo "codex $*" >> "$root/calls"
 case "$*" in
-  "login status") streams none codex-status
-    echo "secret-account"; test -f "$HOME/codex-login" ;;
-  "login --device-auth") streams terminal codex-login
-    echo account > "$HOME/codex-login" ;;
+  "login status")
+    streams none codex-status
+    echo "secret-account"
+    answered codex
+    if [ ! -e "$auth" ]; then echo "Not logged in" >&2; exit 1; fi
+    case "$(cat "$auth")" in
+      account|"{}") echo "Logged in using ChatGPT" >&2 ;;
+      ""|broken) echo "Error checking login status: bad file" >&2; exit 1 ;;
+      *) echo "API key configured - $(cat "$auth")" >&2
+        echo "Authentication is checked when you send a request." >&2 ;;
+    esac ;;
+  "login --device-auth")
+    streams terminal codex-login
+    rm -f "$auth"
+    changes codex login
+    mkdir -p "$HOME/.codex"; echo account > "$auth" ;;
+  "login --with-api-key")
+    read_key codex
+    changes codex save
+    mkdir -p "$HOME/.codex"; printf %s "$key" > "$auth" ;;
+  logout) changes codex logout; rm -f "$auth" ;;
   *) exit 2 ;;
 esac
 """
@@ -586,6 +639,19 @@ class Setup(unittest.TestCase):
                 self.assertNotRegex(path.read_text(errors="replace"),
                                     pattern or SECRET, path)
 
+    def leaks(self, value, screen, saved=None):
+        """Every surface that shows the value: the screen, and each file
+        outside the copies of the runner and the engines, other than the
+        key file itself. The step log holds each step's argv and env."""
+        found = ["screen"] if value.decode() in screen else []
+        for path in sorted(self.root.rglob("*")):
+            if (path.is_file() and not path.is_symlink() and
+                    path != (saved or self.key) and path.relative_to(
+                        self.root).parts[0] not in ("bin", "engines")):
+                if value in path.read_bytes():
+                    found.append(str(path.relative_to(self.root)))
+        return found
+
 
 class WizardTest(Setup):
     engines = ["claude-code", "codex"]
@@ -626,7 +692,7 @@ class WizardTest(Setup):
             for answer, expected in refusals.items():
                 with self.subTest(index=index, answer=answer):
                     self.signed_in()
-                    (self.home / "codex-login").unlink(missing_ok=True)
+                    (self.home / CODEX_AUTH).unlink(missing_ok=True)
                     self.choice.write_text("claude-code-v2\n")
                     self.choice.chmod(0o600)
                     self.calls.unlink(missing_ok=True)
@@ -635,7 +701,7 @@ class WizardTest(Setup):
                     screen = self.stops(expected, *path[:index],
                                         (question, answer))
                     assert_counters(self, screen)
-                    if index < 5:
+                    if index < 6:
                         self.assertEqual(self.called(), [])
                     else:
                         settings["capabilities"] = ["claude-code", "codex"]
@@ -715,7 +781,8 @@ class WizardTest(Setup):
         for answer in ("n\r", "\r"):
             with self.subTest(answer=answer):
                 self.assertEqual(self.records(),
-                                 ["claude-code-v2", "codex-v2", PLAN])
+                                 ["claude-code-v2", "codex-v3", PLAN,
+                                  CODEX_PLAN])
                 self.assertEqual(self.selected(), ["claude-code", "codex"])
                 self.calls.unlink()
                 screen = self.completes(
@@ -727,7 +794,7 @@ class WizardTest(Setup):
                 self.assertEqual(self.selected(), ["claude-code"])
                 self.assertEqual(self.called("codex"), [])
                 # Leaving an engine out keeps what it saved.
-                self.assertTrue((self.home / "codex-login").exists())
+                self.assertTrue((self.home / CODEX_AUTH).exists())
                 self.completes(*both, (KEEP, "\r"))
 
     def test_setup_without_a_terminal_changes_nothing(self):
@@ -763,6 +830,10 @@ class WizardTest(Setup):
         self.assertIn(message("ja", "engineSkipped", "Claude Code"), screen)
 
 
+RECORDS = {"claude-code": "claude-code-v2", "codex": "codex-v3"}
+CODEX_AUTH = ".codex/auth.json"
+CODEX_PLAN = "codex-method-plan-v1"
+CODEX_KEY = "codex-method-key-v1"
 PLAN = "claude-code-method-plan-v1"
 CONSOLE = "claude-code-method-console-v1"
 REMOVE = "Remove the current sign-in?"
@@ -1032,8 +1103,8 @@ CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
 # on the engines that setup acquires (issue #1752). Each is one digest over the
 # names and hashes of a language's files. A changed byte needs a new approval.
 APPROVED = {
-    "en": "0431212c05471e0d13002c709a998c999c3a092a3d9091c7f193ca732fdf415b",
-    "ja": "b4bfeedb528ce352d0f9b3d77fb86a734a8d2723ca9e23b9417135b66e87bd38",
+    "en": "77ce35f15f0c094874356e3c246c2a5c952ad4d1629feaf8a53fcaa4477682fb",
+    "ja": "89097f659761da8b56f867119fd548f7ff9f6bd2ab000e113ccda9096e5c0faa",
 }
 # The line that setup records for a yes or an answer, and a digest over the
 # pages that the user then has read, in both languages. Change the name of the
@@ -1041,8 +1112,8 @@ APPROVED = {
 BOUND = {
     "claude-code-v2":
         "c8f2f864ebceca5ca6ae0188f823505b2622b81d8accc390e1867b000b4e9f60",
-    "codex-v2":
-        "d3fb75cb0406c63a55a1383b7445711a8cbff5117ae2ae5b289f565a8029c684",
+    "codex-v3":
+        "57d8fbf262de736de14010d8e5aad3fbc9cfb225601ef31b249c74cbf0cb8d2b",
     "antigravity-v2":
         "45a90d68db2a91e629717eb304f1e5d029db679881f6fdf74ea39711cf7d32ce",
     "grok-v2":
@@ -1055,6 +1126,10 @@ BOUND = {
         "927fb19e9a2d2b6ac693b4b98b3a1b661c70f35308e3794306aa418b049110a5",
     "claude-code-method-console-v1":
         "927fb19e9a2d2b6ac693b4b98b3a1b661c70f35308e3794306aa418b049110a5",
+    "codex-method-plan-v1":
+        "5fa7ae13823aafbd2c4475328bb55f632c7aef5e267e88bf1e1a08e24515d073",
+    "codex-method-key-v1":
+        "5fa7ae13823aafbd2c4475328bb55f632c7aef5e267e88bf1e1a08e24515d073",
     "muse-contributor-mode-off-v1":
         "ae1af4b09748492975eddd24a5fe56e8ac5d22452254c2164b59e0e2e4a6341b",
     "muse-contributor-mode-on-v1":
@@ -1116,6 +1191,7 @@ class PageTest(Setup):
             "    [choiceLine(c, w), [c.engine, c.text]]))]));",
             (RUNNER / "engines.mjs").as_uri())
         question = {"claudeMethod": "claude-code-method",
+                    "codexMethod": "codex-method",
                     "museTraining": "muse-training",
                     "museJudge": "muse-judge"}
         found = {}
@@ -1133,6 +1209,7 @@ class PageTest(Setup):
             return "\n" + label + approved(language, name).rstrip("\n") + text
         say = lambda key, *args: message(language, key, *args) + "\n"
         answered = {"claude-code": [("claude-code-method", "2")],
+                    "codex": [("codex-method", "")],
                     "antigravity": [("antigravity-method", "2")],
                     "muse": [("muse-training", ""), ("muse-judge", "")]}
         early, late = f"/{done + 9}", f"/{done + 9}"
@@ -1185,6 +1262,7 @@ class PageTest(Setup):
                         for id in ENGINE_IDS}
                 for id in ("claude-code", "antigravity"):
                     uses[id].append((number[0], "2\r"))
+                uses["codex"].append(number)
                 uses["muse"] += [number] * 2
                 steps = [(ask("noticeQuestion"), "y\r"),
                          *(step for id in ENGINE_IDS for step in uses[id]),
@@ -1203,7 +1281,7 @@ class PageTest(Setup):
                         screen, colored = shown, self.raw
                         self.maxDiff = None
                         self.assertEqual(shown, self.expected(language, done))
-                        for saved in ("login", "codex-login", "grok-login",
+                        for saved in ("login", CODEX_AUTH, "grok-login",
                                       "muse-login", KEY_NAME):
                             (self.home / saved).unlink()
                 self.assertEqual(shown, screen)
@@ -1237,7 +1315,8 @@ class PageTest(Setup):
                 say = lambda key, *args: message(language, key, *args)
                 rows = "\n".join("  " + name.ljust(14) + say(key)
                                  for name, key in (
-                    ("Codex", "codexUse"), ("Antigravity", "antigravityAccount"),
+                    ("Codex", "codexUse"), ("Codex", "codexKey"),
+                    ("Antigravity", "antigravityAccount"),
                     ("Antigravity", "antigravityKey"), ("Grok", "grokUse"),
                     ("Grok", "notUsed")))
                 texts = [
@@ -1249,19 +1328,43 @@ class PageTest(Setup):
                     say("interrupted"), say("stopped"), say("consentDeclined"),
                     say("trustUnavailable", "Muse Code"),
                     say("downloadFailed"), say("retry") + " [Y/n]",
-                    say("keyConfirm")]
+                    say("keyConfirm"), say("keySaved", "codex"),
+                    say("keyRemoved", "codex"), say("keySaveFailed", "codex")]
                 self.assertEqual("\n\n".join(texts) + "\n",
                                  approved(language, "messages"))
                 self.assertEqual(
                     say("downloading", "Claude Code, Grok") + "\n",
                     approved(language, "download"))
 
+    def test_the_pages_about_one_method_are_the_approved_ones(self):
+        """The wizard's runs compare the English ones on the screen."""
+        for language in ("en", "ja"):
+            say = lambda key, *args: re.sub(
+                r"\{\{|\}\}", "", message(language, key, *args))
+            for id in ONE:
+                head, tail = say("keyHeading", id), say("keyPrompt", id)
+                pages = {"key": f"{head}\n\n{say('keyPage', id)}\n\n{tail}"}
+                if id == "codex":
+                    pages |= {
+                        "key-new": f"{head}\n\n{say('keyPage', id, 1)}\n\n"
+                                   + tail,
+                        "change": say("change", id, "account", 1) + "\n\n" +
+                        say("changeQuestion") + " [y/N]",
+                        "again": say("codexAgain") + "\n\n" +
+                        say("codexAgainQuestion") + " [y/N]",
+                        "unsure": say("unsure", id)}
+                for name, text in pages.items():
+                    with self.subTest(language=language, id=id, page=name):
+                        self.assertEqual(text + "\n",
+                                         approved(language, f"{id}-{name}"))
+
     def test_no_line_is_wider_than_60_columns(self):
         """An address stands alone and may be longer. Japanese characters take
         two columns. Texts with names are filled in with every set of them."""
         texts = node_json(
             "const { tables } = await import(process.argv[1]);"
-            "const names = JSON.parse(process.argv[2]);"
+            "const [names, one] = process.argv.slice(2).map(JSON.parse);"
+            "const keys = ['antigravity', ...one];"
             "const sets = Array.from({ length: 31 }, (_, m) =>"
             "  names.filter((_, i) => (m + 1) >> i & 1));"
             "const out = [];"
@@ -1275,7 +1378,13 @@ class PageTest(Setup):
             "    claudeChange: [t.claudePlanShort, t.claudeConsoleShort,"
             "      t.claudeOtherShort].flatMap((now, _, all) =>"
             "      all.map(wanted => [now, wanted])),"
-            "    keyUnsafe: [['/x']], keyLeftover: [['/x']] };"
+            "    keyUnsafe: [['/x']], keyLeftover: [['/x']],"
+            "    change: one.flatMap(id => ['account', 'key', 'both'].flatMap("
+            "      now => [[id, now, true], [id, now, false]])),"
+            "    fix: one.map(id => [id]), unsure: one.map(id => [id]) };"
+            "  for (const key of ['Heading', 'Prompt', 'Saved', 'Removed',"
+            "      'SaveFailed']) fill['key' + key] = keys.map(id => [id]);"
+            "  fill.keyPage = keys.flatMap(id => [[id, false], [id, true]]);"
             "  for (const [key, value] of Object.entries(t)) {"
             "    if (typeof value === 'string')"
             "      out.push([language + ' ' + key, value]);"
@@ -1284,7 +1393,8 @@ class PageTest(Setup):
             "  }"
             "}"
             "process.stdout.write(JSON.stringify(out));",
-            (RUNNER / "i18n.mjs").as_uri(), json.dumps(list(NAMES.values())))
+            (RUNNER / "i18n.mjs").as_uri(), json.dumps(list(NAMES.values())),
+            json.dumps(list(ONE)))
         self.assertGreater(len(texts), 300)
         wide = re.compile(r"[\u3000-\u303f\u3041-\u30ff\u4e00-\u9fff]")
         for key, text in texts:
@@ -1314,6 +1424,363 @@ class PageTest(Setup):
         self.assertEqual(
             policy.split(),
             notes[:notes.index("If you do not accept")].split())
+
+
+CHANGE = "Remove what is saved now and change?"
+SIGN_IN_AGAIN = "Sign in again?"
+FIX = "If it happens again, see:\n"
+OPENAI_KEY = b"fake-openai-key-0123456789abcdef"
+# The engines that keep one method (issue #1870): where a sign-in or a key is
+# saved, the commands, the lines of the record and the texts.
+ONE = {
+    "codex": {
+        "file": CODEX_AUTH, "status": "codex login status",
+        "login": "codex login --device-auth",
+        "save": "codex login --with-api-key", "clear": "codex logout",
+        "account": CODEX_PLAN, "key": CODEX_KEY, "ask": "OpenAI API key",
+        "names": ("Sign-in with a ChatGPT plan", "OpenAI API key"),
+        "states": ("none", "account", "key")},
+}
+
+
+class OneMethodTest(Setup):
+    """Setup keeps a sign-in or a key, never both, and removes neither without
+    a yes. The states and what follows each are a closed table."""
+
+    engines = list(ONE)
+    shim = True
+
+    def begins(self, id, method):
+        return self.begin(id, numbers={id: ["2" if method == "key" else "1"]})
+
+    def put(self, id, state):
+        """Save this state, and forget what an earlier case left."""
+        for path in self.root.glob(id + "-*"):
+            path.unlink()
+        self.calls.unlink(missing_ok=True)
+        path = self.home / ONE[id]["file"]
+        if path.is_dir() and not path.is_symlink():
+            path.rmdir()
+        path.unlink(missing_ok=True)
+        if state != "none":
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(KEY if state == "key" else state.encode())
+            path.chmod(0o600)
+
+    def held(self, id):
+        path = self.home / ONE[id]["file"]
+        return path.read_bytes() if path.exists() else None
+
+    def says(self, id, name, status, *lines):
+        (self.root / f"{id}-{name}").write_text(
+            "\n".join((str(status), *lines)) + "\n")
+
+    def ran(self, id):
+        """The commands of the engine, as the names in ONE."""
+        names = {ONE[id][name]: name
+                 for name in ("status", "login", "save", "clear")}
+        return [names[line] for line in self.called(id + " ")]
+
+    def never(self, expected, *steps, **options):
+        before = len(self.steps())
+        screen = self.stops(expected, *steps, **options)
+        self.assertNotIn("manual",
+                         [step[0] for step in self.steps()[before:]])
+        self.assertNotIn("secret-account", screen)
+        return screen
+
+    def test_every_saved_state_meets_every_choice(self):
+        """The whole table of the start of the page. `gone` is the change that
+        removes what is saved, and `done` how setup ends."""
+        for id, one in ONE.items():
+            enter = lambda key: (one["ask"], key + b"\ry\r")
+            sign_in = [(START, "\r"), (KEEP, "\r")]
+            keep_no = [(KEEP_KEY, "n\r")]
+            for state, wanted, steps, ran, done in (
+                    ("none", "key", [enter(OPENAI_KEY)], "save status", 0),
+                    ("none", "account", sign_in, "login status", 0),
+                    ("account", "account", [(KEEP, "\r")], "", 0),
+                    ("account", "account", [
+                        (KEEP, "n\r"), (SIGN_IN_AGAIN, "y\r"), *sign_in],
+                     "login status", 0),
+                    ("key", "key", [(KEEP_KEY, "\r")], "status", 0),
+                    ("key", "key", [*keep_no, (REPLACE_KEY, "\r"),
+                                    enter(OPENAI_KEY)], "save status", 0),
+                    ("key", "key", [*keep_no, (REPLACE_KEY, "n\r"),
+                                    (REMOVE_KEY, "y\r")], "clear status", 78),
+                    ("key", "key", [*keep_no, (REPLACE_KEY, "n\r"),
+                                    (REMOVE_KEY, "\r")], "", 78),
+                    ("account", "key", [(CHANGE, "y\r"), enter(OPENAI_KEY)],
+                     "clear status save status", 0),
+                    ("key", "account", [(CHANGE, "y\r"), *sign_in],
+                     "clear status login status", 0)):
+                with self.subTest(id=id, state=state, wanted=wanted, ran=ran):
+                    self.put(id, state)
+                    path = [*self.begins(id, wanted), *steps]
+                    if done:
+                        screen = self.never(done, *path)
+                    else:
+                        screen = self.completes(*path)
+                        self.assertEqual(self.records(),
+                                         [RECORDS[id], one[wanted]])
+                    self.assertEqual(self.ran(id), ["status", *ran.split()])
+                    self.assertEqual(self.held(id), {
+                        "save": OPENAI_KEY, "login": b"account\n",
+                        "clear": None}.get(
+                            ran.replace(" status", "").split(" ")[-1],
+                            {"key": KEY, "account": b"account"}.get(state)))
+                    self.assertEqual(
+                        re.search(r"^\(\d+/\d+\) (.*%s.*)$" % NAMES[id],
+                                  screen, re.MULTILINE)[1],
+                        message("en", "keyHeading", id) if wanted == "key"
+                        else message("en", "signInHeading", NAMES[id]))
+                    # Only the screen that replaces a key says what it removes.
+                    page = "key-new" if REPLACE_KEY in screen else "key"
+                    if one["ask"] in dict(steps):
+                        self.assertIn(approved("en", f"{id}-{page}").split(
+                            "\n\n", 1)[1].rstrip("\n"), screen)
+
+    def test_only_a_yes_removes_what_is_saved(self):
+        for id, one in ONE.items():
+            account, key = one["names"]
+            for state, wanted, before, question, text in (
+                    ("account", "key", [], CHANGE, approved(
+                        "en", "codex-change")),
+                    ("key", "account", [], CHANGE, f"Saved now:\n  {key}\n"),
+                    ("account", "account", [(KEEP, "n\r")], SIGN_IN_AGAIN,
+                     approved("en", "codex-again"))):
+                path = [*self.begins(id, wanted), *before]
+                for answer, status in (("\r", 78), ("n\r", 78),
+                                       ("yess\r", 130), ("\x03", 130)):
+                    with self.subTest(id=id, state=state, answer=answer):
+                        self.put(id, state)
+                        saved = self.held(id)
+                        steps = [(question, answer)]
+                        if answer == "yess\r":
+                            steps.append((question, "\x04"))
+                        screen = self.never(status, *path, *steps)
+                        self.assertIn(text.rstrip("\n"), screen)
+                        self.assertEqual(self.ran(id), ["status"])
+                        self.assertEqual(self.held(id), saved)
+                for answer in ("yes\r", "Y\r"):
+                    with self.subTest(id=id, state=state, answer=answer):
+                        self.put(id, state)
+                        self.never(130, *path, (question, answer), (
+                            one["ask"] if wanted == "key" else START, "\x03"))
+                        self.assertEqual(
+                            self.ran(id), ["status"] if before else
+                            ["status", "clear", "status"])
+
+    # The answers of Codex that name a state, and near misses.
+    answers = {"codex": (
+        ("none", 1, "Not logged in"),
+        ("none", 1, "standalone-runner: a line of the entry", "Not logged in"),
+        ("account", 0, "Logged in using ChatGPT"),
+        ("key", 0, "API key configured - fake***-0001", "Another line."),
+        (None, 0, "Logged in using ChatGPT", "API key configured - fake***"),
+        (None, 1, "Not logged in", "Logged in using ChatGPT"),
+        (None, 0, "Not logged in"), (None, 1, "Logged in using ChatGPT"),
+        (None, 1, "API key configured - fake***-0001"),
+        (None, 0, "Logged in using a workspace"), (None, 0, ""),
+        (None, 0, "Logged in using ChatGPT."), (None, 7, "Not logged in"),
+        (None, 1, " Not logged in"), (None, 1, "not logged in"))}
+
+    def test_only_the_known_answers_name_a_state(self):
+        shown = {"none": "ask", "account": CHANGE, "key": KEEP_KEY}
+        for id, cases in self.answers.items():
+            path = self.begins(id, "key")
+            for state, status, *lines in cases:
+                with self.subTest(id=id, status=status, lines=lines):
+                    self.put(id, "none")
+                    self.says(id, "status", status, *lines)
+                    if state:
+                        question = shown[state]
+                        self.never(130, *path, (ONE[id].get(question, question),
+                                                "\x03"))
+                    else:
+                        screen = self.never(78, *path)
+                        self.assertIn(approved("en", f"{id}-unsure"), screen)
+                    self.assertEqual(self.ran(id), ["status"])
+
+    def test_a_damaged_file_is_never_taken_for_nothing(self):
+        """`{}` counts as a sign-in, because Codex itself says so."""
+        for content, status in (("", None), ("broken", None), ("{}", 78)):
+            for method in ("key", "account"):
+                with self.subTest(content=content, method=method):
+                    self.put("codex", content)
+                    steps = [] if status is None else [
+                        (CHANGE, "\r") if method == "key" else (KEEP, "\x03")]
+                    screen = self.never(
+                        130 if steps and method == "account" else 78,
+                        *self.begins("codex", method), *steps)
+                    self.assertEqual("could not check" in screen, not steps)
+                    self.assertEqual(self.held("codex"), content.encode())
+        # The words for nothing saved, while a file is there.
+        self.says("codex", "status", 1, "Not logged in")
+        self.assertIn("could not check",
+                      self.never(78, *self.begins("codex", "account")))
+
+    def test_the_japanese_screen_says_how_to_go_on(self):
+        ask = lambda key, *args: message("ja", key, *args)
+        for id in ONE:
+            self.put(id, "none")
+            self.says(id, "status", 7)
+            others = [(ask("engineQuestion", NAMES[other]),
+                       "y\r" if other == id else "\r") for other in ONE]
+            screen = self.never(
+                78, (ask("noticeQuestion"), "y\r"), *others,
+                *[(ask("chooseNumber"), "2\r")] * NUMBERS[id],
+                (ask("reviewQuestion"), "\r"),
+                env=self.env | {"KAOIRO_LANG": "ja"})
+            self.assertIn(approved("ja", f"{id}-unsure"), screen)
+
+    def test_a_failed_command_keeps_what_is_saved_and_shows_nothing(self):
+        for id, one in ONE.items():
+            enter = (one["ask"], OPENAI_KEY + b"\ry\r")
+            replace = [(KEEP_KEY, "n\r"), (REPLACE_KEY, "\r"), enter]
+            remove = [(KEEP_KEY, "n\r"), (REPLACE_KEY, "n\r"),
+                      (REMOVE_KEY, "y\r")]
+            failed = message("en", "keySaveFailed", id)
+            unsure = message("en", "unsure", id)
+            for state, wanted, fail, steps, ran, text in (
+                    ("none", "key", "save", [enter], "save", failed),
+                    ("key", "key", "save", replace, "save", failed),
+                    ("key", "key", "logout", remove, "clear", unsure),
+                    ("key", "account", "logout", [(CHANGE, "y\r")], "clear",
+                     unsure),
+                    ("account", "key", "logout", [(CHANGE, "y\r")], "clear",
+                     unsure)):
+                with self.subTest(id=id, state=state, fail=fail):
+                    self.put(id, state)
+                    (self.root / f"{id}-fail").write_text(fail)
+                    saved = self.held(id)
+                    screen = self.never(78, *self.begins(id, wanted), *steps)
+                    self.assertTrue(screen.endswith(text + "\n"), screen)
+                    self.assertIn(FIX, screen)
+                    self.assertRegex(screen, rf"(?m)^standalone-runner: {id} "
+                                     r"\w+ ended with 7$")
+                    self.assertEqual(self.ran(id), ["status", ran])
+                    self.assertEqual(self.held(id), saved)
+                    self.assertEqual(self.leaks(
+                        OPENAI_KEY, screen, self.home / one["file"]), [])
+                    self.private()
+
+    def test_what_is_saved_is_checked_after_every_change(self):
+        """The other half of the table. Only the listed state goes on."""
+        says = {"none": (1, "Not logged in"),
+                "account": (0, "Logged in using ChatGPT"),
+                "key": (0, "API key configured - fake***-0001"),
+                "unknown": (1, "Error checking login status: offline")}
+        for id, one in ONE.items():
+            enter = (one["ask"], OPENAI_KEY + b"\ry\r")
+            for state, wanted, steps, ran, good in (
+                    ("account", "key", [(CHANGE, "y\r")], "clear", "none"),
+                    ("key", "account", [(CHANGE, "y\r")], "clear", "none"),
+                    ("none", "key", [enter], "save", "key"),
+                    ("key", "key", None, "", "key"),
+                    # The second Enter must not start another sign-in.
+                    ("none", "account", [(START, "\r\r")], "login",
+                     "none account")):
+                for after, answer in says.items():
+                    if after in good.split():
+                        continue
+                    with self.subTest(id=id, after=after, wanted=wanted,
+                                      ran=ran):
+                        self.put(id, state)
+                        # A kept key changes nothing, so the answer changes
+                        # while the question waits.
+                        self.says(id, "next", *answer)
+                        keep = lambda: (self.root / f"{id}-next").rename(
+                            self.root / f"{id}-status") and "\r"
+                        screen = self.never(
+                            78, *self.begins(id, wanted),
+                            *([(KEEP_KEY, keep)] if steps is None else steps))
+                        self.assertTrue(screen.endswith(
+                            approved("en", f"{id}-unsure")), screen)
+                        self.assertEqual(
+                            self.ran(id),
+                            ["status", *filter(None, [ran]), "status"])
+                        self.assertEqual(self.held(id), {
+                            "clear": None, "save": OPENAI_KEY,
+                            "login": b"account\n", "": KEY}[ran])
+
+    def test_a_sign_in_that_saved_nothing_starts_again_with_a_hint(self):
+        for id, one in ONE.items():
+            self.put(id, "account")
+            (self.root / f"{id}-fail").write_text("login")
+            path = [*self.begins(id, "account"), (KEEP, "n\r"),
+                    (SIGN_IN_AGAIN, "y\r"), (START, "\r")]
+            screen = self.never(130, *path, (AGAIN, "\x03"))
+            hint = message("en", "fix", id)
+            self.assertIn(f"{NOT_CONFIRMED}{hint}\n\n{AGAIN}\n", screen)
+            # Codex removed the earlier sign-in when the new one started.
+            self.assertIsNone(self.held(id))
+            (self.root / f"{id}-fail").unlink()
+            self.completes(*self.begins(id, "account"), (START, "\r"),
+                           (KEEP, "\r"))
+
+    def test_a_setup_stopped_after_the_removal_goes_on_from_nothing(self):
+        for id, one in ONE.items():
+            for state, wanted, at in (("account", "key", one["ask"]),
+                                      ("key", "account", START)):
+                with self.subTest(id=id, state=state):
+                    self.put(id, state)
+                    path = self.begins(id, wanted)
+                    self.never(130, *path, (CHANGE, "y\r"), (at, "\x03"))
+                    self.assertIsNone(self.held(id))
+                    self.never(130, *path, (at, "\x03"))
+
+    def test_ctrl_c_during_a_silent_command_stops_setup(self):
+        """A removal can take 18 seconds without a network (issue #1872)."""
+        for id, one in ONE.items():
+            for state, fail, step in (
+                    ("account", "logout", (CHANGE, "y\r")),
+                    ("none", "save", (one["ask"], OPENAI_KEY + b"\ry\r"))):
+                with self.subTest(id=id, fail=fail):
+                    self.put(id, state)
+                    (self.root / f"{id}-fail").write_text(fail + " INT")
+                    saved = self.held(id)
+                    screen = self.never(130, *self.begins(id, "key"), step)
+                    self.assertNotIn(FIX, screen)
+                    self.assertEqual(self.held(id), saved)
+
+    def test_the_key_reaches_only_the_program_that_saves_it(self):
+        for id, one in ONE.items():
+            self.put(id, "none")
+            saved = self.home / one["file"]
+            screen = self.completes(
+                *self.begins(id, "key"),
+                (one["ask"], OPENAI_KEY + b"\r\ny\r\n"))
+            self.assertEqual(self.echo, [True])
+            self.assertEqual(saved.read_bytes(), OPENAI_KEY)
+            self.assertEqual(self.leaks(OPENAI_KEY, screen, saved), [])
+            # The same search finds the key in the file that holds it.
+            self.assertEqual(self.leaks(OPENAI_KEY, screen), [one["file"]
+                             if one["file"].startswith("home") else
+                             "home/" + one["file"]])
+
+    def test_a_file_that_is_not_private_stops_before_any_command(self):
+        outside = self.root / "outside"
+        for id, one in ONE.items():
+            path = self.home / one["file"]
+            for name, make in (
+                    ("link", lambda: path.symlink_to(outside)),
+                    ("second link", lambda: os.link(outside, path)),
+                    ("open", lambda: (path.touch(), path.chmod(0o644))),
+                    ("directory", path.mkdir)):
+                for method in ("key", "account"):
+                    with self.subTest(id=id, name=name, method=method):
+                        self.put(id, "none")
+                        path.parent.mkdir(exist_ok=True)
+                        outside.write_bytes(KEY)
+                        outside.chmod(0o600)
+                        make()
+                        screen = self.never(78, *self.begins(id, method))
+                        self.assertTrue(screen.endswith(
+                            message("en", "keyUnsafe", path) + "\n" +
+                            message("en", "fix", id) + "\n"), screen)
+                        self.assertEqual(self.ran(id), [])
+                        self.assertEqual(outside.read_bytes(), KEY)
 
 
 class GrokTest(Setup):
@@ -1346,7 +1813,7 @@ class GrokTest(Setup):
                                     (KEEP, "\r"))
             self.assertIn(f"{COMPLETE} {NAMES[engine]}\n", screen)
             assert_counters(self, screen, chosen=1)
-            self.assertEqual(self.records()[0], engine + "-v2")
+            self.assertEqual(self.records()[0], RECORDS[engine])
             self.assertEqual(len(self.records()), 1 + NUMBERS.get(engine, 0))
             self.assertEqual(self.selected(), [engine])
         self.assertNotIn("grok", self.calls.read_text())
@@ -1450,7 +1917,7 @@ class MuseTest(Setup):
         for engine in ("claude-code", "codex"):
             screen = self.completes(*self.begin(engine), (START, "\r"),
                                     (KEEP, "\r"))
-            self.assertEqual(self.records()[0], engine + "-v2")
+            self.assertEqual(self.records()[0], RECORDS[engine])
             self.assertEqual(len(self.records()), 1 + NUMBERS.get(engine, 0))
             self.assertEqual(self.selected(), [engine])
         self.assertNotIn("muse", self.calls.read_text())
@@ -1638,19 +2105,6 @@ class Antigravity(Setup):
 
     def config_antigravity(self):
         return json.loads(self.config.read_text()).get("antigravity")
-
-    def leaks(self, value, screen):
-        """Every surface that shows the value: the screen, and each file
-        outside the copies of the runner and the engines, other than the
-        key file itself. The step log holds each step's argv and env."""
-        found = ["screen"] if value.decode() in screen else []
-        for path in sorted(self.root.rglob("*")):
-            if (path.is_file() and not path.is_symlink() and
-                    path != self.key and path.relative_to(self.root).parts[0]
-                    not in ("bin", "engines")):
-                if value in path.read_bytes():
-                    found.append(str(path.relative_to(self.root)))
-        return found
 
 
 class AntigravityKeyTest(Antigravity):
@@ -1887,7 +2341,8 @@ class AntigravityKeyTest(Antigravity):
         after a key change or a setup that was killed (issue #1868)."""
         self.setup_key()
         saved = [self.home / name for name in (
-            "login", "codex-login", "agy-login")]
+            "login", CODEX_AUTH, "agy-login")]
+        (self.home / ".codex").mkdir()
         for path in saved:
             path.write_text("account of " + path.name)
         new = self.choice.read_text()
@@ -1946,6 +2401,7 @@ class AntigravityKeyTest(Antigravity):
                     self.assertEqual(status, 78, screen)
                     self.assertIn("is not a\nprivate file of this user",
                                   screen)
+                    self.assertNotIn(FIX, screen)
                     self.assertEqual(outside.read_bytes(), KEY)
                     self.assertEqual(outside.stat().st_mode & 0o777, 0o600)
                     self.assertTrue(self.key.is_symlink() or
@@ -1966,7 +2422,7 @@ class AntigravityKeyTest(Antigravity):
     def test_a_key_change_keeps_every_other_record(self):
         self.setup_key()
         # Records of other engines and their trust, which a key change keeps.
-        others = ["claude-code-v2", "codex-v2", "grok-v2", "muse-v2",
+        others = ["claude-code-v2", "codex-v3", "grok-v2", "muse-v2",
                   "muse-v2-trust=/host/x"]
         self.choice.write_text("\n".join(["antigravity-v2", DN, *others,
                                           KEY_RECORD]) + "\n")

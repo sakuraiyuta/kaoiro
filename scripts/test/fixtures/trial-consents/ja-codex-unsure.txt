@@ -1,0 +1,7 @@
+Codex に保存されているものを、確かめられませんでした。
+setup を止めました。
+
+インターネットの接続を確かめて、kaoiro をもう一度起動して
+ください。
+同じことが続く場合の直し方 (英語):
+https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/codex.md#if-setup-cannot-check-what-is-saved

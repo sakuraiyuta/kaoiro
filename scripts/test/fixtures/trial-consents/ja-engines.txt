@@ -1,24 +1,29 @@
 エンジンを選ぶ
 
-使うエンジンを選びます。
+使うエンジンを選びます。次の表は、お試し版の中で動かす、
+各社のプログラムの一覧です。
 
   Claude Code   Anthropic   Claude の有料プラン、または
                             Console アカウント (従量課金)
-  Codex         OpenAI      Codex CLI を使える
-                            ChatGPT のプラン
+  Codex         OpenAI      Codex CLI を使える ChatGPT の
+                            プラン、または OpenAI API キー
+                            (従量課金)
   Antigravity   Google      個人の Google アカウント、または
                             Gemini API キー (従量課金。
                             無料枠は未確認)
-  Grok          SpaceXSI    Grok のアカウント
-  Muse Code     Meta        Meta アカウントと
-                            Muse Code の契約
+  Grok          SpaceXSI    Grok のアカウント、または
+                            xAI API キー (従量課金)
+  Muse Code     Meta        Meta アカウントと Muse Code の
+                            契約、または Meta API キー
+                            (従量課金)
 
-Codex、Grok、Muse Code の API キーには、今後対応する
-予定です。
+kaoiro は、どの提供元とも提携しておらず、公認も受けて
+いません。
 
 使いたいものだけで構いません。1 つでも始められます。
 これから 1 つずつ、そのエンジンだけの注意をお見せし、
 使うかどうかを伺います。
 
-ログインは、お試し版の中だけに保存します。ふだんお使いの
-エンジンの設定とログインは、読まず、変更もしません。
+ログインと API キーは、お試し版の中だけに保存します。
+ふだんお使いのエンジンの設定とログインは、読まず、変更も
+しません。

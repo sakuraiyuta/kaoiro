@@ -9,7 +9,8 @@ https://aistudio.google.com/docs/api-key
 Nothing you type is shown, not even the y.
 
 The key is saved inside the trial only. Agents in the trial
-can read the saved key.
+can read the saved key. Setup does not check whether the key
+works.
 
 (Press Ctrl-C to stop. The key is then not saved.)
 

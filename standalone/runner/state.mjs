@@ -8,7 +8,8 @@ import {
   inspect, keyPath, keyRecord, remove, usable as usableKey,
 } from "./apikey.mjs";
 import {
-  antigravityMethods, choiceLine, choices, engines, recorded, sharedFolder,
+  antigravityMethods, choiceLine, choices, engines, keyRecorded, recorded,
+  sharedFolder,
 } from "./engines.mjs";
 
 const [command, ...args] = process.argv.slice(2);
@@ -186,9 +187,15 @@ function prepareEngines() {
   requireUsable(usable);
   config.capabilities = usable;
   if (usable.includes("codex")) {
-    // This only tells the runner which models to list. A saved value wins.
+    // This only tells the runner which models to list. At a start, the
+    // recorded method decides. The other commands also run during setup, which
+    // has no record yet, and a start without one ends at `check`.
     config.codex ??= {};
     config.codex.auth_mode ??= "chatgpt";
+    if (command === "run" && lstatSync(choice, { throwIfNoEntry: false })) {
+      config.codex.auth_mode = keyRecorded("codex", readAnswers())
+        ? "apikey" : "chatgpt";
+    }
   }
   replace(join(home, "runner.effective.json"), JSON.stringify(config) + "\n");
 }

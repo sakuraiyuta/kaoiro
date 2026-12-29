@@ -1,24 +1,29 @@
 Choose the engines
 
-Choose the engines that you want to use.
+Choose the engines that you want to use. The table lists the
+programs of other companies that run inside the trial.
 
   Claude Code   Anthropic   A paid Claude plan, or a Console
                             account (pay as you go)
   Codex         OpenAI      A ChatGPT plan that includes the
-                            Codex CLI
+                            Codex CLI, or an OpenAI API key
+                            (pay as you go)
   Antigravity   Google      A personal Google account, or a
                             Gemini API key (pay as you
                             go; free tier not confirmed)
-  Grok          SpaceXSI    A Grok account
+  Grok          SpaceXSI    A Grok account, or an xAI API
+                            key (pay as you go)
   Muse Code     Meta        A Meta account and a Muse Code
-                            subscription
+                            subscription, or a Meta API key
+                            (pay as you go)
 
-We plan to support API keys for Codex, Grok and Muse Code.
+kaoiro is not affiliated with any of these companies, and
+none of them has endorsed it.
 
 Choose only the ones you want. One is enough to start.
 Setup now shows the notes of each engine, one at a time, and
 asks whether you want to use it.
 
-Sign-ins are saved inside the trial only. The trial neither
-reads nor changes the settings and sign-ins of the engines
-that you normally use.
+Sign-ins and API keys are saved inside the trial only. The
+trial neither reads nor changes the settings and sign-ins of
+the engines that you normally use.
