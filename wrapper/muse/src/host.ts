@@ -63,6 +63,7 @@ export interface MuseHostOptions {
     name: string,
     input: Record<string, unknown>,
     signal?: AbortSignal,
+    options?: { omitted?: boolean },
   ) => Promise<{ allow: boolean }>;
   executable?: string;
   env?: NodeJS.ProcessEnv;
@@ -872,6 +873,7 @@ export class MuseHost implements EngineAdapter {
       shown.toolName,
       shown.input,
       alive,
+      { omitted: shown.omitted === true },
     );
     if (alive.aborted || this.#closing) {
       return { outcome: { outcome: "cancelled" } };

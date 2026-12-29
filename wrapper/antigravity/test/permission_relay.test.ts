@@ -53,9 +53,9 @@ function rig(asks: "relay" | "reject" = "relay") {
       return `lease-${state.leases}`;
     },
     endLease: () => { state.leases -= 1; },
-    decide: (title, input, signal) => {
+    decide: (title, input, signal, omitted) => {
       state.decides += 1;
-      return broker.decide(title, input, signal);
+      return broker.decide(title, input, signal, { omitted });
     },
     answered: (result: RelayResult) => {
       state.atAnswer.push({
@@ -430,6 +430,9 @@ describe("answerPermission: the input the relay shows (stage 2, 2.5)", () => {
     // The notification and the pending record carry the same input.
     expect(record.input).toEqual(payload.input);
     expect(record.truncated).toBe(payload.truncated);
+    // Truncated exactly when no body reached the operator for its size.
+    expect(payload.truncated).toBe(payload.input === undefined ||
+      Object.hasOwn(payload.input as object, "kaoiro_input_omitted") ? true : undefined);
     return payload as { input?: Record<string, unknown>; truncated?: boolean };
   }
 
@@ -457,6 +460,7 @@ describe("answerPermission: the input the relay shows (stage 2, 2.5)", () => {
   it("R4: path B, mismatched args over the ceiling: the body removed for size and marked, the call ID kept", async () => {
     const shown = await relayed({ rawInput: INPUT, evidence: { result: "mismatch", args: big } });
     expect(Object.keys(shown.input!).sort()).toEqual(["kaoiro_input_mismatch", "kaoiro_input_omitted", "tool_call_id"]);
+    expect(shown.truncated).toBe(true);
   });
 
   it.each([{ result: "match" as const }, { result: "absent" as const }])("R5: path B, a string rawInput ($result)", async (evidence) => {
@@ -472,6 +476,7 @@ describe("answerPermission: the input the relay shows (stage 2, 2.5)", () => {
   it("R7: path B (N11), a string rawInput and object args over the ceiling", async () => {
     const shown = await relayed({ rawInput: "ls", evidence: { result: "mismatch", args: big } });
     expect(Object.keys(shown.input!).sort()).toEqual(["kaoiro_input_mismatch", "kaoiro_input_omitted", "tool_call_id"]);
+    expect(shown.truncated).toBe(true);
   });
 
   it("R8: path B, R6 with a call ID over the ceiling: no body to remove, so no omission mark; only the ID goes", async () => {
@@ -486,6 +491,7 @@ describe("answerPermission: the input the relay shows (stage 2, 2.5)", () => {
     const shown = await relayed({ rawInput });
     expect(Object.keys(shown.input!).sort()).toEqual(["kaoiro_input", "tool_call_id"]);
     expect(shown.input!.kaoiro_input).toEqual(rawInput);
+    expect(shown.truncated).toBeUndefined();
   });
 
   it("R9b: path B, mismatched args carrying the mark's name: the wrapper's mark on top, the argument kept", async () => {
@@ -499,5 +505,6 @@ describe("answerPermission: the input the relay shows (stage 2, 2.5)", () => {
   it("R9c: path B by a reserved name, over the ceiling", async () => {
     const shown = await relayed({ rawInput: { ...big, kaoiro_input_omitted: "x" } });
     expect(Object.keys(shown.input!).sort()).toEqual(["kaoiro_input_omitted", "tool_call_id"]);
+    expect(shown.truncated).toBe(true);
   });
 });

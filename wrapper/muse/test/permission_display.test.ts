@@ -51,6 +51,7 @@ const hidden = (reason: string, id = "x") => ({
   toolName: `muse tool (operation not shown: ${reason})`,
   input: { tool_call_id: id },
 });
+const omitted = (reason: string) => ({ ...hidden(reason), omitted: true });
 
 describe("permission display records", () => {
   it("shows a live call's title and input with the id", () => {
@@ -158,13 +159,13 @@ describe("permission display size", () => {
   it("hides an input that fits alone but exceeds the limit with the id", () => {
     const rawInput = { a: filler(1) };
     expect(fitsApprovalPayload(rawInput)).toBe(true);
-    expect(shown(records(call(id, { rawInput })))).toEqual(hidden("too large"));
+    expect(shown(records(call(id, { rawInput })))).toEqual(omitted("too large"));
   });
 
   it("judges a long title apart from a small rawInput.tool_name (f)", () => {
     const title = "t".repeat(20_000);
     expect(shown(records(call(id, { title, rawInput: { tool_name: "x" } }))))
-      .toEqual(hidden("too large"));
+      .toEqual(omitted("too large"));
   });
 
   it("keeps the title as the name when rawInput has a tool_name key", () => {
@@ -175,9 +176,41 @@ describe("permission display size", () => {
   it("keeps the too-large mark through later updates and judges updates", () => {
     const r = records(call(id, { rawInput: { a: filler(1) } }),
       change(id, { rawInput: { a: 1 } }));
-    expect(shown(r)).toEqual(hidden("too large"));
+    expect(shown(r)).toEqual(omitted("too large"));
     const u = records(call(id), change(id, { rawInput: { a: filler(1) } }));
-    expect(shown(u)).toEqual(hidden("too large"));
+    expect(shown(u)).toEqual(omitted("too large"));
+  });
+});
+
+describe("an oversized call stays marked as omitted", () => {
+  const big = { a: "y".repeat(20_000) };
+  const live = call("x");
+
+  it.each([
+    ["re-announced alike", [call("x", { rawInput: big }), call("x", { rawInput: big })], "conflicting records"],
+    ["announced small, then large", [live, call("x", { rawInput: big })], "conflicting records"],
+    ["announced large, then small", [call("x", { rawInput: big }), live], "conflicting records"],
+    ["announced large and finished", [call("x", { rawInput: big, status: "completed" })], "no live call"],
+    ["finished by a large update", [live, change("x", { rawInput: big, status: "completed" })], "no live call"],
+    ["large with a null title", [live, change("x", { title: null, rawInput: big })], "input not reported"],
+    ["large after a null mark", [live, change("x", { title: null }), change("x", { rawInput: big })], "input not reported"],
+    ["large after it finished", [live, change("x", { status: "failed" }), change("x", { rawInput: big })], "no live call"],
+    ["updated large, never announced", [change("x", { rawInput: big })], "no live call"],
+    ["given a large title only", [live, change("x", { title: "t".repeat(20_000) })], "too large"],
+  ] as const)("%s", (_name, updates, reason) => {
+    const r = records(...updates);
+    expect(shown(r)).toEqual(omitted(reason));
+    // A request with a title but no input still hides what was dropped.
+    expect(permissionDisplay(r, ask("x", { title: "own" })))
+      .toEqual({ toolName: "own", input: { tool_call_id: "x" }, omitted: true });
+    // An input of its own is what the operator reads.
+    expect(permissionDisplay(r, ask("x", { rawInput: { o: 1 } })))
+      .toEqual({ toolName: "muse tool", input: { o: 1, tool_call_id: "x" } });
+    // Another call and the next turn are unaffected.
+    r.observe(call("y"));
+    expect(shown(r, "y")).toEqual({ toolName: "t", input: { a: 1, tool_call_id: "y" } });
+    r.clear();
+    expect(shown(r)).toEqual(hidden("no live call"));
   });
 });
 
@@ -261,6 +294,15 @@ describe("permission display through the host", () => {
     const { host, outcomes } = await start({ s: { frames: [bashCall, bashAsk] } }, decide);
     await host.send("frames:s");
     expect(outcomes("s")).toEqual([selected("abort")]);
+  });
+
+  it.each([[20_000, true], [10, false]])("tells the broker whether a %i byte input was dropped", async (size, dropped) => {
+    const decide = allow();
+    const large = structuredClone(bashCall);
+    large.params.update.rawInput = { command: "y".repeat(size) };
+    const { host } = await start({ s: { frames: [large, bashAsk] } }, decide);
+    await host.send("frames:s");
+    expect(decide.mock.calls.map((c) => c[3])).toEqual([{ omitted: dropped }]);
   });
 
   it("a request with no live call is still the operator's to answer (d)", async () => {

@@ -18,6 +18,11 @@ const config: WrapperConfig = {
   server_url: "ws://localhost:4000/wrapper",
 };
 
+const offer: NonNullable<PendingPermissionExt["remember"]> = {
+  id: "offer", scope: "session",
+  allows: [{ tool: "Bash", match: "exact", value: "marker" }],
+};
+
 function makeBroker(
   overrides: {
     timeoutMs?: number;
@@ -208,6 +213,46 @@ describe("PermissionBroker", () => {
     expect(sentB[0]?.payload).toMatchObject({ truncated: true });
 
     expect(MAX_INPUT_BYTES).toBe(16_384);
+  });
+
+  // Quotes, line breaks and multibyte text grow when they are serialized.
+  it.each([[0, false], [1, true]])("judges the serialized UTF-8 size at the limit %i byte over", (over, truncated) => {
+    const events: (PendingPermissionExt | null)[] = [];
+    const { broker, sent } = makeBroker({ onPendingChange: (p) => events.push(p) });
+    const head = "\"\\\n\u0001あ𠮷";
+    const input = { command: head + "x".repeat(
+      MAX_INPUT_BYTES + over - Buffer.byteLength(JSON.stringify({ command: head }))) };
+    expect(Buffer.byteLength(JSON.stringify(input))).toBe(MAX_INPUT_BYTES + over);
+
+    void broker.decide("Bash", input, undefined, { remember: offer });
+
+    for (const record of [sent[0]?.payload, events[0]]) {
+      expect(record).toMatchObject(truncated
+        ? { truncated: true } : { input, remember: offer });
+      expect(record).not.toHaveProperty(truncated ? "input" : "truncated");
+      if (truncated) expect(record).not.toHaveProperty("remember");
+    }
+  });
+
+  it.each([true, false])("sends the marks of an input its caller dropped, then allow=%s", async (allow) => {
+    const events: (PendingPermissionExt | null)[] = [];
+    const { broker, sent } = makeBroker({ onPendingChange: (p) => events.push(p) });
+    const input = { mark: "too large" };
+
+    const pending = broker.decide("Write", input, undefined, { omitted: true, remember: offer });
+
+    for (const record of [sent[0]?.payload, events[0]]) {
+      expect(record).toMatchObject({ input, truncated: true });
+      expect(record).not.toHaveProperty("remember");
+    }
+    broker.resolve({ request_id: "req-1", allow });
+    await expect(pending).resolves.toStrictEqual({ allow, cause: "operator" });
+  });
+
+  it("does not mark a request whose caller dropped nothing", () => {
+    const { broker, sent } = makeBroker();
+    void broker.decide("Write", { a: 1 }, undefined, { omitted: false });
+    expect(sent[0]?.payload).not.toHaveProperty("truncated");
   });
 
   it("close は保留中の要求を全て deny で解決する", async () => {

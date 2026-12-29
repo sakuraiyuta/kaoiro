@@ -52,6 +52,8 @@ export interface SettledPermissionDecision extends PermissionDecision {
 
 export interface PermissionDecideOptions {
   remember?: PendingPermissionExt["remember"];
+  /** The caller already dropped an oversized input; `input` has its marks. */
+  omitted?: boolean;
   /** This request's deadline in ms; null = none. Omitted = the broker's. */
   deadlineMs?: number | null;
   /** Runs inside the settle, before the slot changes and before the
@@ -149,10 +151,11 @@ export class PermissionBroker {
     if (fitsApprovalPayload(input)) {
       payload.input = input;
       pending.input = input;
-      if (options.remember) {
+      if (options.remember && !options.omitted) {
         payload.remember = pending.remember = options.remember;
       }
-    } else {
+    }
+    if (options.omitted || !payload.input) {
       payload.truncated = true;
       pending.truncated = true;
     }

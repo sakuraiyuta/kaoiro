@@ -93,7 +93,8 @@ export interface RelayTurn {
   registered(tool: string): boolean;
   beginLease(): string | null;
   endLease(lease: string): void;
-  decide(title: string, input: Record<string, unknown>, signal: AbortSignal): Promise<{ allow: boolean }>;
+  /** `omitted`: `input` holds only marks, its body was too large. */
+  decide(title: string, input: Record<string, unknown>, signal: AbortSignal, omitted: boolean): Promise<{ allow: boolean }>;
   /** Runs at the moment the relay decides, before it returns. The answer
    *  is final only as it is written to `agy` (the host confirms it there). */
   answered?(result: RelayResult): void;
@@ -152,7 +153,8 @@ export async function answerPermission(
   if (lease === null) return done(cancelled);
   const live = AbortSignal.any([signal, turn.ownerSignal]);
   try {
-    const decision = await turn.decide(request.toolCall.title ?? call.name ?? "antigravity tool", relayInput(raw, evidence, callId), live);
+    const input = relayInput(raw, evidence, callId);
+    const decision = await turn.decide(request.toolCall.title ?? call.name ?? "antigravity tool", input, live, "kaoiro_input_omitted" in input);
     // The answer belongs to this call only while all three still hold.
     if (live.aborted || !turn.inWindow() || entry.state !== "live") return done({ ...cancelled, relayed: true });
     return decision.allow

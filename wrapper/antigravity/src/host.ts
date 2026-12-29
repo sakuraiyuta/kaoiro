@@ -1407,7 +1407,7 @@ export class AntigravityHost implements EngineAdapter {
       registered: (tool) => (this.#options.toolDescriptors ?? []).some((descriptor) => descriptor.name === tool),
       beginLease: () => this.beginPermissionWaitLease(active.token, "native"),
       endLease: (lease) => { this.endPermissionWaitLease(lease); },
-      decide: (title, input, live) => this.#options.permissionBroker.decide(title, input, live),
+      decide: (title, input, live, omitted) => this.#options.permissionBroker.decide(title, input, live, { omitted }),
     }, request, signal, evidence);
     active.answers.set(requestId, { callId, name, answer, relayed, signal });
     return response;

@@ -421,7 +421,8 @@ export async function runMuseCli(
           name: string,
           input: Record<string, unknown>,
           signal?: AbortSignal,
-        ) => permission.decide(name, input, signal),
+          options?: { omitted?: boolean },
+        ) => permission.decide(name, input, signal, options),
         onReady: () => replayer.markReady(),
         onSessionId: (id: string) => {
           link?.setSessionId(id);

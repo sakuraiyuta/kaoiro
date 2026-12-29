@@ -64,13 +64,20 @@ export class CallRecords {
   // Entries are replaced, never changed in place, so a value handed to a
   // pending request cannot move under it.
   readonly #entries = new Map<string, Entry>();
+  /** Every id that ever stated an oversized title or input. */
+  readonly oversized = new Set<string>();
 
   /** Starts a turn with no records. The only place records are dropped. */
   clear(): void {
     this.#entries.clear();
+    this.oversized.clear();
   }
 
   observe(update: acp.SessionNotification["update"]): void {
+    if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
+      const { title, rawInput } = usable(update.title, update.rawInput);
+      if (!fits(update.toolCallId, title, rawInput)) this.oversized.add(update.toolCallId);
+    }
     if (update.sessionUpdate === "tool_call") this.#announce(update);
     else if (update.sessionUpdate === "tool_call_update") this.#change(update);
   }
@@ -138,11 +145,15 @@ function notShown(id: string, reason: string) {
 export function permissionDisplay(
   records: CallRecords,
   toolCall: acp.RequestPermissionRequest["toolCall"],
-): { toolName: string; input: Record<string, unknown> } {
+): { toolName: string; input: Record<string, unknown>; omitted?: boolean } {
+  // The broker judges the size of an input the request itself states.
+  const omitted = !isRecord(toolCall.rawInput) &&
+    records.oversized.has(toolCall.toolCallId) ? { omitted: true } : {};
   if (toolCall.title == null && toolCall.rawInput == null) {
-    return records.display(toolCall.toolCallId);
+    return { ...records.display(toolCall.toolCallId), ...omitted };
   }
   return {
+    ...omitted,
     toolName: toolCall.title ?? "muse tool",
     input: {
       ...(isRecord(toolCall.rawInput) ? toolCall.rawInput : {}),
