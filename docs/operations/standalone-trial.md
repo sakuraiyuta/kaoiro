@@ -2,7 +2,7 @@
 title: Try kaoiro with Docker
 description: Get, start, use, update and remove the standalone trial.
 status: implemented
-last_updated: 2026-12-25
+last_updated: 2026-12-29
 related: [deployment]
 ---
 
@@ -108,6 +108,10 @@ settings if the folder is not new. For Claude Code, setup shows the saved
 sign-in and checks only that it is of the kind you chose, a plan or a Console
 account. The trial checks neither the account, nor who pays, nor where requests
 go.
+
+**The checksum does not prove who published the download.** The `.sha256` file
+comes from the same address as the archive. It finds a damaged download. It
+does not prove who published the file, and the download has no signature.
 
 ### Also keep in mind
 
