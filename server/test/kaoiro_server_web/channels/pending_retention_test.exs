@@ -6,20 +6,22 @@ defmodule KaoiroServerWeb.PendingRetentionTest do
   alias KaoiroServer.AgentStates
 
   setup do
-    Application.put_env(:kaoiro_server, :client_tokens, "tok-operator:operator")
+    Application.put_env(:kaoiro_server, :client_tokens, "tok-operator:operator,tok-viewer:viewer")
     on_exit(fn -> Application.delete_env(:kaoiro_server, :client_tokens) end)
     id = "test.pending-retention-#{System.unique_integer([:positive])}"
     on_exit(fn -> AgentStates.delete(id) end)
     %{id: id}
   end
 
-  defp join_operator do
-    fingerprint = KaoiroServer.Auth.socket_id("tok-operator")
+  defp join_operator, do: join_client(:operator)
+
+  defp join_client(role) do
+    fingerprint = KaoiroServer.Auth.socket_id("tok-#{role}")
 
     {:ok, _reply, socket} =
       KaoiroServerWeb.ClientSocket
       |> socket(nil, %{
-        role: :operator,
+        role: role,
         credential: {:token_fingerprint, fingerprint},
         socket_id: fingerprint
       })
@@ -279,5 +281,101 @@ defmodule KaoiroServerWeb.PendingRetentionTest do
     reconnected = join_wrapper(id)
     push_ok(reconnected, instruction_rejected(id, "idle"))
     refute_pending(snapshot_entry(id))
+  end
+
+  defp offer(marker) do
+    %{
+      "id" => "offered",
+      "scope" => "session",
+      "allows" => [%{"tool" => "Bash", "match" => "prefix", "value" => marker}]
+    }
+  end
+
+  test "remember ids must be strings of 1 to 64 bytes before relay", %{id: id} do
+    wrapper = join_wrapper(id)
+
+    push_ok(
+      wrapper,
+      envelope(id, "state_change", "waiting_permission", pending_permission("req"))
+    )
+
+    @endpoint.subscribe("wrapper:" <> id)
+    operator = join_operator()
+    payload = %{"agent_id" => id, "allow" => true, "request_id" => "req"}
+
+    for bad <- [nil, 1, false, %{}, "", String.duplicate("é", 33)] do
+      ref = push(operator, "permission_decision", Map.put(payload, "remember", bad))
+      assert_reply ref, :error, %{reason: "invalid_payload"}
+    end
+
+    refute_broadcast "permission_decision", %{}
+
+    for valid <- ["a", String.duplicate("é", 32)] do
+      ref = push(operator, "permission_decision", Map.put(payload, "remember", valid))
+      assert_reply ref, :ok
+      assert_broadcast "permission_decision", %{"remember" => ^valid}
+    end
+  end
+
+  test "remember offers stay operator-only at join, live and on rejoin", %{id: id} do
+    require Logger
+    old = Logger.level()
+    on_exit(fn -> Logger.configure(level: old) end)
+    Logger.configure(level: :info)
+    marker = "permission-value-marker"
+    wrapper = join_wrapper(id)
+    request = Map.put(pending_permission("req")["pending_permission"], "remember", offer(marker))
+    pending = %{"pending_permission" => request}
+
+    log =
+      ExUnit.CaptureLog.capture_log([level: :info], fn ->
+        Logger.info("capture control")
+        push_ok(wrapper, envelope(id, "permission_request", "waiting_permission", %{}, request))
+        viewer = join_client(:viewer)
+        assert_push "snapshot", %{"agents" => %{^id => first}}
+        refute Jason.encode!(first) =~ marker
+
+        push_ok(wrapper, envelope(id, "permission_request", "waiting_permission", %{}, request))
+        push_ok(wrapper, envelope(id, "state_change", "waiting_permission", pending))
+
+        for _ <- 1..2 do
+          assert_push "envelope", %{"agent_id" => ^id, "state" => "waiting_permission"} = live
+          refute Jason.encode!(live) =~ marker
+        end
+
+        ref =
+          push(viewer, "permission_decision", %{
+            "agent_id" => id,
+            "request_id" => "req",
+            "allow" => true,
+            "remember" => "offered"
+          })
+
+        assert_reply ref, :error, %{reason: "forbidden"}
+        line = "Permission for the rest of this session was chosen: commands"
+
+        push_ok(
+          wrapper,
+          envelope(id, "log", "waiting_permission", %{}, %{
+            "kind" => "system",
+            "text" => line
+          })
+        )
+
+        join_client(:viewer)
+        assert_push "snapshot", %{"agents" => %{^id => again}}
+        refute Jason.encode!(again) =~ marker
+        refute_push "envelope", %{"agent_id" => ^id, "type" => "log"}
+        refute_push "history", %{}
+
+        {_, entry} = join_snapshot(id)
+        assert get_in(entry, ["ext", "pending_permission", "remember"]) == offer(marker)
+        assert_push "history", %{"agents" => %{^id => history}}
+        assert [%{"payload" => %{"text" => ^line}}] = history
+        refute Jason.encode!(history) =~ marker
+      end)
+
+    assert log =~ "capture control"
+    refute log =~ marker
   end
 end

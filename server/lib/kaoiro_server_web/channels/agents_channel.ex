@@ -2938,12 +2938,20 @@ defmodule KaoiroServerWeb.AgentsChannel do
   defp valid_operator_intent(value) when value in ~w(normal early yield), do: :ok
   defp valid_operator_intent(_), do: {:error, :invalid_payload}
 
+  # Only the wrapper can match this id against all its live offers.
+  defp check_offer_id("permission_decision", %{"remember" => id}) do
+    if is_binary(id) and byte_size(id) in 1..64, do: :ok, else: {:error, :invalid_payload}
+  end
+
+  defp check_offer_id(_, _), do: :ok
+
   defp relay(socket, payload, event, key_checks, role) do
     with :ok <- require_operator(role, payload, event, "relaying"),
          relayed = wrapper_relay_payload(payload),
          :ok <- check_relay_size(relayed),
          {:ok, agent_id} <- fetch_agent_id(payload),
          :ok <- check_keys(payload, key_checks),
+         :ok <- check_offer_id(event, payload),
          :ok <- permit_relay(event, agent_id) do
       KaoiroServerWeb.Endpoint.broadcast("wrapper:#{agent_id}", event, relayed)
       {:reply, :ok, socket}
