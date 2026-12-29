@@ -2,7 +2,7 @@
 title: Accept a standalone trial
 description: Test a trial candidate or a published trial, with an agent doing everything except the sign-ins.
 status: implemented
-last_updated: 2026-12-29
+last_updated: 2026-12-30
 ---
 
 # Accept a standalone trial
@@ -65,7 +65,7 @@ Rules for the attendant:
 | **Approvals**: refusing has no effect, and allowing has. For each engine, one request is refused and one is allowed, and the allowed one also counts as its reply | For an engine whose version, wrapper or approval code changed since the last accepted candidate, on Linux |
 | **Gemini API key** for Antigravity, which costs money | If Antigravity's version or the code for the key changed |
 | **A new sign-in method that costs money**: the Claude Console sign-in, or an API key for Codex, Grok or Muse Code. The operator chooses it in setup, an agent replies once, the method is still there after the containers were created again, the use is billed to that method and not to a plan, and removing it works. Follow the steps on that engine's page | Once for each method, on Linux. It must pass before a release offers that method ([issue #1869](https://github.com/sakuraiyuta/kaoiro/issues/1869), [issue #1870](https://github.com/sakuraiyuta/kaoiro/issues/1870), [issue #1871](https://github.com/sakuraiyuta/kaoiro/issues/1871), [issue #1872](https://github.com/sakuraiyuta/kaoiro/issues/1872)). If it fails, stop: the operator decides again |
-| **Muse Code's Contributor mode**: what Muse Code shows as its state for each of the two answers, with a signed-in subscription | Once, before the first release that asks for it ([issue #1873](https://github.com/sakuraiyuta/kaoiro/issues/1873)) |
+| **Muse Code's Contributor mode**: with a signed-in subscription, after each of the two answers, the attendant reads only `MUSE_CONTRIBUTOR_MODE` from the processes of the runner container: `0` for no, `1` for yes. Muse Code's screens do not show this value, and what Meta does with it cannot be seen | Once, before the first release that asks for it ([issue #1873](https://github.com/sakuraiyuta/kaoiro/issues/1873)) |
 | **Windows** | If the launcher, `compose.yaml`, the Windows entry or the download commands changed. Best with the published trial |
 
 A check that was due but not done is recorded as "not tested" in the result and
