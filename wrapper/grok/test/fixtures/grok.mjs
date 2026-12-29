@@ -278,6 +278,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         return;
       }
     }
+    // KAOIRO_TEST_GROK_REFUSE: the JSON-RPC error to answer, by method.
+    const refused = JSON.parse(process.env.KAOIRO_TEST_GROK_REFUSE ?? "{}")[msg.method];
+    if (refused) {
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, error: refused }) + "\n");
+      return;
+    }
     switch (msg.method) {
       case "_x.ai/billing": {
         billingCalls += 1;

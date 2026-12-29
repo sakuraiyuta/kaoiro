@@ -75,7 +75,7 @@ import {
 } from "./grok/policy.js";
 import { formatTurnWatchdogLine, PermissionSyncTimeoutError } from "@kaoiro/wrapper-core";
 import { resolveTurnWatchdogSettings } from "./settings.js";
-import { GrokLaunchError } from "./grok/errors.js";
+import { GrokLaunchError, NEEDS_SIGN_IN, needsSignIn, providerRefusal } from "./grok/errors.js";
 import { GrokRateLimitReader, type GrokRateLimits } from "./grok/rate_limits.js";
 import { stateChangeKey } from "./grok/state_key.js";
 import {
@@ -713,7 +713,8 @@ export class GrokHost implements EngineAdapter {
           if (!generation.failure && error instanceof RequestError && error.code === -32603) this.#options.recovery?.refuseLaunch();
           // Grok answers -32603 for an unknown id and for a session bound to
           // another cwd; neither carries detail worth relaying.
-          throw generation.failure ? error : new GrokLaunchError("grok could not resume the session");
+          throw generation.failure || needsSignIn(error) ? error
+            : new GrokLaunchError("grok could not resume the session");
         }
       } else {
         await wait(generation.session.newSession(this.#options.cwd, [toolHost.mcpServer()],
@@ -737,7 +738,7 @@ export class GrokHost implements EngineAdapter {
       this.#flushHeld(generation);
       this.#options.onSessionId?.(this.#sessionId!);
     } catch (error) {
-      if (!this.#sessionId) throw error;
+      if (!this.#sessionId) throw needsSignIn(error) ? new GrokLaunchError(NEEDS_SIGN_IN) : error;
       throw error instanceof LaneFailure ? error : new LaneFailure(expired ? "deadline" :
         (step as LaneStep) === "promotion" ? "loading_exit" : step as Exclude<LaneStep, "promotion">);
     } finally {
@@ -1079,6 +1080,7 @@ export class GrokHost implements EngineAdapter {
         this.#permissions.current.status === "applying") this.#observe(submission, undefined);
       this.#flushAssistantLog();
       this.#event({ kind: "result", subtype: "error_during_execution" });
+      const reason = providerRefusal(cause);
       this.#options.send(
         makeResult(this.#options.config, new Date().toISOString(), {
           text: "",
@@ -1086,6 +1088,7 @@ export class GrokHost implements EngineAdapter {
           error_code: permissionRejected
             ? "permission_rejected"
             : "grok_turn_failed",
+          ...(reason === undefined ? {} : { error_summary: reason }),
         }),
       );
       turn.reject(error);
