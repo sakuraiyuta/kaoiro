@@ -91,8 +91,7 @@ function explain(child) {
 }
 
 // Only the JSON of a successful exit is read.
-function quietJson(...args) {
-  const child = quiet(...args);
+function answerJson(child) {
   if (child.status !== 0) return undefined;
   try {
     return JSON.parse(String(child.stdout));
@@ -103,23 +102,9 @@ function quietJson(...args) {
 
 // Only a boolean true is a sign-in, and a valid false is signed out.
 function grokStatus() {
-  const value = quietJson("grok", "whoami", "--format", "json")
+  const value = answerJson(quiet("grok", "whoami", "--format", "json"))
     ?.isAuthenticated;
   return value === true ? "in" : value === false ? "out" : "unknown";
-}
-
-// An API key also passes `muse usage`, and then reports the reason
-// "api_key" (issue #1778). Only an account's answer counts: an allowance, or
-// none for one of these reasons. Muse has no answer that means signed out.
-const museAccount = ["no_allowance", "server_sent_no_usage"];
-function museStatus() {
-  const usage = quietJson("muse", "usage", "--json");
-  if (usage?.schemaVersion !== 1) return "unknown";
-  const { allowance, reason } = usage;
-  const quota = typeof allowance === "object" && allowance !== null &&
-    !Array.isArray(allowance);
-  return (reason === null && quota) ||
-    (museAccount.includes(reason) && allowance === null) ? "in" : "unknown";
 }
 
 // `login --status` prints the account's e-mail address. Only the exit status
@@ -155,7 +140,8 @@ const claudeNames = {
 };
 
 // One sign-in (issue #1868). Only the status "in" offers to keep what is
-// saved, and "other" is a sign-in that `replace` must remove first. The page
+// saved, "expired" is a sign-in that must be renewed, and "other" is one that
+// `replace` must remove first. The page
 // with the steps comes once, and again after a removal; otherwise a short text
 // starts the sign-in again. With `byExit`, the login's own exit status
 // decides: a failed login can leave an earlier sign-in in place, so the status
@@ -167,6 +153,7 @@ async function signIn(engine, { status, login, byExit = false, account,
   const page = t("signInBody", engine.name) + "\n\n" + t("stepsHeading") +
     "\n" + t(engine.text + "Steps") + "\n\n" + t("signInStart");
   let text = page;
+  const kept = status => status === "in" || status === "expired";
   for (let current = now; ;) {
     if (current === "other") {
       await replace();
@@ -179,13 +166,13 @@ async function signIn(engine, { status, login, byExit = false, account,
       if (await confirm(t("useSignIn"), true)) return;
       say("");
     }
-    const loss = current === "in" ? await again?.() : undefined;
+    const loss = kept(current) ? await again?.() : undefined;
     await enter((loss ?? "") + text);
     const result = await official([engine.id, ...login]);
     if (byExit && result === 0) return;
     say("");
     current = byExit ? "failed" : status();
-    text = (current === "in" ? "" : t("signInFailed") + hint + "\n\n") +
+    text = (kept(current) ? "" : t("signInFailed") + hint + "\n\n") +
       t("signInAgain");
   }
 }
@@ -216,7 +203,7 @@ const signIns = {
     oneMethod(engine, answers, ["login", "--device-auth"]),
   grok: engine => signIn(engine,
     { status: grokStatus, login: ["login", "--device-auth"] }),
-  muse: engine => signIn(engine, { status: museStatus, login: ["login"] }),
+  muse: (engine, answers) => oneMethod(engine, answers, ["login"]),
   async antigravity(engine, { antigravityMethod }) {
     if (antigravityMethod === "gemini-api-key") return antigravityKey();
     await signIn(engine, {
@@ -308,30 +295,65 @@ async function antigravityKey() {
   saveKey(await enterKey());
 }
 
-// Codex keeps one method, a sign-in or an API key (issue #1870). To change it,
-// setup removes the saved one after a yes and starts from nothing saved.
-//
-// What is saved, from the answers of the pinned versions: "none", "account"
-// or "key". Anything else is "unknown", also an answer that fits twice. They
-// are whole lines, because the entry can add lines of its own.
-const savedFile = { codex: join(home, ".codex/auth.json") };
+// Codex and Muse keep one method, a sign-in or an API key (issues #1870 and
+// #1872). To change it, setup removes the saved one after a yes and starts
+// from nothing saved.
+const savedFile = {
+  codex: join(home, ".codex/auth.json"),
+  muse: join(home, ".config/muse/auth.json"),
+};
+
+// The state whose line is in the answer. Two of them are no answer. Other
+// lines do not matter, because the entry and the programs add their own.
+function named(stderr, states) {
+  const lines = String(stderr).split("\n");
+  const found = Object.keys(states).filter(name => lines.some(states[name]));
+  return found.length === 1 ? found[0] : "unknown";
+}
+
+// What is saved, from the answers of the pinned versions: "none", "account",
+// "expired" for an account that must sign in again, or "key". Anything else
+// is "unknown".
 const saved = {
   codex() {
     const { status, stderr } = quiet("codex", "login", "status");
-    const lines = String(stderr).split("\n");
-    const found = [
-      lines.includes("Not logged in") && "none",
-      lines.includes("Logged in using ChatGPT") && "account",
-      lines.some(line => line.startsWith("API key configured - ")) && "key",
-    ].filter(Boolean);
-    if (found.length !== 1 || status !== (found[0] === "none" ? 1 : 0)) {
-      return "unknown";
-    }
+    const found = named(stderr, {
+      none: line => line === "Not logged in",
+      account: line => line === "Logged in using ChatGPT",
+      key: line => line.startsWith("API key configured - "),
+    });
+    if (status !== (found === "none" ? 1 : 0)) return "unknown";
     // Codex also says this when its settings forbid the method that is saved.
-    return found[0] === "none" && inspect(savedFile.codex) !== "absent"
-      ? "unknown" : found[0];
+    return found === "none" && inspect(savedFile.codex) !== "absent"
+      ? "unknown" : found;
+  },
+  // Without a network, a sign-in answers "(transient)", which is unknown.
+  muse() {
+    const child = quiet("muse", "usage", "--json");
+    if (child.status === 0) return museAnswer(answerJson(child));
+    const refused = "muse usage: usage refresh failed ";
+    return child.status !== 1 ? "unknown" : named(child.stderr, {
+      none: line => line.startsWith("muse usage: not logged in: "),
+      expired: line => line === refused + "(terminal)" ||
+        line === refused + "(credential_rejected)",
+    });
   },
 };
+
+// An API key also passes `muse usage`, and then reports the reason "api_key"
+// (issue #1778). An account reports an allowance, or none for one of these
+// reasons.
+const museAccount = ["no_allowance", "server_sent_no_usage"];
+function museAnswer(usage) {
+  if (usage?.schemaVersion !== 1) return "unknown";
+  const { allowance, reason } = usage;
+  if (allowance === null) {
+    return reason === "api_key" ? "key"
+      : museAccount.includes(reason) ? "account" : "unknown";
+  }
+  return reason === null && typeof allowance === "object" &&
+    !Array.isArray(allowance) ? "account" : "unknown";
+}
 
 // The program would follow a link and write to its target, so a file that is
 // not a private one stops setup before the program runs.
@@ -358,7 +380,10 @@ async function clear(engine) {
   if (look(engine) !== "none") unsure(engine);
 }
 
-const saveArgs = { codex: ["login", "--with-api-key"] };
+const saveArgs = {
+  codex: ["login", "--with-api-key"],
+  muse: ["auth", "set", "--api-key-stdin"],
+};
 
 async function useKey(engine, now) {
   const { id } = engine;
@@ -371,11 +396,8 @@ async function useKey(engine, now) {
   if (look(engine) !== "key") unsure(engine);
 }
 
-// After a sign-in only these two go on. It never leaves another state.
-function accountStatus(engine) {
-  const status = { none: "out", account: "in" }[look(engine)];
-  return status ?? unsure(engine);
-}
+// What a sign-in goes on from. After one, any other state stops setup.
+const signInStates = { none: "out", account: "in", expired: "expired" };
 
 async function oneMethod(engine, answers, login) {
   const byKey = keyed(engine, answers);
@@ -390,13 +412,16 @@ async function oneMethod(engine, answers, login) {
   }
   if (byKey) return useKey(engine, now);
   await signIn(engine, {
-    status: () => accountStatus(engine), login,
-    now: now === "none" ? "out" : "in", hint: "\n" + t("fix", engine.id),
-    // Codex removes the saved sign-in as soon as a new one starts.
+    status: () => signInStates[look(engine)] ?? unsure(engine), login,
+    now: signInStates[now], hint: "\n" + t("fix", engine.id),
+    // Codex removes the saved sign-in as soon as a new one starts. Muse
+    // replaces it when the new one is done.
     async again() {
+      if (engine.id !== "codex") return t("signInReplaces") + "\n\n";
       show(t("codexAgain") + "\n");
       if (!await confirm(t("codexAgainQuestion"), false)) stop(t("stopped"));
       say("");
+      return "";
     },
   });
 }
@@ -481,7 +506,11 @@ async function chooseEngines(offered) {
     say(t(use ? "engineUsed" : "engineSkipped", engine.name));
     if (!use) continue;
     const answers = {};
-    for (const { text, words } of numbered(engine)) {
+    for (const { text, words, accountOnly } of numbered(engine)) {
+      if (accountOnly && keyed(engine, answers)) {
+        answers[text] = words[0];
+        continue;
+      }
       show("\n" + t(text) + "\n");
       answers[text] = words[await choose(words.length) - 1];
     }
@@ -504,8 +533,11 @@ const summary = {
     antigravityMethod === "gemini-api-key" ? "antigravityKey"
       : "antigravityAccount"),
   grok: () => t("grokUse"),
-  muse: ({ museTraining, museJudge }) => t("museUse",
-    museTraining === "on", museJudge === "enabled"),
+  muse: ({ museMethod, museTraining, museJudge }) => (museMethod === "key"
+    ? [t("museKey"), t("museJudgeUse", museJudge === "enabled")]
+    : [t("museAccount"), t("museUse",
+      museTraining === "on", museJudge === "enabled")])
+    .join("\n" + " ".repeat(16)),
 };
 
 // Repeat the choice until at least one engine is chosen and the user goes on

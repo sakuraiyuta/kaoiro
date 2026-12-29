@@ -22,16 +22,19 @@ export function sharedFolder(env = process.env) {
 // and `words` are the answers in its order, so the first is the default. The
 // record of a selected engine holds exactly one line for each question: a
 // missing one is never read as an answer, and any other line with the prefix,
-// such as one of an earlier version, is refused.
+// such as one of an earlier version, is refused. An `accountOnly` question is
+// about the account alone: with an API key its first answer holds, unasked.
 export const choices = [
   { name: "claude-code-method", engine: "claude-code", text: "claudeMethod",
     words: ["plan", "console"], version: 1 },
   { name: "codex-method", engine: "codex", text: "codexMethod",
     words: ["plan", "key"], version: 1 },
+  { name: "muse-method", engine: "muse", text: "museMethod",
+    words: ["account", "key"], version: 1 },
   { name: "muse-contributor-mode", engine: "muse", text: "museTraining",
-    words: ["off", "on"], version: 1 },
+    words: ["off", "on"], version: 2, accountOnly: true },
   { name: "muse-approval-judge", engine: "muse", text: "museJudge",
-    words: ["enabled", "disabled"], version: 3 },
+    words: ["enabled", "disabled"], version: 4 },
 ];
 
 export const choiceLine = (choice, word) =>
@@ -46,8 +49,8 @@ export function recorded(choice, lines) {
     : undefined;
 }
 
-// Whether the lines record an API key as the way to use the engine (issue
-// #1870). Antigravity's method is not a choice of this list.
+// Whether the lines record an API key as the way to use the engine (issues
+// #1870 and #1872). Antigravity's method is not a choice of this list.
 export function keyRecorded(id, lines) {
   const method = choices.find(({ name }) => name === id + "-method");
   return method !== undefined && recorded(method, lines) === "key";
@@ -72,5 +75,5 @@ export const engines = [
   { id: "grok", name: "Grok", maker: "SpaceXSI", text: "grok", acquire: true,
     record: "grok-v2" },
   { id: "muse", name: "Muse Code", maker: "Meta", text: "muse", acquire: true,
-    record: "muse-v2", trust: true },
+    record: "muse-v3", trust: true },
 ];

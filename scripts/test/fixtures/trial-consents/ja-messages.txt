@@ -14,6 +14,10 @@ y か n を、半角で入力してください。
   Antigravity   Gemini API キー
   Grok          Grok アカウントでログイン
   Grok          使わない
+  Muse Code     Meta アカウントでログイン
+                学習に使わせない、自動判定に任せる
+  Muse Code     Meta API キー
+                自動判定に任せる
 
 Grok を使います。
 
@@ -61,3 +65,5 @@ Codex の OpenAI API キーが保存されています。
 続けるには、kaoiro をもう一度起動してください。
 同じことが続く場合の直し方 (英語):
 https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/codex.md#if-setup-cannot-check-what-is-saved
+
+ログインできた時に、今のログインは新しいものに替わります。
