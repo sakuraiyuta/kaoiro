@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ShownRequest from "./ShownRequest.svelte";
   import type { SessionEnumeration } from "./sessionEnumeration";
   import { tick, untrack } from "svelte";
   import GrokPermissionPolicy from "./GrokPermissionPolicy.svelte";
@@ -1459,14 +1460,11 @@
   });
 
   const rememberDescription = $props.id();
-  let rememberChecked = $state(false);
-  const offerKey = $derived(JSON.stringify([
-    envelope.agent_id, permission?.request_id, permission?.remember?.id,
+  // Everything the operator judges the request by.
+  const shownRequest = $derived(JSON.stringify([
+    envelope.agent_id, permission?.request_id, permission?.tool_name,
+    permission?.input, permission?.truncated, permission?.remember,
   ]));
-  $effect(() => {
-    void offerKey;
-    rememberChecked = false;
-  });
 
   // Collapsed state of the permission / question docks (#46, #78). Both sit
   // in-flow and push the log up rather than overlaying it; collapsing swaps the
@@ -1477,7 +1475,7 @@
   let permMinimized = $state(false);
   let questionMinimized = $state(false);
   $effect(() => {
-    void permission?.request_id;
+    void shownRequest;
     permMinimized = false;
   });
   $effect(() => {
@@ -3405,14 +3403,14 @@
     setTimeout(() => target.classList.remove("flash"), 1000);
   }
 
-  function decide(allow: boolean): void {
-    if (!connection || !permission) return;
+  function decide(allow: boolean, remember = false, unseen = false): void {
+    if (!connection || !permission || (allow && permission.truncated && !unseen)) return;
     void run(() =>
       connection.sendPermissionDecision(
         envelope.agent_id,
         permission.request_id,
         allow,
-        ...(allow && rememberChecked && permission.remember
+        ...(allow && remember && permission.remember
           ? [permission.remember.id] : []),
       ),
     );
@@ -4977,6 +4975,9 @@
                 <p class="permission-tool">
                   {msg().agentDetail.permissionAskBefore}<code>{permission.tool_name}</code>{msg().agentDetail.permissionAskAfter}
                 </p>
+                {#key shownRequest}
+                <ShownRequest>
+                {#snippet children(shown)}
                 {#if permission.tool_name.startsWith("codex:")}
                   <p class="permission-note">
                     {msg().agentDetail.codexDenyNote({
@@ -4995,13 +4996,18 @@
                     <summary>input</summary>
                     <pre>{JSON.stringify(permission.input, null, 2)}</pre>
                   </details>
-                {:else if permission.truncated}
-                  <p class="permission-note">{msg().agentDetail.permissionInputTruncated}</p>
+                {/if}
+                {#if permission.truncated}
+                  <p class="permission-blocked">{msg().agentDetail.permissionInputTruncated}</p>
+                  <label class="permission-unseen">
+                    <input type="checkbox" bind:checked={shown.unseen} />
+                    {msg().agentDetail.permissionAllowUnseen}
+                  </label>
                 {/if}
                 {#if offer}
                   <div class="remember">
                     <label>
-                      <input type="checkbox" bind:checked={rememberChecked}
+                      <input type="checkbox" bind:checked={shown.remember}
                         aria-describedby={rememberDescription} />
                       {copy.label}
                     </label>
@@ -5026,11 +5032,16 @@
                   </div>
                 {/if}
                 <div class="permission-actions">
-                  <button class="allow" onclick={() => decide(true)}
-                    >{offer && rememberChecked
+                  <button class="allow" disabled={permission.truncated && !shown.unseen}
+                    aria-disabled={(permission.truncated && !shown.unseen) || !shown.ready}
+                    onclick={() => shown.allow(() => decide(true, shown.remember, shown.unseen))}
+                    >{offer && shown.remember
                       ? copy.allow : msg().agentDetail.allow}</button>
                   <button class="deny" onclick={() => decide(false)}>{msg().agentDetail.deny}</button>
                 </div>
+                {/snippet}
+                </ShownRequest>
+                {/key}
               </div>
             </div>
           {/if}
@@ -7059,6 +7070,13 @@
     border-color: var(--c-done);
     color: var(--c-done);
   }
+
+  .permission-actions .allow:is(:disabled, [aria-disabled="true"]) {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .permission-unseen { display: block; margin-top: 0.4rem; cursor: pointer; }
+  .permission-blocked { margin: 0.4rem 0 0; color: var(--fg); font-weight: 600; }
 
   .permission-actions .deny {
     border-color: var(--c-error);
