@@ -400,7 +400,9 @@ per parent turn. Parent items received in the reservation window are taken from 
 response names the turn, and later items at wire receipt. Other parent turns
 never take that budget. Without a matching snapshot the input says
 `changes_unavailable`.
-The 16 KB rule applies.
+Over 16 KB, the reason, the approval ID and the command or changes are all
+dropped, and the request is
+[truncated](../protocol/permission-requests.md#truncated-requests).
 
 The broker's settle runs the record's callback before the slot changes and
 reports the cause: an operator allow writes `accept`, a deny `decline`, a
@@ -434,11 +436,13 @@ under `workspace-write` without asking for escalation. The sandbox refused it.
   the first approval. In 0.180.0 it asks again before that retry. The new
   request has the same command and item ID, a different request ID and an
   `approval_id` in the input.
-  Read each request before clicking. A second click can allow the retry.
+  Read each request before you answer it. The dashboard does not let a
+  repeated press allow the retry, but a new press after one second does.
 
 An explicit escalation request or an outside patch could write outside
 after one approval under either `on-request` or `untrusted` in both versions.
-Deny the first request if the input is too large to inspect. A session
+Deny the first request if the input is too large to inspect. A retry outside
+the sandbox then shows the same text, without its reason. A session
 without the Codex sandbox, including the trial, cannot rely on a second
 prompt after a sandbox refusal.
 

@@ -2,10 +2,41 @@
 title: Permission request contract
 status: accepted
 last_updated: 2026-12-29
-description: Session approval offers and the set_permission request contract.
+description: Which request an answer belongs to, truncated requests, session approval offers and the set_permission request contract.
 ---
 
 # Permission requests
+
+## Answering a request
+
+The next request can appear in the same place right after an answer. A client
+must not let one operation answer a request that the operator did not begin it
+on:
+
+- An operation counts only for the request shown when it began. A press that is
+  still held when the request changes does nothing to the new one. A change of
+  the agent, the request ID, the tool, the input, `truncated` or the offer is
+  another request; the same content sent again is not.
+- A repeated press must not allow the next request. The dashboard accepts Allow
+  only one second after the request appeared and one second after the last
+  press on Allow.
+- Deny stays available at once.
+
+The wrapper cannot check any of this. The first valid answer for a request ID
+settles it.
+
+### Truncated requests
+
+`truncated: true` means that the operator cannot see what the tool would get,
+because it exceeds 16,384 bytes. The request has no `input`, or an `input` that
+holds only notices of the engine's wrapper. A client says so, keeps Deny, and
+offers Allow only after the operator states, for this request, that they accept
+to allow it unseen. That statement starts empty for each request and is not
+sent. A client may instead offer Deny alone.
+
+The dashboard shows a checkbox for it. An older dashboard tab allows such a
+request without one; reload it. An Antigravity or Muse wrapper from before this
+rule omits `truncated` when it dropped the input itself.
 
 ## Remembering a tool approval
 
@@ -49,8 +80,10 @@ Render each value completely as literal, wrapping text, preserving spaces.
 The wrapper sends a UUID and one to five items. Values are nonempty, with
 at most 500 Unicode code points and no control, format, line separator or
 paragraph separator characters. The serialized offer fits in 2 KiB.
-For a truncated request, an unknown scope, tool or match, or a malformed
-offer, hide the entire choice and retain ordinary Allow and Deny.
+For an unknown scope, tool or match, or a malformed offer, hide the entire
+choice and retain ordinary Allow and Deny. Hide it for a
+[truncated request](#truncated-requests) too, also after the operator accepts
+to allow that request unseen.
 Hide the entire choice if the offer has a field other than `id`, `scope`
 or `allows`, or any item has a field other than `tool`, `match` or `value`.
 Clear the selection when the request changes, including on return to a

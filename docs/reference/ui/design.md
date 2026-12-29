@@ -887,6 +887,14 @@ appears below the input and above the buttons. Its checkbox starts unchecked
 and changes the Allow label when checked. At viewport heights of 501px or
 more, a dock with this choice scrolls internally at a 70% height cap.
 
+Allow is dimmed (`opacity: 0.4`, `aria-disabled`) for one second after a request
+appears and after each press on it. Its controls belong to the
+[request shown](../protocol/permission-requests.md#answering-a-request): both
+choices are cleared, and the input is open again, when that changes. A
+[truncated request](../protocol/permission-requests.md#truncated-requests)
+shows a line in `fg` at weight 600 and a checkbox to allow it unseen. Allow is
+`disabled` until it is checked.
+
 ### Lamp (State Indicator)
 
 Circle, 0.55–0.7rem in diameter. Background `var(--tone)`, glow

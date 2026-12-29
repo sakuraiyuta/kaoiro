@@ -2,7 +2,7 @@
 title: Antigravity tools and permissions
 description: The cell mapping onto agy's own modes and sandbox, the relay of agy's permission asks, refused selections, the per-generation customization tree and the Stop hook answer, kaoiro tools over the shared HTTP tool host, retirement, and the known limitations of the Antigravity ACP host.
 status: provisional
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 related: [protocol, antigravity-adapter]
 ---
 
@@ -260,8 +260,9 @@ then handled as follows.
   - `kaoiro_input_unavailable`: the shown input is not a JSON object, so it
     is left out and there is no `kaoiro_input`.
   - `kaoiro_input_omitted`: `kaoiro_input` was removed because the input
-    would exceed the broker's limit. `tool_call_id` stays when the rest
-    fits, and is removed only when it alone keeps the input over the limit.
+    would exceed the broker's limit, and the request is marked `truncated`.
+    `tool_call_id` stays when the rest fits, and is removed only when it alone
+    keeps the input over the limit.
 
 ### Vendor premises
 
@@ -595,8 +596,8 @@ healthy work with the turn.
   in [the relayed input](#the-relayed-input) (observed only with `args`
   rewritten by a test harness, not sent so by `agy` itself). A body with a
   top-level name starting with `kaoiro_input` is shown nested even when no
-  mark is due, and an oversized one is marked `kaoiro_input_omitted`
-  instead of `truncated`.
+  mark is due, and an oversized one is marked `kaoiro_input_omitted` as well
+  as `truncated`.
 - **Subagents.**
   - Waiting for a subagent is bounded like any background work by the
     Stop answer. The parent model may report before the subagent has, or

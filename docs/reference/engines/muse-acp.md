@@ -2,7 +2,7 @@
 title: Muse ACP engine
 description: Resident ACP host for Muse Code's experimental `muse acp`, its capabilities and its declared limits.
 status: draft
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 ---
 
 # Muse ACP engine
@@ -173,6 +173,12 @@ A request whose call cannot be shown is still relayed, with the name
 | `conflicting records` | the id was announced again with other content, or announced again after it ended; the mark stays for the turn |
 | `input not reported` | the title is not a string or `rawInput` is missing or not an object; or an update sent `null` for the title or `rawInput`, which is not read as keeping or clearing the value, so the call stays hidden for the turn |
 | `too large` | the title, or the input as the operator will receive it (with `tool_call_id`), is over the broker's 16 KiB limit; each is judged on its own and the call stays hidden |
+
+A request is marked
+[`truncated`](../protocol/permission-requests.md#truncated-requests) if any
+update for its id in this turn stated a title or input over that limit, whatever
+the reason shown. A request with an object `rawInput` of its own is judged by
+that input alone.
 
 An update that omits the title or `rawInput` keeps the recorded value, and one
 that states a value replaces it while the call is live.
