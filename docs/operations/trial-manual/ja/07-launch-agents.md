@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-22
+last_updated: 2026-12-29
 ---
 
 # 7. エージェントを起動する
@@ -69,7 +69,9 @@ last_updated: 2026-12-22
 ## うまくいかないとき
 
 - エンジンを 2 つ以上選んだ人には、「エンジン」の欄も出ます。そこで、動かす
-  エンジンを選びます。Claude Code も選んだ人は、そのままなら Claude Code で動きます。
+  エンジンを選びます。この欄では、Claude Code は `Claude Agent` という名前で
+  出ます。変わるのは欄の名前だけで、動くプログラムは Claude Code です。
+  Claude Code も選んだ人は、そのままなら Claude Code で動きます。
 - ほかのエンジンで動かすときは、欄の種類が写真と少し違います。
   決めるのは、同じくペルソナと名前だけです。
 - Antigravity を無料枠の API キーで使う人だけは、
