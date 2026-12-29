@@ -79,10 +79,29 @@ Parent turns used `workspace-write` with network off unless noted.
 | Outside touch, explicit escalation | untrusted, allow | 1 | yes |
 
 For an ordinary outside touch under `untrusted`, denying the first request
-prevented creation. After one allow, 0.177.4 wrote outside. On 0.180.0 the
-sandbox refusal triggered a second request for the same item, with a new
-RPC ID, broker request ID and opaque approval ID. Allowing both created the
-file. Denying the second left it absent and reported exit 1.
+prevented creation. After an initial allow, a command can fail without a
+retry. When Codex retries outside the sandbox, 0.177.4 can reuse that
+allow. In 0.180.0 it asks first, with the same item ID, a new RPC ID,
+a new broker request ID and an opaque approval ID. Allowing the retry
+created the file. Denying it left the file absent and reported exit 1.
+
+On `6994a7e48874bf3bbc9b16771f0cc1728a467656`, one 0.180.0 run ended
+with a read-only error and no second request or file. Repeating the same
+command and target in fresh homes, allowing the first request and denying
+any second one, gave these results. Each count is out of 20 runs.
+
+| CLI | Second request | No second request | Files created |
+| --- | --- | --- | --- |
+| 0.177.4 | 0 | 20 | 20 after the first allow |
+| 0.180.0 | 20 | 0 | 0 |
+
+Both versions check for early exit within 150 ms
+([old](https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/core/src/unified_exec/process.rs#L438-L456),
+[new](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/unified_exec/process.rs#L370-L391)).
+For this command the retry path depends on recognizing a sandbox denial
+from the failed exit and available output. With a 400 ms delay before the
+write, both versions failed without a retry or file in 8/8 runs each.
+The cause of the isolated immediate failure remains unknown.
 
 Both versions reported missing bubblewrap on PATH. The writable
 workspace symlink worked, while read-only access and a symlink leading
@@ -94,7 +113,7 @@ two sessions could write ordinary markers but failed to write under
 In jsdom, AgentDetail rendered projected logs and pending inputs from the
 real turns via test envelopes. For the ordinary outside `on-request` case
 only 0.180.0 showed a shell result with exit 1 when expanded. The inside
-success had an empty result body. The retry showed its reason and approval
+success had an empty result body. The retry prompt showed its reason and approval
 ID, with no remember option. Oversized inputs hid both requests' details.
 This did not exercise live server delivery or a browser.
 
@@ -126,8 +145,9 @@ were outside these checks.
   asked nothing for an ordinary blocked write. The new failed item can
   appear even when the turn succeeds. With `on-request`, expand the shell
   result for the exit code. Under `untrusted`, after an initial allow,
-  0.180.0 asks again before retrying outside the sandbox. A second click
-  can allow it. Read each input and deny requests you cannot inspect.
+  the command can fail without a retry. If 0.180.0 retries outside the
+  sandbox, it asks again first. A second click can allow that retry.
+  Read each input and deny requests you cannot inspect.
   Explicit escalation and outside patches can write on the first allow
   under either `on-request` or `untrusted`. Without the Codex sandbox,
   this retry check and the Linux fixes for

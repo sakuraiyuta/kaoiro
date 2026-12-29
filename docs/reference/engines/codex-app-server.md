@@ -420,9 +420,11 @@ under `workspace-write` without asking for escalation. The sandbox refused it.
 - With `never` (default) or `on-request`, neither version asked for approval.
   In 0.180.0 the failed command also appears as an item. With `on-request`,
   expand the shell result to see the exit code. The turn can still succeed.
-- With `untrusted` and the first request allowed, 0.177.4 retried outside
-  the sandbox. In 0.180.0 the retry needs another decision. It has the same
-  command and item ID, a new request ID and an `approval_id` in the input.
+- With `untrusted` and the first request allowed, either version can fail
+  without retrying. If Codex retries outside the sandbox, 0.177.4 can use
+  the first approval. In 0.180.0 it asks again before that retry. The new
+  request has the same command and item ID, a different request ID and an
+  `approval_id` in the input.
   Read each request before clicking. A second click can allow the retry.
 
 An explicit escalation request or an outside patch could write outside
