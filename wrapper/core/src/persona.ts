@@ -403,7 +403,7 @@ export function parseConfig(
   } else if (raw.effort !== undefined) {
     config.effort = nonEmptyString(raw.effort, "effort");
   }
-  // Resume-relayed provenance of model/effort (ADR-0014 F1 追補 P1,
+  // Runner-relayed provenance of model/effort (ADR-0014 F1 追補 P1,
   // phase-23). Closed enum, validated the same way as permission_mode.
   if (raw.model_source !== undefined) {
     if (

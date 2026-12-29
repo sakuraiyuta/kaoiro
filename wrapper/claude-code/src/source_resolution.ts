@@ -2,7 +2,7 @@
 // phase-23). Same rationale as the codex twin (source_resolution.ts): pins
 // the CLI's priority rules and the Claude-only invalid-effort pair drop
 // (value + source undefined together) without executing the whole CLI
-// process. Mirrors the runner-side `computePair` semantics: resume-relayed
+// process. Mirrors the runner-side `computePair` semantics: runner-relayed
 // `config.model_source` / `config.effort_source` is authoritative when set,
 // otherwise the CLI stamps its own transport provenance.
 

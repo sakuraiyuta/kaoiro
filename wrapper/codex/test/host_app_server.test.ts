@@ -356,6 +356,29 @@ it.each(["completed", "failed"])(
   },
 );
 
+it("drops an explicit effort switch whose turn failed", async () => {
+  const f = fixture({ effortSource: "launch" });
+  await f.host.send("first");
+  await f.until(1);
+  f.terminal();
+  await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(1));
+
+  await f.host.setEffort("low");
+  await f.host.send("second");
+  await f.until(2);
+  expect(f.turns()[1]?.params).toMatchObject({ effort: "low" });
+  f.terminal("failed");
+  await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(2));
+  expect(f.host.statusExtSnapshot()).not.toHaveProperty("pending_effort");
+  expect(f.host.statusSnapshot()).toMatchObject({
+    effort: "high", effort_source: "launch",
+  });
+
+  await f.host.send("third");
+  await f.until(3);
+  expect(f.turns()[2]?.params).not.toMatchObject({ effort: "low" });
+});
+
 it("credits a same-value switch before dispatch to config", async () => {
   const f = fixture({ effortSource: "launch" });
   await f.host.setEffort("high");

@@ -39,8 +39,8 @@ it to the work when the work has room for another link. At the 32-link cap,
 `complete` and `cancel` can use a new conversation without adding a link.
 The message carries the operation result, and the assignee can reply without
 `work_id`. The unlinked conversation can carry a later `assign` for a new work.
-Check the returned outcome, then list again to confirm that the work is no longer listed.
-Close the conversation with mutual `done` as described below.
+Check the returned outcome, then list again to confirm that the work is no
+longer listed. Close the conversation with mutual `done` as described below.
 
 `revision` is a server-maintained state version. The server ignores supplied
 `expected_revision`, `basis_revision`, and `subject_hash`; completion does not

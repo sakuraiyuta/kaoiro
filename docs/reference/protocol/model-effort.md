@@ -46,8 +46,11 @@ confirmation**.
   - `env` — engine-specific environment (`KAOIRO_CLAUDE_CODE_DEFAULT_MODEL` /
     `KAOIRO_CODEX_DEFAULT_MODEL` / `KAOIRO_ANTIGRAVITY_DEFAULT_MODEL`).
   - `config` — a direct wrapper configuration without a source, a legacy
-    snapshot value without a source, or a confirmed operator switch of
-    that setting after launch.
+    snapshot value without a source, a confirmed operator switch of that
+    setting after launch, or a value that the wrapper put in place of a
+    pick it could not keep, for example the
+    [default effort that Grok falls back to](../engines/grok-acp.md).
+    `config` alone does not prove an operator switch.
   - `default` — no explicit value; delegate to the engine account / SDK default.
 - Resolution priority: `launch > config > env > default`.
 - For bundled engines the runner labels each explicit spawn pick `launch`.
