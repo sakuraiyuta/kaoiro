@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-22
+last_updated: 2026-12-29
 ---
 
 # 7. Launch the agents
@@ -71,8 +71,9 @@ The expression of a character changes with the state of the agent.
 ## If something goes wrong
 
 - If you chose two or more engines, there is also an "Engine" list, where you
-  choose the one to run. If Claude Code is one of them and you leave the list as it
-  is, the agent runs on Claude Code.
+  choose the one to run. The list shows Claude Code as `Claude Agent`. That is
+  only the name in the list: the program that runs is Claude Code. If it is one
+  of your engines and you leave the list as it is, the agent runs on it.
 - With another engine, some fields differ from the pictures. You still choose only
   the persona and the name.
 - Only if you use Antigravity with an API key of the free tier, you also
