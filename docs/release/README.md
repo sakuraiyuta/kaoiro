@@ -2,7 +2,7 @@
 title: Release notes
 description: One page per production release, listing what changed since the previous production release.
 status: accepted
-last_updated: 2026-12-29
+last_updated: 2026-12-30
 ---
 
 # Release notes
@@ -73,6 +73,7 @@ production run records outside the repository.
 
 | Release | Date | Previous | Highlights |
 |---|---|---|---|
+| [v2026.12.30.1](v2026.12.30.1.md) | 2026-12-30 | v2026.12.29.1 | Codex 0.180.0 (native change), Claude Code 2.1.358, permission answers bound to the request shown, AI agent labels, milestone guidance in the footer and reasons when Grok is refused. |
 | [v2026.12.29.1](v2026.12.29.1.md) | 2026-12-29 | v2026.12.28.1 | Question exchanges, state sheets, room representatives, read-only panels, session tool approvals and fixes for startup choices and ending work. |
 | [v2026.12.28.1](v2026.12.28.1.md) | 2026-12-28 | v2026.12.27.1 | Questions an agent can leave for you, a device approval page, Web Push for other web clients and fixes for permissions and models after a restore. |
 | [v2026.12.27.1](v2026.12.27.1.md) | 2026-12-27 | v2026.12.26.1 | Room matters, connected clients, trusted web origins, a cutoff for device tokens and a fix for missing peer messages after restore. |
