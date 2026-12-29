@@ -71,8 +71,14 @@ also starts an app-server to list models, so even that short probe may
 start a lookup.
 
 Initialization uses the installation ID, app version, locale and OS name
-and version. After successful initialization the SDK normally refreshes
-settings every ten minutes while running. One setting can change how the
+and version.
+With ChatGPT sign-in, the initial request also carries the sign-in
+credentials and account ID, and the upstream source says the backend adds
+account and user fields. With an API key, the source passes an anonymous ID
+based on the installation ID, not the key.
+
+After successful initialization the SDK normally refreshes settings every
+ten minutes while running. One setting can change how the
 Linux sandbox helper starts. To stop the lookup, set `statsig_gates = false`
 under `[features]` in Codex's `config.toml`. Turning off analytics alone
 leaves the lookup enabled. kaoiro leaves this choice to Codex.
@@ -80,16 +86,19 @@ leaves the lookup enabled. kaoiro leaves this choice to Codex.
 These details come from the 0.180.0 source. Network traffic was unmeasured.
 See the [event client](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/analytics/src/client.rs#L1148-L1159),
 [metrics selection](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/otel_init.rs#L164-L175),
-[feature initialization](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/statsig.rs#L47-L145)
+[feature initialization](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/statsig.rs#L47-L145),
+[request headers](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/backend-client/src/client.rs#L381-L394),
+[backend request](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/backend-client/src/client/statsig.rs#L15-L48)
 and [lookup paths](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/statsig/src/evaluations.rs#L164-L372).
 
 ## Stored images and older versions
 
 Codex 0.180.0 can store images outside the rollout when
-`[features] rollout_image_blobs = true` (off by default). In the
-[adoption checks](../../evidence/codex-app-server/pin-0.180.0-adoption-gates-2026-12-29.md),
-0.177.4 sent a different image on resume. Disabling the feature did not
-repair existing references. Review any such history with the operator before
+`[features] rollout_image_blobs = true` (off by default).
+With it enabled, 0.177.4 sent a different image on resume in the
+[adoption checks](../../evidence/codex-app-server/pin-0.180.0-adoption-gates-2026-12-29.md).
+Disabling the feature did not repair existing references. Review any such
+history with the operator before
 [crossing a native change](../../operations/runner-update-and-rollback.md#codex-native-changes).
 
 ## Answers to operator questions

@@ -146,8 +146,9 @@ were outside these checks.
   appear even when the turn succeeds. With `on-request`, expand the shell
   result for the exit code. Under `untrusted`, after an initial allow,
   the command can fail without a retry. If 0.180.0 retries outside the
-  sandbox, it asks again first. A second click can allow that retry.
-  Read each input and deny requests you cannot inspect.
+  sandbox, it asks again first. 0.177.4 could reuse the first approval.
+  A second click can allow that retry. Read each input and deny requests
+  you cannot inspect.
   Explicit escalation and outside patches can write on the first allow
   under either `on-request` or `untrusted`. Without the Codex sandbox,
   this retry check and the Linux fixes for
@@ -158,7 +159,12 @@ were outside these checks.
   when listing models, through OpenAI's backend for ChatGPT or directly
   at `ab.chatgpt.com` for API keys. This path waits for sign-in. It uses
   installation, version, locale and OS data and normally refreshes every
-  ten minutes. Set `statsig_gates = false` under `[features]` to stop it.
+  ten minutes. With ChatGPT sign-in, the initial request is also tied to the
+  account. It carries the sign-in credentials and account ID, and the
+  upstream source says the backend adds account and user fields. With an API
+  key, the source passes an anonymous ID based on the installation ID, not
+  the key.
+  Set `statsig_gates = false` under `[features]` to stop it.
   Disabling analytics alone leaves it on. This is based on source review.
 - This pin ships with other changes. Even reverting an unrelated change
   by returning to the previous release crosses the native change. Follow
