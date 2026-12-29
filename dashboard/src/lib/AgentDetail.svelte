@@ -3660,7 +3660,13 @@
 {/snippet}
 
 {#snippet who()}
-  <span class="who-name">{name}</span>
+  <span class="who-text">
+    <span class="who-name">{name}</span>
+    <!-- issue #2141: the bar says it while the status sheet is closed. This
+         copy is for the eye; .who-ai-notice speaks it. -->
+    <span class="who-ai" aria-hidden="true"
+      title={msg().agentDetail.aiAgentNotice}>{msg().agentDetail.aiAgentLabel}</span>
+  </span>
   <span class="who-face">
     <PersonaFace sprite={spriteUrl} variant={expression.variant}
       label={expression.label} size="chip"
@@ -3696,6 +3702,9 @@
     {:else}
       <div class="who">{@render who()}</div>
     {/if}
+    <!-- At 939px and below, the one spoken copy: the sheet's copy is left
+         out there, so opening the sheet does not say it twice. -->
+    <span class="sr-only who-ai-notice">{msg().agentDetail.aiAgentNotice}</span>
   </div>
 
   <div class="body">
@@ -3808,8 +3817,9 @@
             <h2>{name}</h2>
             <!-- issue #2141: say next to the name that the agent is an AI. A
                  restored agent never passes through the launch dialog. -->
-            <span class="ai-label" title={msg().agentDetail.aiAgentNotice}>
-              <span aria-hidden="true">{msg().agentDetail.aiAgentLabel}</span>
+            <span class="ai-label">
+              <span aria-hidden="true"
+                title={msg().agentDetail.aiAgentNotice}>{msg().agentDetail.aiAgentLabel}</span>
               <span class="sr-only">{msg().agentDetail.aiAgentNotice}</span>
             </span>
             {#if onRename}
@@ -5835,7 +5845,8 @@
   }
 
   /* Name and face of the agent in view; opens the pinned area (issue 1077). */
-  .who {
+  .who,
+  .who-ai-notice {
     display: none;
   }
 
@@ -5867,13 +5878,41 @@
       font: inherit;
     }
 
+    /* Two short lines beside the face, which stays the taller of the two, so
+       the bar keeps its height. */
+    .who-text {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      min-width: 0;
+    }
+
     .who-name {
+      max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
-    .blindspot ~ .who .who-name {
+    /* One line where there is room; at 320px in Japanese it breaks at the
+       space instead of being cut. */
+    .who-ai {
+      max-width: 100%;
+      font-size: var(--fs-metadata);
+      color: var(--fg-dim);
+      text-align: right;
+      word-break: keep-all;
+    }
+
+    .blindspot ~ .who .who-text {
+      display: none;
+    }
+
+    .who-ai-notice {
+      display: block;
+    }
+
+    .name-row .ai-label .sr-only {
       display: none;
     }
 
