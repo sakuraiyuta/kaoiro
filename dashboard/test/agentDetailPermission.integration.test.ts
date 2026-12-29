@@ -202,6 +202,18 @@ describe("what counts as another request", () => {
       });
   }
 
+  it("only the truncation changed: waits again", () => {
+    const plain = { request_id: "one", tool_name: "Bash", input: { command: "one" } };
+    const { sent, show } = open({ ...plain, truncated: true });
+    use("pointer", UNSEEN);
+    pass(1_000);
+    show(plain);
+    use("pointer", ALLOW);
+    show({ ...plain, truncated: true });
+    expect(find(UNSEEN).checked).toBe(false);
+    expect(sent).toEqual([]);
+  });
+
   it("the same request sent again changes nothing, also while it is pressed", () => {
     const { sent, show } = open(offered("one"));
     use("pointer", REMEMBER);
