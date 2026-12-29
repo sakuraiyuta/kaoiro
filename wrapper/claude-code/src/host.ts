@@ -14,6 +14,7 @@ import { DeliveryPolicyController } from "@kaoiro/wrapper-core";
 // required or handled here.
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { offerFor, sessionUpdate, historyLine } from "./remember.js";
 import { AbortError, query } from "@anthropic-ai/claude-agent-sdk";
 import type {
   EffortLevel,
@@ -595,6 +596,7 @@ export interface AgentHostOptions {
   decidePermission?: (
     toolName: string,
     input: Record<string, unknown>,
+    remember?: PendingPermissionExt["remember"],
   ) => Promise<PermissionDecision> | PermissionDecision;
   /**
    * Decides a pending AskUserQuestion (ADR-0027); its awaited duration is the
@@ -3467,7 +3469,7 @@ export class AgentHost implements EngineAdapter {
         const validation = toolName === CLOSE_CONVERSATION_TOOL_FQN
           ? validateCloseConversationInput(input) : undefined;
         const decision: PermissionResult = validation === undefined
-          ? await this.#canUseTool(toolName, input, signal)
+          ? await this.#canUseTool(toolName, input, signal, options)
           : validation.ok
             ? { behavior: "allow", updatedInput: input }
             : { behavior: "deny", message: validation.message };
@@ -3996,6 +3998,7 @@ export class AgentHost implements EngineAdapter {
     toolName: string,
     input: Record<string, unknown>,
     signal?: AbortSignal,
+    options?: Parameters<typeof offerFor>[2],
   ): Promise<PermissionResult> {
     // AskUserQuestion arrives via canUseTool too, but needs a structured
     // dialog and a structured answer, not allow/deny (ADR-0027). Branch to the
@@ -4038,8 +4041,11 @@ export class AgentHost implements EngineAdapter {
     // ext.pending_permission in a single envelope (ADR-0022 F3) — no
     // empty-then-stamped flicker. Fail closed: deny when no decider is
     // wired.
+    const offer = options && offerFor(toolName, input, options);
+    const offerId = offer?.public.id;
     const decisionPromise: Promise<PermissionDecision> = decide
-      ? Promise.resolve(decide(toolName, input))
+      ? Promise.resolve(offer
+        ? decide(toolName, input, offer.public) : decide(toolName, input))
       : Promise.resolve({ allow: false });
     // A decider that rejects after the wait was abandoned has no awaiter
     // left below; keep the rejection handled either way.
@@ -4051,9 +4057,19 @@ export class AgentHost implements EngineAdapter {
       if (decision === ABANDONED_WAIT) {
         return { behavior: "deny", message: ABANDONED_WAIT_MESSAGE };
       }
-      return decision.allow
-        ? { behavior: "allow", updatedInput: input }
-        : { behavior: "deny", message: decision.message ?? "denied" };
+      if (!decision.allow) {
+        return { behavior: "deny", message: decision.message ?? "denied" };
+      }
+      if (decision.remember === undefined) {
+        return { behavior: "allow", updatedInput: input };
+      }
+      if (!offer || decision.remember !== offerId || signal?.aborted) {
+        return { behavior: "deny", message: "invalid permission offer" };
+      }
+      const update = sessionUpdate(offer.rules);
+      this.#emitLog({ kind: "system", text: historyLine(offer.rules) });
+      return { behavior: "allow", updatedInput: input,
+        updatedPermissions: [update] };
     } catch {
       // A throwing decider denies safely rather than crashing the session.
       return { behavior: "deny", message: "permission decision failed" };

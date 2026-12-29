@@ -78,6 +78,7 @@ type ServerSocketFactory = (
  *  Defined here (the wire layer that parses it); the PermissionBroker in
  *  @kaoiro/agent-common consumes it. */
 export interface PermissionDecisionMessage {
+  remember?: string;
   request_id: string;
   allow: boolean;
   message?: string;
@@ -1903,6 +1904,10 @@ export class ServerLink {
         };
         if (typeof payload.message === "string") {
           decision.message = payload.message;
+        }
+        if ("remember" in payload) {
+          if (typeof payload.remember !== "string") return;
+          decision.remember = payload.remember;
         }
         options.onPermissionDecision?.(decision);
       }

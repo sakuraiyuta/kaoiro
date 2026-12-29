@@ -351,3 +351,69 @@ describe("PermissionBroker settlement cause and per-request options", () => {
     expect(sent).toHaveLength(0);
   });
 });
+
+describe("remembered permission decisions", () => {
+  const offer = (id: string): PendingPermissionExt["remember"] => ({
+    id, scope: "session",
+    allows: [{ tool: "Bash", match: "exact", value: "marker" }],
+  });
+  it.each([true, false])("ignores a mismatch before %s", async allow => {
+    const { broker } = makeBroker();
+    const write = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    try {
+      const pending = broker.decide("Bash", {}, undefined,
+        { remember: offer("id") });
+      broker.resolve({ request_id: "req-1", allow: true,
+        remember: "bad-marker" });
+      expect(write.mock.calls).toEqual([
+        ["Ignored permission decision: offer mismatch\n"]]);
+      broker.resolve({ request_id: "req-1", allow,
+        ...(!allow && { remember: "bad" }) });
+      expect(await pending).toStrictEqual({ allow, cause: "operator" });
+    } finally { write.mockRestore(); }
+  });
+  it("binds offers to live requests and settles each only once", async () => {
+    const change = vi.fn(), onSettled = vi.fn();
+    const { broker, sent } = makeBroker({ onPendingChange: change });
+    const open = (id: string) => broker.decide("Bash", {}, undefined,
+      { remember: offer(id), onSettled });
+    const a = open("a"), b = open("b");
+    expect(sent.map(e => e.payload?.remember))
+      .toEqual([offer("a"), offer("b")]);
+    const answer = (request_id: string, remember: string) =>
+      broker.resolve({ request_id, remember, allow: true });
+    answer("req-1", "b"); answer("req-2", "a");
+    expect(onSettled).not.toHaveBeenCalled();
+    answer("req-2", "b"); broker.resolve({ request_id: "req-2", allow: false });
+    expect(await b).toMatchObject({ allow: true, remember: "b" });
+    expect(change.mock.lastCall?.[0]).toMatchObject({
+      request_id: "req-1", remember: offer("a") });
+    answer("req-1", "a");
+    expect(await a).toMatchObject({ allow: true, remember: "a" });
+    expect(onSettled).toHaveBeenCalledTimes(2);
+    expect(change).toHaveBeenLastCalledWith(null);
+  });
+  it("ignores a matching answer after cancellation", async () => {
+    const { broker } = makeBroker(), onSettled = vi.fn();
+    const controller = new AbortController();
+    const pending = broker.decide("Bash", {}, controller.signal,
+      { remember: offer("a"), onSettled });
+    controller.abort();
+    broker.resolve({ request_id: "req-1", allow: true, remember: "a" });
+    expect(await pending).toMatchObject({ allow: false, cause: "aborted" });
+    expect(onSettled).toHaveBeenCalledTimes(1);
+  });
+  it("omits offers for a truncated input and ignores their ids", async () => {
+    const { broker, sent } = makeBroker(), onSettled = vi.fn();
+    const controller = new AbortController();
+    const pending = broker.decide("Bash",
+      { command: "x".repeat(MAX_INPUT_BYTES) },
+      controller.signal, { remember: offer("a"), onSettled });
+    expect(sent[0]?.payload?.remember).toBeUndefined();
+    broker.resolve({ request_id: "req-1", allow: true, remember: "a" });
+    controller.abort();
+    broker.resolve({ request_id: "req-1", allow: true, remember: "a" });
+    expect(await pending).toMatchObject({ allow: false, cause: "aborted" });
+    expect(onSettled).toHaveBeenCalledTimes(1);
+  });
+});

@@ -36,6 +36,7 @@ export function fitsApprovalPayload(input: Record<string, unknown>): boolean {
 /** The broker's answer handed back to the engine host (engine-agnostic;
  *  the Claude adapter forwards it to canUseTool). */
 export interface PermissionDecision {
+  remember?: string;
   allow: boolean;
   /** Reason returned to the agent when denied. */
   message?: string;
@@ -49,6 +50,7 @@ export interface SettledPermissionDecision extends PermissionDecision {
 }
 
 export interface PermissionDecideOptions {
+  remember?: PendingPermissionExt["remember"];
   /** This request's deadline in ms; null = none. Omitted = the broker's. */
   deadlineMs?: number | null;
   /** Runs inside the settle, before the slot changes and before the
@@ -109,7 +111,7 @@ export class PermissionBroker {
     return this.#timeoutMs;
   }
 
-  /** Compatible with AgentHostOptions#decidePermission.
+  /** The Claude adapter passes its optional offer in `options`.
    *
    *  `signal` binds the request to the lifetime of the tool call that asked
    *  (issue #347): an already-aborted signal denies without ever showing the
@@ -146,6 +148,9 @@ export class PermissionBroker {
     if (fitsApprovalPayload(input)) {
       payload.input = input;
       pending.input = input;
+      if (options.remember) {
+        payload.remember = pending.remember = options.remember;
+      }
     } else {
       payload.truncated = true;
       pending.truncated = true;
@@ -207,6 +212,15 @@ export class PermissionBroker {
       allow: decision.allow === true,
       cause: "operator",
     };
+    if (resolved.allow && decision.remember !== undefined) {
+      const pending = this.#live.get(decision.request_id);
+      if (!pending) return;
+      if (pending.remember?.id !== decision.remember) {
+        process.stderr.write("Ignored permission decision: offer mismatch\n");
+        return;
+      }
+      resolved.remember = decision.remember;
+    }
     if (decision.message !== undefined) resolved.message = decision.message;
     this.#registry.resolve(decision.request_id, resolved);
   }

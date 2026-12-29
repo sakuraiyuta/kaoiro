@@ -1599,7 +1599,8 @@ export async function runClaudeCli(
           `session=${id} path=${sessionLogPath(process.cwd(), id)}\n`,
       );
     },
-    decidePermission: (toolName, input) => broker!.decide(toolName, input),
+    decidePermission: (toolName, input, remember) =>
+      broker!.decide(toolName, input, undefined, { remember }),
     // AskUserQuestion path (ADR-0027): server-connected wrappers always
     // have a question broker, so route through it directly.
     decideQuestion: (questions) => questionBroker!.decide(questions),

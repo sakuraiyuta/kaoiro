@@ -13,6 +13,7 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import { PermissionBroker, QuestionBroker } from "@kaoiro/agent-common";
 import { AgentHost } from "../src/host.js";
+import * as remember from "../src/remember.js";
 import type { AgentHostOptions } from "../src/host.js";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
 import { runClaudeCli } from "../src/cli.js";
@@ -513,3 +514,59 @@ describe("issue #285 M3 — question twin and stream EOF", () => {
     hostOptions.onHostEnd?.({ error: {} });
   });
 });
+
+it.each(["kaoiro", "wrong id", "aborted", "valid"])(
+  "checks the local permission offer before applying it: %s", async mode => {
+    const tool = mode === "kaoiro"
+      ? "mcp__kaoiro__request_session_reset" : "Bash";
+    const controller = new AbortController(), logs: unknown[] = [];
+    const input = { command: "node marker" };
+    const offered = vi.spyOn(remember, "offerFor");
+    if (mode === "kaoiro") offered.mockReturnValueOnce({
+      public: { id: "bad", scope: "session",
+        allows: [{ tool: "WebSearch", match: "any" }] },
+      rules: [{ toolName: tool }],
+    });
+    const answer = deferred<unknown>();
+    const host = new AgentHost(config, {
+      onState: () => {},
+      onLog: e => logs.push(e.payload),
+      decidePermission: (_, __, offer) => {
+        if (mode === "aborted") controller.abort();
+        return { allow: true,
+          remember: mode === "wrong id" ? "wrong" : offer!.id };
+      },
+      queryFn: ((args: QueryArgs) => (async function* () {
+        await args.prompt[Symbol.asyncIterator]().next();
+        yield assistant([{ ...toolUse("tu"), name: tool, input }]);
+        answer.resolve(await args.options.canUseTool!(tool, input, {
+          signal: controller.signal, toolUseID: "tu", requestId: "r",
+          suggestions: [{ type: "addRules", behavior: "allow",
+            destination: "localSettings",
+            rules: [{ toolName: tool, ruleContent: input.command }] }],
+        }));
+        yield result("success");
+      })()) as unknown as QueryFn,
+    });
+    const running = host.run();
+    try {
+      await host.send("go");
+      const decision = await answer.promise;
+      expect(offered).toHaveBeenCalledOnce();
+      const lines = logs.filter((p: any) => p.kind === "system");
+      if (mode === "valid") {
+        expect(decision).toMatchObject({ behavior: "allow",
+          updatedPermissions: [{ destination: "session" }] });
+        expect(lines).toEqual([{ kind: "system",
+          text: "Permission for the rest of this session was chosen: commands"
+        }]);
+      } else {
+        expect(decision).toMatchObject({ behavior: "deny" });
+        expect(decision).not.toHaveProperty("updatedPermissions");
+        expect(lines).toEqual([]);
+      }
+    } finally {
+      offered.mockRestore();
+      host.close(); await running;
+    }
+  });

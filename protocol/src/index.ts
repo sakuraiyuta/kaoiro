@@ -732,12 +732,25 @@ export interface EngineCatalogEntry<Id extends EngineId = EngineId> {
   };
 }
 
+export type RememberItem =
+  | { tool: "Bash"; match: "exact" | "prefix"; value: string }
+  | { tool: "Read"; match: "directory"; value: string }
+  | { tool: "WebFetch"; match: "domain"; value: string }
+  | { tool: "WebSearch"; match: "any" };
+
+export interface RememberOffer {
+  id: string;
+  scope: "session";
+  allows: RememberItem[];
+}
+
 /** state_change.ext.pending_permission shape (ADR-0022, #59). The
  *  authoritative pending-permission record carried on every state_change
  *  while waiting_permission, so a permission dialog survives any other
  *  envelope arriving in between. Mirrors the legacy permission_request
  *  envelope's payload (kept as initial-notification per ADR-0022 F2). */
 export interface PendingPermissionExt {
+  remember?: RememberOffer;
   request_id: string;
   tool_name: string;
   input?: Record<string, unknown>;

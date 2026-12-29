@@ -5041,3 +5041,17 @@ describe("permission sync deadlines and disconnected errors", () => {
     } finally { link.close(); }
   });
 });
+
+it("drops the whole permission decision for a malformed remember id", () => {
+  mock.handlers.clear();
+  const seen: unknown[] = [];
+  new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao",
+    onPermissionDecision: r => seen.push(r) });
+  const once = { request_id: "p", allow: true };
+  for (const remember of [null, 1, {}, false]) {
+    emit("permission_decision", { ...once, remember });
+  }
+  emit("permission_decision", once);
+  emit("permission_decision", { ...once, remember: "id" });
+  expect(seen).toEqual([once, { ...once, remember: "id" }]);
+});
