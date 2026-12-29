@@ -1,11 +1,11 @@
 ---
-title: Release note draft for offering five engines in the standalone trial
+title: Release note draft for the next standalone trial
 description: Text for the trial's release page, and the part for the production release note.
 status: draft
-last_updated: 2026-12-23
+last_updated: 2026-12-29
 ---
 
-# Release note draft for offering five engines in the standalone trial
+# Release note draft for the next standalone trial
 
 The trial has its own release on GitHub (`trial-vYYYY.MM.DD.N`), and
 [docs/release](../release/README.md) holds production releases only. So there
@@ -34,18 +34,45 @@ GitHub account, and anyone can read the issue.
 
 **What you can do**
 
-- Choose from Claude Code, Codex, Antigravity, Grok and Muse. One is enough to
-  begin. The version before this one had only Claude Code.
+- Choose from Claude Code, Codex, Antigravity, Grok and Muse Code. One is enough
+  to begin.
+- Use each engine with your plan or account, or pay as you go:
+
+  | Engine | With a plan or an account | Pay as you go |
+  | --- | --- | --- |
+  | Claude Code | A paid Claude plan | A Claude Console account |
+  | Codex | A ChatGPT plan that includes the Codex CLI | An OpenAI API key |
+  | Antigravity | A personal Google account | A Gemini API key (free tier not confirmed) |
+  | Grok | A Grok account | An xAI API key |
+  | Muse Code | A Meta account and a Muse Code subscription | A Meta API key |
+
 - Let one agent ask another and tell you the answer.
 - Follow the setup in English or Japanese. On Windows, start it with a
   double-click.
+
+**What changed since the version before this one (`trial-v2026.12.18.1`)**
+
+- Setup offered only Claude Code before, in English. It now asks about each of
+  the five engines on its own page, with a way back, in English or Japanese.
+- On Windows, you can start the trial with a double-click.
+- In the dashboard, the launch dialog lists Claude Code as `Claude Agent`, and
+  the page of each agent says that it is an AI agent.
+- The dashboard and the server have many other changes since then. The
+  [release notes](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md)
+  list them.
+
+If you have the version before this one, you can
+[change to the new version](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/09-stop-and-start.md#change-to-a-new-version).
+Your sign-ins and conversations are kept. Setup asks its questions again,
+because its pages have changed. To add engines, then
+[choose them again](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/09-stop-and-start.md#choose-the-folder-or-engines-again).
 
 **What you need**
 
 - A Mac with Apple silicon, a Linux x64 computer, or a Windows x64 computer with
   WSL 2
 - Docker
-- An account for each engine you want to use
+- An account or an API key for each engine you want to use
 - Free disk space: 3 GB for one engine, 6 GB for all five
 
 **How to start**
@@ -55,10 +82,16 @@ Follow the
 from its first page. It has pictures and leads you from the preparation to the
 first conversation.
 
+**Risks**
+
 Agents use your network and the folder that you choose. Before you start, read
 [Points to note](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/cautions.md)
 and
 [SECURITY.md](https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md#trying-kaoiro-on-your-own-machine).
+
+**The checksum does not prove who published the download.** The `.sha256` file
+comes from the same address as the archive. It finds a damaged download. It
+does not prove who published the file, and the download has no signature.
 
 The answers of the AI can be wrong, so check the facts in them yourself. When
 you use an engine, your own agreement with its provider and that provider's
@@ -66,31 +99,22 @@ terms apply. kaoiro does not pay for your use, and it is not affiliated with or
 endorsed by any provider
 ([more](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/engines.md#your-agreement-with-each-provider)).
 
-If you have the version before this one, you can
-[change to the new version](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/09-stop-and-start.md#change-to-a-new-version).
-Your sign-ins and conversations are kept. To add engines, then
-[choose them again](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/09-stop-and-start.md#choose-the-folder-or-engines-again).
-
 **What we checked**
 
 | Computer | What we checked |
 | --- | --- |
-| Linux (x64) | We signed in to all five engines and had conversations. Antigravity also worked with a Gemini API key that has billing. We could not check an answer with a key of the free tier |
-| Mac (Apple silicon) | We signed in to all five engines and had conversations. Antigravity also worked with a Gemini API key that has billing |
-| Windows (WSL 2) | We used the start-up files of this version together with the programs of the version before it (Claude Code only), and checked starting, stopping and removing. We did this both with Docker Engine inside WSL and with Docker Desktop (with the default network of WSL). We have not yet run the programs of this version on Windows, or signed in or had a conversation there |
+| Linux (x64) | `<linux-checked>` |
+| Mac (Apple silicon) | `<mac-checked>` |
+| Windows (WSL 2) | We have not run this version on Windows. We checked starting, stopping and removing with the start-up files of version `2026.12.22.1` and the programs of `trial-v2026.12.18.1` (Claude Code only), both with Docker Engine inside WSL and with Docker Desktop (with the default network of WSL). We have not signed in or launched an agent on Windows |
 
 **Known limits**
 
-- If you deny an action, Grok shows "Ended with an error". Nothing is broken.
-  Send your next message to go on
-  ([issue #1833](https://github.com/sakuraiyuta/kaoiro/issues/1833)).
-- You cannot yet answer permission requests of the helper agents that Codex runs
-  inside itself. Those actions are refused
-  ([issue #1709](https://github.com/sakuraiyuta/kaoiro/issues/1709)).
-- In our tests, Muse could not run shell commands.
+- In our tests, Muse Code could not run shell commands.
 - On Windows with Docker Desktop, the dashboard does not open if the network of
-  WSL is set to `mirrored`, although the start shows no error. Keep the default
-  network, or use Docker Engine inside WSL
+  WSL is set to `mirrored`. Keep the default network, or use Docker Engine
+  inside WSL. When Windows gets no answer from the dashboard, the launcher says
+  so and does not open the browser; this check has not been tried on a real
+  Windows computer yet
   ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)).
 
 If something goes wrong, read
@@ -98,15 +122,20 @@ If something goes wrong, read
 
 ## For the production release note
 
-**Grok models.** The launch dialog lists the models that Grok 2.x offers. One
-entry that kaoiro cannot use no longer hides all the others
-([issue #1832](https://github.com/sakuraiyuta/kaoiro/issues/1832)). After a switch
-to a model without reasoning effort, the dashboard shows the model that answers
-([issue #1834](https://github.com/sakuraiyuta/kaoiro/issues/1834)).
+**Grok failures.** When Grok cannot start because it needs a sign-in or a valid
+API key, or its provider refuses a request (HTTP 401, 402, 403 or 429), the
+agent now says so
+([issue #1871](https://github.com/sakuraiyuta/kaoiro/issues/1871)).
 
-**Muse replies.** A Muse agent that waits for another agent's reply normally gets
-it when it arrives, no longer only after the wait has timed out
-([issue #1835](https://github.com/sakuraiyuta/kaoiro/issues/1835)).
+**AI agents.** The page of an agent in the dashboard says that it is an AI
+agent, and the launch dialog lists Claude Code as `Claude Agent`
+([issue #2141](https://github.com/sakuraiyuta/kaoiro/issues/2141)).
 
-**Standalone trial.** The trial that is built from this release offers all five
-engines. Its release page describes them.
+**Standalone trial.** Codex, Grok and Muse Code can also be used with an API
+key, billed by use, instead of an account sign-in
+([issue #1870](https://github.com/sakuraiyuta/kaoiro/issues/1870),
+[issue #1871](https://github.com/sakuraiyuta/kaoiro/issues/1871) and
+[issue #1872](https://github.com/sakuraiyuta/kaoiro/issues/1872)). The list of
+engines in setup says that kaoiro is not affiliated with or endorsed by any of
+the providers ([issue #2141](https://github.com/sakuraiyuta/kaoiro/issues/2141)).
+The release page of the trial describes it.
