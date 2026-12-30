@@ -1,7 +1,7 @@
 ---
 title: Assignment panels (panels/v2)
 status: accepted
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 description: How to read, display and write assignment panels with stage times.
 ---
 
@@ -27,8 +27,14 @@ has these fields like the example. Replace the whole author's frame
 on each revision. Clear old views on reset or loss of access.
 
 - `agent_id` identifies the author. `reported_at` is the UTC update time
-  of the whole panel and can include fractional seconds. `revision` is a
-  positive safe integer. Use it for ordering, even if clocks move back.
+  of the whole panel and can include fractional seconds.
+- `revision` is a positive safe integer.
+  - It increases with each replacement by the same author on the same target.
+  - On one connection, changes arrive in order after the baseline. Replace
+    the author's row with each one as it arrives, without comparing
+    revisions ([State sheets](channels.md#state-sheets)).
+  - To tell which of two rows of the same author and target is newer, compare
+    `revision`, not times. Clocks can move back.
 - `title` is a single line. `text` is the complete plain-text alternative.
 - `surface` contains exactly `version: "1.0"` and `createSurface`.
   The latter contains `surfaceId: "panel"`, `catalogId` and `components`.
