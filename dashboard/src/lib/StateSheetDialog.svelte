@@ -167,7 +167,7 @@
         <p role="status">{msg().stateSheet.panelsUnavailable}</p>
       {/if}
       {#each panelsOf(section) as { panel, name, away } (panel.agent_id)}
-        <SheetPanelView {panel} author={name} {away} />
+        <SheetPanelView {panel} author={name} {away} {agentName} />
       {/each}
     </section>
   {/each}

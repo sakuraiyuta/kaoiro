@@ -75,6 +75,7 @@ export const settingsDrawer = {
   unnamedClient: "Unnamed client (text only)",
   noClientFeatures: "No recognized extra features",
   panelsFeature: "Panels",
+  assignmentsFeature: "Work tables",
   clientsReconnect: "Reload the page to see the client list.",
   clientsFailed: "Could not load the client list.",
   usersTitle: "Users",

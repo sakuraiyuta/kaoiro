@@ -5364,8 +5364,9 @@ export function connectKaoiro(
       client_declaration: {
         name: "kaoiro-dashboard",
         version: isValidBuildVersion(version) ? version : "unknown",
-        // This page shows panels and draws every part of parts list v1.
-        features: ["panels.v1"],
+        // This page shows panels and draws every part of parts lists v1
+        // and v2.
+        features: ["panels.v1", "panels.v2"],
       },
     });
     // A replaced channel can still finish leaving after its successor joins.

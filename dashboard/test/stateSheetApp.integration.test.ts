@@ -7,6 +7,9 @@ import type { Envelope, KaoiroHandlers } from "../src/lib/protocol";
 import type { SheetPanel, SheetRow } from "../src/lib/stateSheet";
 import panelCases from "../../protocol/fixtures/panels-v1.json" with
   { type: "json" };
+import assignmentCase from "../../protocol/fixtures/panels-v2.json" with
+  { type: "json" };
+import { setLocale } from "../src/lib/i18n/index.svelte";
 
 const captured = vi.hoisted(() => ({
   handlers: null as KaoiroHandlers | null,
@@ -741,5 +744,219 @@ describe("read-only panels", () => {
     await open();
     expect(frames()).toHaveLength(0);
     expect(room("r1").textContent).not.toContain("パネル");
+  });
+});
+
+describe("assignment panels", () => {
+  const squeeze = (e: Element) => e.textContent!.replace(/\s+/g, " ").trim();
+  const frame = () => sheet().querySelector('[data-panel="a"]')!;
+  const stageKeys = ["s1", "s2", "s3", "s4", "s5"];
+  const empty = stageKeys.map(() => null);
+  const work = (
+    key: string, agent_id: string | null, cells: unknown[] = empty,
+  ) => ({ key, title: `title-${key}`, agent_id, cells });
+
+  // The shared example with its stages and rows replaced.
+  function assignments(rows: object[], over: Partial<SheetPanel> = {}) {
+    const surface = structuredClone(assignmentCase.surface) as any;
+    Object.assign(surface.createSurface.components[1], {
+      stages: stageKeys.map((key) => ({ key, name: `stage-${key}` })), rows,
+    });
+    return { agent_id: "a", reported_at: assignmentCase.reported_at,
+      revision: 1, title: "Work", text: assignmentCase.text, surface, ...over };
+  }
+  const owners = () => [...frame().querySelectorAll("tbody tr")]
+    .map((tr) => squeeze(tr.querySelector("td")!));
+  const states = (index = 0) => [...frame()
+    .querySelectorAll("tbody tr")[index]!.querySelectorAll("td")]
+    .slice(1).map(squeeze);
+
+  async function show(panels: SheetPanel[]) {
+    const h = await start();
+    answer(h, "r1", "m1", [], panels);
+    await open();
+    return h;
+  }
+
+  afterEach(() => { setLocale("auto"); });
+
+  it("draws the shared example as a table with headings", async () => {
+    await show([assignments([], { surface: assignmentCase.surface })]);
+    const drawn = frame();
+    expect([...drawn.querySelectorAll("thead th[scope=col]")].map(squeeze))
+      .toEqual(["作業", "担当", "Design", "Build", "Check"]);
+    expect([...drawn.querySelectorAll("tbody th[scope=row]")].map(squeeze))
+      .toEqual(["App", "Guide"]);
+    expect(states(0)).toEqual(["完了 2026-12-28 01:00 UTC (申告)",
+      "作業中 2026-12-30 03:00 UTC", "— 未着手"]);
+    expect(states(1)).toEqual(["省略 No change", '停止中 Waiting for "App"',
+      "— 未着手"]);
+    expect([...drawn.querySelectorAll(".legend li")].map(squeeze))
+      .toEqual(["完了", "作業中", "停止中", "省略", "— 未着手"]);
+    expect(drawn.querySelector(".scroll")!.getAttribute("tabindex")).toBe("0");
+    // Marks are decoration: a screen reader gets each state word once.
+    const marks = [...drawn.querySelectorAll("svg, .dash")];
+    expect(marks.length).toBeGreaterThan(0);
+    expect(marks.filter((m) => m.getAttribute("aria-hidden") !== "true"))
+      .toEqual([]);
+  });
+
+  it("names assignees from the directory by their whole ID", async () => {
+    const h = await start();
+    const named = (id: string, name: string) => ({
+      ...peer(id), display_name: name,
+    });
+    const everyone = { a: peer("a"), desk: named("desk", "Desk"),
+      "desk.writer2": named("desk.writer2", "Writer Two") };
+    h.onSnapshot(everyone);
+    // "desk.writer" begins one known ID and contains another.
+    answer(h, "r1", "m1", [], [assignments([
+      work("r1", "desk.writer"), work("r2", "desk.writer2"),
+      work("r3", "desk"), work("r4", null), work("r5", "constructor"),
+    ])]);
+    await open();
+    expect(owners()).toEqual(
+      ["desk.writer", "Writer Two", "Desk", "担当未定", "constructor"]);
+    const { "desk.writer2": _, ...rest } = everyone;
+    h.onSnapshot(rest);
+    await tick();
+    expect(owners()[1]).toBe("desk.writer2");
+  });
+
+  it("marks only times the author declared, cut to the minute", async () => {
+    const at = "2026-12-31T23:59:59Z";
+    const cells = [
+      { state: "done", at, source: "author" },
+      { state: "done", at, source: "server" },
+      { state: "active", at, source: "author" },
+      { state: "active", at, source: "server" },
+      null,
+    ];
+    await show([assignments([work("r1", null, cells)])]);
+    expect(states()).toEqual([
+      "完了 2026-12-31 23:59 UTC (申告)", "完了 2026-12-31 23:59 UTC",
+      "作業中 2026-12-31 23:59 UTC (申告)", "作業中 2026-12-31 23:59 UTC",
+      "— 未着手",
+    ]);
+    expect(frame().querySelector("td time")!.getAttribute("datetime")).toBe(at);
+    setLocale("en");
+    await tick();
+    expect(states()).toEqual([
+      "Done 2026-12-31 23:59 UTC (author)", "Done 2026-12-31 23:59 UTC",
+      "In progress 2026-12-31 23:59 UTC (author)",
+      "In progress 2026-12-31 23:59 UTC", "— Not started",
+    ]);
+  });
+
+  it("keeps the table and its focus across revisions", async () => {
+    const h = await show([assignments([work("r1", null)])]);
+    const region = frame().querySelector<HTMLElement>(".scroll")!;
+    const table = region.querySelector("table")!;
+    region.focus();
+    expect(document.activeElement).toBe(region);
+    h.onPanelChange?.({ room_id: "r1", target: "m1", removed: [],
+      row: assignments([
+        work("r0", null),
+        work("r1", null, [{ state: "stopped", reason: "wait" }, ...empty
+          .slice(1)]),
+      ], { revision: 2 }) });
+    await tick();
+    expect(frame().querySelector("table")).toBe(table);
+    expect(document.activeElement).toBe(region);
+    expect(states(1)[0]).toBe("停止中 wait");
+    // A panel that stops being a table is drawn afresh.
+    h.onPanelChange?.({ room_id: "r1", target: "m1", removed: [],
+      row: panel("a", 0, { revision: 3 }) });
+    await tick();
+    expect(table.isConnected).toBe(false);
+  });
+
+  // Revisions change the table in place, so each step below also proves that
+  // nothing of the step before is left.
+  it("leaves nothing of an earlier revision behind", async () => {
+    const h = await show([assignments([
+      work("r1", null), work("r2", null), work("r3", null),
+    ])]);
+    let revision = 1;
+    const apply = async (row: SheetPanel) => {
+      h.onPanelChange?.({ room_id: "r1", target: "m1", removed: [],
+        row: { ...row, revision: ++revision } });
+      await tick();
+    };
+    const titles = () => [...frame().querySelectorAll("tbody th")].map(squeeze);
+    const heads = () => [...frame().querySelectorAll("thead th")].map(squeeze);
+    const shape = (rows: object[], keys: string[], extra: object[] = []) => {
+      const panel = assignments(rows);
+      const surface = panel.surface as any;
+      const parts = surface.createSurface.components;
+      parts[1].stages = keys.map((key) => ({ key, name: `stage-${key}` }));
+      extra.forEach((part, i) => {
+        parts.push({ id: `b${i + 2}`, ...part });
+        parts[0].children.push(`b${i + 2}`);
+      });
+      return panel;
+    };
+    const two = (key: string) => work(key, null, [null, null]);
+    const text = { component: "Text", text: "a-note" };
+    // Fewer rows and stages, with one more part, then that part gone again.
+    await apply(shape([two("r2"), two("r3")], ["s1", "s2"], [text]));
+    expect(titles()).toEqual(["title-r2", "title-r3"]);
+    expect(heads()).toEqual(["作業", "担当", "stage-s1", "stage-s2"]);
+    expect(states()).toEqual(["— 未着手", "— 未着手"]);
+    expect(frame().textContent).toContain("a-note");
+    await apply(shape([two("r3"), two("r2")], ["s2", "s1"]));
+    expect(titles()).toEqual(["title-r3", "title-r2"]);
+    expect(heads()).toEqual(["作業", "担当", "stage-s2", "stage-s1"]);
+    expect(frame().textContent).not.toContain("a-note");
+    await apply(panel("a", 1));
+    expect(frame().textContent).not.toContain("title-r3");
+    expect(frame().querySelectorAll(".legend, svg")).toHaveLength(0);
+    await apply(assignments([work("r1", null)]));
+    expect(titles()).toEqual(["title-r1"]);
+    expect(frame().querySelector("ol")).toBeNull();
+    await apply(assignments([{ ...work("r1", null), url: "x" }]));
+    expect(frame().querySelector("table, .legend")).toBeNull();
+    await apply(assignments([work("r1", null)]));
+    expect(frame().querySelector(".fallback")).toBeNull();
+  });
+
+  it("drops the old mark, time and owner when a cell changes", async () => {
+    const done = { state: "done", at: "2026-12-28T01:00:00Z",
+      source: "author" };
+    const h = await show([assignments(
+      [work("r1", "gone", [done, ...empty.slice(1)])])]);
+    const cell = () => frame().querySelectorAll("tbody td")[1]!;
+    expect(cell().querySelectorAll("svg.done, time")).toHaveLength(2);
+    expect(owners()).toEqual(["gone"]);
+    h.onPanelChange?.({ room_id: "r1", target: "m1", removed: [],
+      row: assignments([work("r1", null, [
+        { state: "stopped", reason: "wait" }, ...empty.slice(1),
+      ])], { revision: 2 }) });
+    await tick();
+    expect(squeeze(cell())).toBe("停止中 wait");
+    expect(cell().querySelectorAll("svg")).toHaveLength(1);
+    expect(cell().querySelector("svg.done, time, .by-author, .dash"))
+      .toBeNull();
+    expect(owners()).toEqual(["担当未定"]);
+    h.onPanelChange?.({ room_id: "r1", target: "m1", removed: [],
+      row: assignments([work("r1", null)], { revision: 3 }) });
+    await tick();
+    expect(squeeze(cell())).toBe("— 未着手");
+    expect(cell().querySelector("svg, bdi, time")).toBeNull();
+  });
+
+  it("shows a panel it cannot check as its text or a notice", async () => {
+    const extra = assignments([{ ...work("r1", null), url: "x" }]);
+    const h = await show([extra]);
+    expect(frame().querySelector("table")).toBeNull();
+    expect([...frame().querySelectorAll(".fallback")].map(squeeze))
+      .toEqual(assignmentCase.text.split("\n"));
+    for (const [revision, text] of [[2, "a\u202eb"], [3, ""]] as const) {
+      h.onPanelChange?.({ room_id: "r1", target: "m1", removed: [],
+        row: { ...extra, revision, text } });
+      await tick();
+      expect(frame().querySelector(".fallback")).toBeNull();
+      expect(frame().textContent).toContain("安全に表示できない");
+    }
   });
 });

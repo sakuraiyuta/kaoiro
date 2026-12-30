@@ -16,4 +16,18 @@ export const stateSheet = {
   readOnly: "表示専用",
   panelsUnavailable: "パネルを読めません",
   panelUnsafe: "このパネルは安全に表示できないため、内容を省きました",
+  assignments: {
+    work: "作業",
+    agent: "担当",
+    unassigned: "担当未定",
+    state: {
+      done: "完了",
+      active: "作業中",
+      stopped: "停止中",
+      skipped: "省略",
+      notStarted: "未着手",
+    },
+    byAuthor: "申告",
+    legend: "凡例",
+  },
 };

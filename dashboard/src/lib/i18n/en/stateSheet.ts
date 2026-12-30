@@ -18,4 +18,18 @@ export const stateSheet = {
   readOnly: "Read only",
   panelsUnavailable: "The panels cannot be read",
   panelUnsafe: "This panel is not shown because it cannot be drawn safely",
+  assignments: {
+    work: "Work",
+    agent: "Agent",
+    unassigned: "Unassigned",
+    state: {
+      done: "Done",
+      active: "In progress",
+      stopped: "Stopped",
+      skipped: "Left out",
+      notStarted: "Not started",
+    },
+    byAuthor: "author",
+    legend: "Legend",
+  },
 } satisfies Messages["stateSheet"];
