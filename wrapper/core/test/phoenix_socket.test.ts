@@ -125,6 +125,24 @@ describe("CloseGuaranteedWebSocket", () => {
     vi.useRealTimers();
   });
 
+  it("repairs lone surrogates in JSON keys and values at write time", () => {
+    const { ws, fake } = connect();
+    const valid = JSON.stringify(["\ud83d\ude00", "\\ud83d", "\ud7ff\ue000"]);
+    ws.send(valid);
+    expect(fake.sent[0]).toBe(valid);
+
+    ws.send(JSON.stringify({
+      "k\ud800": ["\ud83d", "\udfff", "\\ud83d", "\\\ud83d", "\ud83d\ude00"],
+    }));
+    expect(JSON.parse(fake.sent[1] as string)).toEqual({
+      "k\ufffd": ["\ufffd", "\ufffd", "\\ud83d", "\\\ufffd", "\ud83d\ude00"],
+    });
+
+    const bytes = new TextEncoder().encode("\\ud83d");
+    ws.send(bytes);
+    expect(fake.sent[2]).toBe(bytes);
+  });
+
   it("passes the url and protocols to the native constructor", () => {
     const { fake } = connect();
     expect(fake.url).toBe("ws://x/socket");
