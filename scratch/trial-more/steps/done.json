@@ -1,0 +1,26 @@
+{
+ "child": "cmd.exe",
+ "arguments": "/c \"\"%USERPROFILE%\\kaoiro-trial\\kaoiro-trial-windows.cmd\" remove\"",
+ "abort": [
+  "Pressanykeytocontinue"
+ ],
+ "steps": [
+  {
+   "name": "question",
+   "wait": "続けるにはremoveと入力してください",
+   "type": "remove\r",
+   "limit": 120
+  },
+  {
+   "name": "message",
+   "wait": "お試し版の削除が終わりました。共有フォルダは消していません。",
+   "limit": 240,
+   "snap": "message"
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 30
+  }
+ ]
+}

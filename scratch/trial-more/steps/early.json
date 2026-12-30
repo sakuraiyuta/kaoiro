@@ -1,0 +1,24 @@
+{
+ "child": "cmd.exe",
+ "arguments": "/c \"\"%USERPROFILE%\\kaoiro-trial\\kaoiro-trial-windows.cmd\" remove\"",
+ "abort": [
+  "Pressanykeytocontinue"
+ ],
+ "steps": [
+  {
+   "name": "one Enter too many",
+   "type": "\r"
+  },
+  {
+   "name": "message",
+   "wait": "何も消していません。お試し版を消すときは、同じコマンドを",
+   "limit": 120,
+   "snap": "message"
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 30
+  }
+ ]
+}

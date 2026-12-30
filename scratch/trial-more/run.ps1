@@ -297,5 +297,47 @@ if ($Part -eq 'old') {
   Stop-Trial 'again' $window
   Remove-Trial
 }
+if ($Part -eq 'remove') {
+  # The launcher of the change, with the three fields of the published copy.
+  $published = [IO.File]::ReadAllText("$folder\kaoiro-trial")
+  $text = [IO.File]::ReadAllText("$here\launcher.txt")
+  foreach ($field in @('release', 'TRIAL_VERSION'),
+    @('KAOIRO_SERVER_IMAGE', 'TRIAL_SERVER_IMAGE'),
+    @('KAOIRO_RUNNER_IMAGE', 'TRIAL_RUNNER_IMAGE')) {
+    $value = [regex]::Match($published,
+      "(?m)^$($field[0])='([^']+)'$").Groups[1].Value
+    $text = $text.Replace("@$($field[1])@", $value)
+  }
+  Need 'the fields are filled in' (-not $text.Contains('@TRIAL_'))
+  [IO.File]::WriteAllText("$folder\kaoiro-trial", $text)
+  function Close-Remove([string]$steps, [int]$wanted) {
+    Close-Window $steps (Open-Window $steps) 420
+    $text = [IO.File]::ReadAllText("$out\$steps.log")
+    Need "$steps ends with $wanted" (
+      $text.Contains("the child ended with $wanted`n"))
+  }
+  function Show-Trial {
+    Invoke-Wsl @('-e', 'sh', '-c', ('docker ps -aq | wc -l; ' +
+      'docker volume ls -q | wc -l; docker image ls -aq | wc -l; ' +
+      'ls -A ~/.kaoiro-trial ~/kaoiro-workspace')) }
+  function Invoke-Piped([string]$language) {
+    $ErrorActionPreference = 'Continue'
+    $env:KAOIRO_LANG = $language
+    $lines = & cmd.exe /c "`"$folder\kaoiro-trial-windows.cmd`" remove < NUL" 2>&1
+    $script:code = $LASTEXITCODE
+    Remove-Item Env:KAOIRO_LANG
+    $lines | ForEach-Object { Say "   $_" }
+    Need "$language, no terminal, ends with 78 ($code)" ($code -eq 78)
+  }
+  Close-Window 'decline' (Open-Window 'decline') 900
+  Show-Trial
+  Close-Remove 'early' 78
+  Close-Remove 'word' 78
+  Invoke-Piped 'ja'
+  Invoke-Piped 'en'
+  Show-Trial
+  Close-Remove 'done' 0
+  Show-Trial
+}
 Say "FAILED $($failed.Count): $($failed -join '; ')"
 exit [int]($failed.Count -gt 0)
