@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-25
+last_updated: 2026-12-30
 ---
 
 # 2. Prepare Docker
@@ -114,8 +114,12 @@ Do not install both.
 
 On Windows, we have checked in both ways that the trial starts, stops and can be
 removed. We used the start-up files of version `2026.12.22.1` together with the
-programs of `trial-v2026.12.18.1` (Claude Code only). We have not yet run the
-programs of `2026.12.22.1`, signed in or launched an agent there.
+programs of `trial-v2026.12.18.1` (Claude Code only).
+
+With version `2026.12.30.1` and Docker Engine, we finished the setup in the
+Ubuntu window with made-up API keys for Codex, Grok and Muse Code, and started
+and stopped the trial. We have not yet signed in, used a real key or launched
+an agent on Windows.
 
 ## 3. Check that Docker works
 

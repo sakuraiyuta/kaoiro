@@ -51,7 +51,8 @@ type `y` and press Enter, then Enter again.
 ## If you chose an API key
 
 This is the same for Codex, Antigravity, Grok and Muse Code
-([how to get a key](engines.md#api-keys)).
+([how to get a key](engines.md#api-keys)). For Antigravity, read
+[Google's conditions](engines.md#antigravity) first.
 
 1. When you see a line such as `OpenAI API key:`, paste the key and press Enter. What
    you paste does not appear on the screen. Paste the key only after this line appears:

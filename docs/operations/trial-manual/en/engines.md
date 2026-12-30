@@ -87,6 +87,14 @@ For more detail, read the [Codex page](../../trial-engines/codex.md).
 - If you sign in with a Google account, Antigravity's own log files keep your
   e-mail address. They are saved only inside the trial, but they stay after you
   sign out. They go when you [remove the trial](10-remove.md).
+- Google's terms say that the Gemini API is for professional or business
+  purposes, not for consumer use. They also allow only the paid services when
+  an app that uses it is offered to users in the European Economic Area,
+  Switzerland or the United Kingdom. With a key of the free tier, do not send
+  sensitive, confidential or personal information. The setup up to version
+  `2026.12.30.1` does not show this, so read
+  [Google's terms](https://aistudio.google.com/docs/terms#use-restrictions)
+  before you choose a key (read on 2026-12-30).
 - To get an API key, follow [Google's page](https://aistudio.google.com/docs/api-key).
   The owner of the key may have to pay for what is used.
 - With an API key of the free tier, choose Gemini 3.8 Flash under "Model" when you
@@ -131,6 +139,11 @@ For more detail, read the [Grok page](../../trial-engines/grok.md).
   press only Enter, the answer is no. If you say yes, you get a higher usage limit.
   kaoiro passes your answer to Muse Code at every start. We have not checked what
   the provider then does with it.
+- If you say yes, Meta's terms do not allow you to send sensitive, confidential
+  or personal information. What you send includes code and files. The setup up
+  to version `2026.12.30.1` does not show this, so read
+  [Meta's page](https://dev.meta.ai/help/subscriptions/muse-code-contributor-mode)
+  before you say yes (read on 2026-12-30).
 - In our tests, Muse could not run shell commands here, even when allowed.
 
 For more detail, read the [Muse page](../../trial-engines/muse.md).
@@ -139,7 +152,8 @@ For more detail, read the [Muse page](../../trial-engines/muse.md).
 
 We have not checked these yet for the engines other than Claude Code.
 
-- Whether they work on Windows (WSL).
+- Whether they answer on Windows (WSL). For Codex, Grok and Muse Code we have
+  only seen that the setup finishes there with a made-up API key.
 - Codex, Grok and Muse Code with a real API key.
 - Antigravity with plans other than Google AI Pro, and the screen that asks for a
   plan while you sign in.

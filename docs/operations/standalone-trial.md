@@ -167,9 +167,14 @@ prefer a terminal of your WSL distribution, use the commands for Linux there.
 
    Starting, stopping and removing were checked in both ways, with the launcher,
    `compose.yaml` and Windows entry of version `2026.12.22.1` and the images of
-   `trial-v2026.12.18.1`, which offer only Claude Code. The images of
-   `2026.12.22.1`, signing in and launching an agent have not been checked on
-   Windows.
+   `trial-v2026.12.18.1`, which offer only Claude Code.
+
+   With version `2026.12.30.1` and Docker Engine in the distribution, we ran
+   setup to its end, started the trial and stopped it, on a disposable Windows
+   machine. We did this in a terminal of WSL, with made-up API keys for Codex,
+   Grok and Muse Code. On Windows, this version has not been checked with
+   Docker Desktop, and neither has removing it, signing in, a real key or
+   launching an agent.
 3. Paste these commands into PowerShell. They get, check and unpack the newest
    trial, and also change an earlier one to it. The last line must be `OK`.
 
@@ -242,10 +247,15 @@ Check that the download is complete and, only if it is, unpack it. The answer
 must end in `OK`. You get `kaoiro-trial`, `compose.yaml` and, for Windows,
 `kaoiro-trial-windows.cmd`. Keep them together and do not rename them.
 
+On Linux:
+
 ```sh
-# Linux
 sha256sum -c kaoiro-trial.tar.gz.sha256 && tar -xzf kaoiro-trial.tar.gz
-# macOS
+```
+
+On macOS:
+
+```sh
 shasum -a 256 -c kaoiro-trial.tar.gz.sha256 && tar -xzf kaoiro-trial.tar.gz
 ```
 
@@ -330,7 +340,7 @@ an account.
   | Codex | [OpenAI](https://platform.openai.com/api-keys) | [OpenAI](https://developers.openai.com/api/docs/pricing) |
   | Grok | [xAI](https://console.x.ai/) | [xAI](https://docs.x.ai/developers/pricing) |
   | Muse Code | [Meta](https://dev.meta.ai/) | [Meta](https://dev.meta.ai/docs/pricing-rate-limits) |
-  | Antigravity | [Google](https://aistudio.google.com/docs/api-key) | [Google](https://aistudio.google.com/docs/pricing), and see [its page](trial-engines/antigravity.md#sign-in-or-api-key) about the free tier |
+  | Antigravity | [Google](https://aistudio.google.com/docs/api-key) | [Google](https://aistudio.google.com/docs/pricing), and see [its page](trial-engines/antigravity.md#sign-in-or-api-key) about Google's conditions and the free tier |
 
 - **Who can read it.** The key is saved in the trial's private storage, where
   every agent in the trial can read it, whichever engine it runs on. Grok and
@@ -466,8 +476,24 @@ First check your internet connection and run setup again. If this began right
 after a change of version, remove nothing and
 [tell us](https://github.com/sakuraiyuta/kaoiro/issues): the engine may answer in
 new words. If it happens again, these steps remove the saved sign-in or key of
-that engine. Run them in one terminal, in `~/kaoiro-trial`. If you close it, begin
-with step 1 again. We ran them on Linux, not on macOS or in WSL.
+that engine.
+
+Run them in one terminal, in the folder where you unpacked the trial. That is
+`~/kaoiro-trial`, but see below for Windows. If you close the terminal, begin
+with step 1 again.
+
+We ran them with made-up keys on Linux, on macOS with Docker Desktop (in zsh
+and in sh), and in WSL 2 with Docker Engine inside the distribution. We did not
+run them with the WSL integration of Docker Desktop.
+
+**On Windows**, use a terminal of your WSL distribution. PowerShell cannot run
+these lines. If you got the trial in PowerShell, its folder is in your Windows
+user folder. In PowerShell, run `cd ~\kaoiro-trial` and then `wsl`. In the
+terminal that opens, run `pwd` and `ls`. Go on only if the path ends in
+`/kaoiro-trial` and the list has `kaoiro-trial` and `compose.yaml`. Otherwise
+go to that folder first, for example with
+`cd "/mnt/c/Users/<your Windows user name>/kaoiro-trial"`. There, run the lines
+as they are written, also `sh ./kaoiro-trial`.
 
 1. Stop the trial and prepare the terminal.
 

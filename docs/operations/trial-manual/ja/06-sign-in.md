@@ -50,6 +50,7 @@ Enter を押します。間違えてログインしたときは、`n` を打っ�
 ## API キーを選んだとき
 
 Codex、Antigravity、Grok、Muse Code で同じです ([キーの作り方](engines.md#api-キー))。
+Antigravity では、先に [Google の条件](engines.md#antigravity) を読んでください。
 
 1. `OpenAI API キー:` のような行が出たら、キーを貼り付けて Enter を押します。
    貼り付けた字は、画面には出ません。必ず、この行が出てから貼り付けてください。

@@ -2,7 +2,7 @@
 title: Antigravity in the standalone trial
 description: Antigravity's sign-in, API key and one setting in the trial, what we measured and the limits of those tests.
 status: provisional
-last_updated: 2026-12-25
+last_updated: 2026-12-30
 related: [standalone-trial, antigravity-tools-permissions]
 ---
 
@@ -37,6 +37,17 @@ every agent in the trial can read it.
 
 **API key.** How the key is kept, billed and removed is explained in
 [Gemini API key for Antigravity](../../reference/deployment/standalone-trial.md#gemini-api-key-for-antigravity).
+
+**Google's conditions for a key.** Google's terms say that the Gemini API is
+"for professional or business purposes, not for consumer use". They also allow
+only its paid services when an API client is made available to users in the
+European Economic Area, Switzerland or the United Kingdom
+([use restrictions](https://aistudio.google.com/docs/terms#use-restrictions),
+effective 2026-03-23, read 2026-12-30). Read them before you choose a key; we
+cannot tell you whether your use meets them. With a key of the free tier, the
+same terms say not to send sensitive, confidential or personal information.
+Setup up to version `2026.12.30.1` does not show these conditions.
+
 With a key of the free tier, choose a model when you launch an agent: the
 model that Antigravity calls by default is not in the free tier
 ([Gemini API pricing](https://aistudio.google.com/docs/pricing), read

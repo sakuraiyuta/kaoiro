@@ -112,6 +112,20 @@ can lead to many requests, kaoiro sets no limit, and every agent in the trial
 can read the saved key. Use a separate key that you can revoke
 ([more](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/standalone-trial.md#api-keys)).
 
+**Two providers set conditions for some choices.** Read them before you choose.
+We read these terms on 2026-12-30.
+
+- A Gemini API key: Google's terms say that the Gemini API is for professional
+  or business purposes, not for consumer use. They allow only the paid services
+  when an API client is made available to users in the European Economic Area,
+  Switzerland or the United Kingdom, and with a key of the free tier you must
+  not send sensitive, confidential or personal information
+  ([Google's terms](https://aistudio.google.com/docs/terms#use-restrictions)).
+- Muse Code, if you let Meta train its AI on what you send: Meta's terms do not
+  allow you to send sensitive, confidential or personal information then.
+  Setup's default is no
+  ([Meta's terms](https://dev.meta.ai/legal/terms-of-service)).
+
 **The checksum does not prove who published the download.** The `.sha256` file
 comes from the same address as the archive. It finds a damaged download. It
 does not prove who published the file, and the download has no signature.
@@ -128,7 +142,7 @@ endorsed by any provider
 | --- | --- |
 | Linux (x64) | `<linux-checked>` |
 | Mac (Apple silicon) | `<mac-checked>` |
-| Windows (WSL 2) | We have not run this version on Windows. We checked starting, stopping and removing with the start-up files of version `2026.12.22.1` and the programs of `trial-v2026.12.18.1` (Claude Code only), both with Docker Engine inside WSL and with Docker Desktop (with the default network of WSL). We have not signed in or launched an agent on Windows |
+| Windows (WSL 2) | With version `2026.12.30.1` and Docker Engine inside WSL, we finished setup in a terminal of WSL with made-up API keys for Codex, Grok and Muse Code, and started and stopped the trial. We checked starting, stopping and removing with the start-up files of version `2026.12.22.1` and the programs of `trial-v2026.12.18.1` (Claude Code only), both with Docker Engine inside WSL and with Docker Desktop (with the default network of WSL). We have not signed in, used a real key or launched an agent on Windows |
 
 **Known limits**
 
