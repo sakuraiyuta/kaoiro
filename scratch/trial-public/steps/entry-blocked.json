@@ -9,7 +9,7 @@
    "name": "folder",
    "wait": "共有フォルダ[",
    "type": "\r",
-   "limit": 300
+   "limit": 90
   },
   {
    "name": "notice",

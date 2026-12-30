@@ -24,11 +24,12 @@ function Need([string]$label, [bool]$good) {
   if (-not $good) { $word = 'FAIL'; $script:failed += $label }
   Say "$word $label"
 }
-# A console of its own, with the driver and its child in it.
+# A console of its own, with the driver and its child in it. The launcher asks
+# on the standard error, so that stays in the console too.
 function Open-Window([string]$steps) {
   $line = "/c `"powershell.exe -NoProfile -ExecutionPolicy Bypass -File " +
     "`"$here\window.ps1`" -Steps `"$here\steps\$steps.json`" " +
-    "-Out `"$out`" -Flags `"$flags`" 2> `"$out\$steps.err.txt`"`""
+    "-Out `"$out`" -Flags `"$flags`"`""
   $process = Start-Process cmd.exe -PassThru -ArgumentList $line
   [void]$process.Handle
   $process
@@ -109,6 +110,7 @@ if ($Part -eq 'blocked') {
   }
   $entry = Open-Window 'entry-five'
   Close-Window 'entry-five' $entry 1500
+  if ($failed.Count) { exit 1 }
   $entry = Open-Window 'entry-key'
   $ready = Wait-Flag 'ready' $entry 1200
   Need 'the window asks to stay open' $ready
