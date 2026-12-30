@@ -1,0 +1,123 @@
+{
+ "child": "cmd.exe",
+ "arguments": "/c \"\"%USERPROFILE%\\kaoiro-trial\\kaoiro-trial-windows.cmd\"\"",
+ "abort": [
+  "Pressanykeytocontinue"
+ ],
+ "steps": [
+  {
+   "name": "3-1",
+   "wait": "共有フォルダ[/home/",
+   "type": "\r",
+   "limit": 600
+  },
+  {
+   "name": "3-2",
+   "wait": "同意して進みますか?",
+   "type": "y\r",
+   "limit": 600
+  },
+  {
+   "name": "3-3",
+   "wait": "ClaudeCodeを使いますか?",
+   "type": "y\r",
+   "limit": 600
+  },
+  {
+   "name": "3-4",
+   "wait": "番号を入力してください",
+   "type": "\r",
+   "limit": 600
+  },
+  {
+   "name": "3-5",
+   "wait": "Codexを使いますか?",
+   "type": "y\r",
+   "limit": 600
+  },
+  {
+   "name": "3-6",
+   "wait": "番号を入力してください",
+   "type": "\r",
+   "limit": 600
+  },
+  {
+   "name": "3-7",
+   "wait": "Antigravityを使いますか?",
+   "type": "y\r",
+   "limit": 600
+  },
+  {
+   "name": "3-8",
+   "wait": "番号を入力してください",
+   "type": "\r",
+   "limit": 600
+  },
+  {
+   "name": "3-9",
+   "wait": "Grokを使いますか?",
+   "type": "y\r",
+   "limit": 600
+  },
+  {
+   "name": "3-10",
+   "wait": "番号を入力してください",
+   "type": "\r",
+   "limit": 600
+  },
+  {
+   "name": "3-11",
+   "wait": "MuseCodeを使いますか?",
+   "type": "y\r",
+   "limit": 600
+  },
+  {
+   "name": "3-12",
+   "wait": "番号を入力してください",
+   "type": "\r",
+   "limit": 600
+  },
+  {
+   "name": "3-13",
+   "wait": "番号を入力してください",
+   "type": "\r",
+   "limit": 600
+  },
+  {
+   "name": "3-14",
+   "wait": "番号を入力してください",
+   "type": "\r",
+   "limit": 600
+  },
+  {
+   "name": "3-15",
+   "wait": "この内容で進みますか?",
+   "type": "\r",
+   "limit": 600
+  },
+  {
+   "name": "3-16",
+   "wait": "Enterを押すと始まります。",
+   "limit": 900,
+   "snap": "signin",
+   "control": "C"
+  },
+  {
+   "name": "stopped",
+   "wait": "setupを途中で止めました。",
+   "limit": 60
+  },
+  {
+   "name": "pause",
+   "wait": "Pressanykeytocontinue",
+   "limit": 60,
+   "snap": "stopped",
+   "type": "\r"
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 30
+  }
+ ]
+}

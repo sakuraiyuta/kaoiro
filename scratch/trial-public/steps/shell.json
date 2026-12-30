@@ -1,0 +1,115 @@
+{
+ "child": "powershell.exe",
+ "arguments": "-NoLogo -NoProfile -ExecutionPolicy Restricted",
+ "abort": [],
+ "steps": [
+  {
+   "name": "prompt",
+   "wait": "PSC:\\",
+   "limit": 60
+  },
+  {
+   "name": "A",
+   "paste": "a",
+   "how": "clipboard",
+   "tail": true
+  },
+  {
+   "name": "A result",
+   "waitline": "COPIED",
+   "limit": 120,
+   "clip": "a"
+  },
+  {
+   "name": "docker off",
+   "run": "wsl.exe -u root -e systemctl stop docker.socket docker.service"
+  },
+  {
+   "name": "A without Docker",
+   "paste": "a",
+   "how": "clipboard",
+   "tail": true
+  },
+  {
+   "name": "A without Docker result",
+   "waitline": "COPIED",
+   "limit": 120,
+   "clip": "a-no-docker"
+  },
+  {
+   "name": "docker on",
+   "run": "wsl.exe -u root -e systemctl start docker.socket docker.service"
+  },
+  {
+   "name": "B",
+   "paste": "b",
+   "how": "keys"
+  },
+  {
+   "name": "B result",
+   "waitline": "OK",
+   "limit": 180,
+   "touch": "b-done"
+  },
+  {
+   "name": "started",
+   "waitfile": "started",
+   "limit": 1700
+  },
+  {
+   "name": "C, one Enter too many",
+   "paste": "c",
+   "how": "keys",
+   "tail": true
+  },
+  {
+   "name": "C ended by itself",
+   "waitline": "COPIED",
+   "limit": 90,
+   "soft": true
+  },
+  {
+   "name": "C was still asking",
+   "when": "missed",
+   "type": "remove\r"
+  },
+  {
+   "name": "C result",
+   "when": "missed",
+   "waitline": "COPIED",
+   "limit": 240
+  },
+  {
+   "name": "first C",
+   "clip": "c-extra",
+   "snap": "c-extra"
+  },
+  {
+   "name": "C",
+   "paste": "c",
+   "how": "clipboard"
+  },
+  {
+   "name": "question",
+   "wait": "続けるにはremoveと入力してください",
+   "limit": 120,
+   "type": "remove\r"
+  },
+  {
+   "name": "C result",
+   "waitline": "COPIED",
+   "limit": 240,
+   "clip": "c",
+   "touch": "removed"
+  },
+  {
+   "name": "leave",
+   "type": "exit\r"
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 30
+  }
+ ]
+}

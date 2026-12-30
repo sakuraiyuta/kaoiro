@@ -1,4 +1,4 @@
-# Throwaway check of the trial guide in WSL. This branch is never merged.
+# Throwaway check of the published trial in WSL. This branch is never merged.
 name: Scratch check in WSL
 
 on:
@@ -7,10 +7,9 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
-  group: scratch-trial-wsl-repair-folder
+  group: scratch-trial-wsl-public
   cancel-in-progress: true
 
 jobs:
@@ -19,40 +18,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [T]
+        part: [main, blocked]
     name: WSL ${{ matrix.part }}
     runs-on: windows-2025
-    timeout-minutes: 50
-    env:
-      VERSION: 2026.12.30.1
-      ARCHIVE: ab0c1802788bebcbe3a15588be6bde5aeaad10414882011bae1cf534d2235374
-      SERVER: 'sha256:8f9c471f021adb7bda3af27b27f0efadeb70f7f409974c843968e5199675087d'
-      RUNNER: 'sha256:d74d6d55c8a46c664881e1019d16095aee95385e19acc6d55a5c75ecf7e4f0b3'
+    timeout-minutes: 45
     steps:
       - name: Keep the committed line endings
         run: git config --global core.autocrlf false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - if: matrix.part != 'T'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: trial-candidate
-          run-id: 52658745628
-          github-token: ${{ github.token }}
-          path: candidate
-      - name: Check the guide's steps
+      - name: Follow the guide
         shell: powershell
         env:
           PART: ${{ matrix.part }}
         run: >
           powershell -NoProfile -ExecutionPolicy Bypass
-          -File scratch\trial-repair\run.ps1 $env:PART
-          "$env:GITHUB_WORKSPACE\candidate"
+          -File scratch\trial-public\run.ps1 $env:PART
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: terminals-${{ matrix.part }}
+          name: windows-${{ matrix.part }}
           path: out
           if-no-files-found: warn
           retention-days: 7

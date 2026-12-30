@@ -1,0 +1,32 @@
+{
+ "child": "powershell.exe",
+ "arguments": "-NoLogo -NoProfile -ExecutionPolicy Restricted",
+ "abort": [],
+ "steps": [
+  {
+   "name": "prompt",
+   "wait": "PSC:\\",
+   "limit": 60
+  },
+  {
+   "name": "B",
+   "paste": "b",
+   "how": "keys"
+  },
+  {
+   "name": "B result",
+   "waitline": "OK",
+   "limit": 180,
+   "touch": "b-done"
+  },
+  {
+   "name": "leave",
+   "type": "exit\r"
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 30
+  }
+ ]
+}

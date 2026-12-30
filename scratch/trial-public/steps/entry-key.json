@@ -1,0 +1,83 @@
+{
+ "child": "cmd.exe",
+ "arguments": "/c \"\"%USERPROFILE%\\kaoiro-trial\\kaoiro-trial-windows.cmd\"\"",
+ "abort": [
+  "Pressanykeytocontinue",
+  "続けますか?",
+  "このフォルダを使いますか?"
+ ],
+ "steps": [
+  {
+   "name": "notice",
+   "wait": "同意して進みますか?",
+   "type": "y\r",
+   "limit": 600
+  },
+  {
+   "name": "Claude Code",
+   "wait": "ClaudeCodeを使いますか?",
+   "type": "\r"
+  },
+  {
+   "name": "Codex",
+   "wait": "Codexを使いますか?",
+   "type": "y\r"
+  },
+  {
+   "name": "method",
+   "wait": "番号を入力してください",
+   "type": "2\r"
+  },
+  {
+   "name": "Antigravity",
+   "wait": "Antigravityを使いますか?",
+   "type": "\r"
+  },
+  {
+   "name": "Grok",
+   "wait": "Grokを使いますか?",
+   "type": "\r"
+  },
+  {
+   "name": "Muse Code",
+   "wait": "MuseCodeを使いますか?",
+   "type": "\r"
+  },
+  {
+   "name": "review",
+   "wait": "この内容で進みますか?",
+   "type": "\r"
+  },
+  {
+   "name": "key",
+   "wait": "OpenAIAPIキー:",
+   "limit": 600,
+   "run": "wsl.exe -u root -e iptables -I DOCKER-USER -m conntrack --ctstate NEW -i br+ ! -o br+ -j REJECT",
+   "type": "made-up-0123456789abcdef\r"
+  },
+  {
+   "name": "save",
+   "wait": "保存するにはyを入力して",
+   "type": "y\r"
+  },
+  {
+   "name": "window",
+   "wait": "使い終わったら、Enterを押してください。",
+   "limit": 300,
+   "snap": "started",
+   "touch": "ready"
+  },
+  {
+   "name": "removed",
+   "waitfile": "removed",
+   "limit": 900,
+   "snap": "after-removal",
+   "type": "\r"
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 60
+  }
+ ]
+}
