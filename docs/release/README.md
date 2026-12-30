@@ -23,6 +23,13 @@ creates one release tag per production release with
 whole range of tags that went to production together and is named after the
 tag that was deployed: `docs/release/<tag>.md`.
 
+There is one exception. A release can be published only so that a
+[standalone trial](../operations/trial-publication.md) candidate can be built
+from it, without being deployed to production. It has its own tag, and its note
+is named after that tag and says so before anything else. A regular
+installation does not need to update to it. The note of the next production
+release still counts its changes from the last release that was deployed.
+
 Release notes are historical by nature. Like ADRs, they are exempt from the
 rule that documentation describes only the current state: do not rewrite an
 old note to match later behaviour, and link to the current contract instead.
@@ -73,6 +80,7 @@ production run records outside the repository.
 
 | Release | Date | Previous | Highlights |
 |---|---|---|---|
+| [v2026.12.30.2](v2026.12.30.2.md) | 2026-12-30 | v2026.12.30.1 | No change for regular installations. Published to build a standalone trial candidate, whose setup shows the providers' conditions before Muse Code's Contributor mode and a Gemini API key. |
 | [v2026.12.30.1](v2026.12.30.1.md) | 2026-12-30 | v2026.12.29.1 | Codex 0.180.0 (native change), Claude Code 2.1.358, permission answers bound to the request shown, AI agent labels, milestone guidance in the footer and reasons when Grok is refused. |
 | [v2026.12.29.1](v2026.12.29.1.md) | 2026-12-29 | v2026.12.28.1 | Question exchanges, state sheets, room representatives, read-only panels, session tool approvals and fixes for startup choices and ending work. |
 | [v2026.12.28.1](v2026.12.28.1.md) | 2026-12-28 | v2026.12.27.1 | Questions an agent can leave for you, a device approval page, Web Push for other web clients and fixes for permissions and models after a restore. |
