@@ -2,7 +2,7 @@
 title: kaoiro design principles
 description: Visual design specification for the dashboard/UI. Written in DESIGN.md format (YAML tokens + prose), affirming the existing implementation (dashboard/src/) as the canonical source.
 status: accepted
-last_updated: 2026-12-29
+last_updated: 2026-12-31
 related: [overview, personas, protocol, responsive-layout, responsive-reachability, rooms]
 format: stitch-design-md
 version: alpha
@@ -161,7 +161,8 @@ atmosphere, so disabling them never removes information.
 the UI shell (background, card, line, foreground, dim foreground). The lower layer
 is a state palette with one fixed color for each of the ten states: the nine that
 a wrapper raises (`KaoiroState`) and the server-derived `disconnected`.
-**Nothing outside state colors is saturated.**
+**Nothing outside state colors is saturated**, except the work-state marks of
+an [assignment table](#state-sheet).
 
 ### Brand Primary
 
@@ -606,16 +607,29 @@ change drops it, and reading a closed matter is not offered here
 
 A server with `panels: "v1"` adds [read-only panels](../../adr/0093-read-only-panels.md)
 below the reports, also in a room without any, and this page declares
-`panels.v1`. Each frame shows **Read only**, the author and the UTC time,
-in neutral colours with no badge, button or link. A surface of the fixed
-catalog shape is drawn as headings, a table and numbered steps; anything
-else shows as literal text. That text keeps its line breaks and shows
+`panels.v1` and `panels.v2`. Each frame shows **Read only**, the author and
+the UTC time, in neutral colours with no badge, button or link. A surface of
+a fixed catalog shape is drawn as headings, a table and numbered steps, and
+for [assignment panels](../protocol/panels-v2.md) as the table below;
+anything else shows as literal text. That text keeps its line breaks and shows
 ordinary right-to-left letters; if it holds any other C0 control, DEL, a C1
 control, a line or paragraph separator or a bidirectional control, a notice
 replaces it. A frame also says when its author has left the room. Long
 words wrap, a wide table scrolls inside its frame (also by keyboard), and
 stacked marks are cut at their cell. When the panels cannot be read, a line
 says so and the reports stay.
+
+An assignment table has a column for the work, one for the assignee and one
+for each stage, with a legend below. The assignee is the name the dashboard
+currently knows for the exact ID, else the ID itself, or **Unassigned**.
+Each state has a mark and its word: a green disc with a white check (done),
+a yellow disc with a dark triangle (in progress), a red ring and slash
+(stopped), a grey disc with a double arrow (left out) and a dash for not
+started. These marks are the only colour in the frame, and screen readers
+skip them and read the word once. The second line is the reason, or the time
+in UTC cut to the minute; only a time the author declared carries
+**(author)**. Updates change the table in place, so keyboard focus and the
+sideways position stay. No pictures, activity or controls appear.
 
 ### Action needed
 
@@ -800,14 +814,16 @@ display time. Browser permissions and audio policies still apply.
 ### Connected clients
 
 The dashboard declares `kaoiro-dashboard`, its product version (or
-`unknown`) and an empty feature list on each join. When the server
+`unknown`) and the panel catalogs it draws (`panels.v1` and `panels.v2`) on
+each join. When the server
 advertises [client listing](../protocol/channels.md#connected-clients),
 operators and admins see Connected clients next to Users in Settings >
 Administration. Opening the tab or pressing Refresh fetches a snapshot.
 Each connection has its own row, even when names match. The list marks
 the current connection and shows self-reported details as plain text.
-Unnamed connections are text-only. `panels.v1` appears as "Panels", and a
-feature this dashboard has no label for appears under its raw name. If
+Unnamed connections are text-only. `panels.v1` appears as "Panels",
+`panels.v2` as "Work tables", and a feature this dashboard has no label for
+appears under its raw name. If
 registration failed, reload the page to see the list.
 
 ### Buttons

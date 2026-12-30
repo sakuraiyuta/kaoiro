@@ -509,7 +509,8 @@ it("declares only product data and forgets support on channel loss and replaceme
   const check = (ws: AckingWebSocket, version: string) =>
     expect(ws.sent.find(f => f.event === "phx_join")?.payload).toEqual({
       client_declaration: {
-        name: "kaoiro-dashboard", version, features: ["panels.v1"],
+        name: "kaoiro-dashboard", version,
+        features: ["panels.v1", "panels.v2"],
       },
     });
   const closes = vi.spyOn(Channel.prototype, "onClose");

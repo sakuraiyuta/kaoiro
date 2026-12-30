@@ -76,6 +76,7 @@ export const settingsDrawer = {
   unnamedClient: "名前なし (テキストのみ)",
   noClientFeatures: "判別できる追加機能なし",
   panelsFeature: "パネル",
+  assignmentsFeature: "作業の表",
   clientsReconnect: "ページを再読み込みすると一覧を見られます。",
   clientsFailed: "一覧を取得できませんでした。",
   usersTitle: "ユーザー一覧",

@@ -1114,8 +1114,10 @@
                       {/if}
                     </div>
                     {#if declaration}
-                      <span>{declaration.features
-                        .map((name) => name === "panels.v1" ? text.panelsFeature : name)
+                      <span>{declaration.features.map((name) =>
+                        name === "panels.v1" ? text.panelsFeature
+                          : name === "panels.v2" ? text.assignmentsFeature
+                          : name)
                         .join(", ") || text.noClientFeatures}</span>
                     {/if}
                   </li>

@@ -1,20 +1,26 @@
 <script lang="ts">
+  import AssignmentTable from "./AssignmentTable.svelte";
   import { msg } from "./i18n/index.svelte";
-  import { panelBlocks, safeText, type PanelCell } from "./panel";
+  import { drawnBlocks, safeText, type PanelCell } from "./panel";
   import type { SheetPanel } from "./stateSheet";
 
-  let { panel, author, away }: {
+  let { panel, author, away, agentName }: {
     panel: SheetPanel;
     /** Null when the dashboard knows no name for the ID. */
     author: string | null;
     /** The author is no longer a member of this room. */
     away: boolean;
+    /** The name the dashboard currently knows for an ID, else the ID. */
+    agentName: (agentId: string) => string;
   } = $props();
 
   const MARKS = { plus: "+", minus: "−", equal: "=" };
-  const blocks = $derived(
-    safeText(panel.title) && !panel.title.includes("\n")
-      ? panelBlocks(panel.surface) : null);
+  const blocks = $derived(drawnBlocks(panel.title, panel.surface));
+  // An assignment table is updated in place, so that a new revision keeps the
+  // keyboard focus and the sideways scroll. Other panels are drawn afresh.
+  const drawing = $derived(
+    blocks?.some((b) => b.kind === "assignments")
+      ? "assignments" : panel.revision);
   // Always UTC, so that the frame reads the same for every operator.
   const written = $derived.by(() => {
     const at = new Date(panel.reported_at);
@@ -39,11 +45,12 @@
     {#if away}<span class="tag">{msg().stateSheet.left}</span>{/if}
     <time datetime={panel.reported_at}>{written}</time>
   </p>
-  <!-- A new revision is drawn afresh: nothing of the old one stays. -->
-  {#key panel.revision}
+  <!-- Drawn afresh or updated in place; see `drawing`. -->
+  {#key drawing}
     {#if blocks}
       <h5 dir="auto">{panel.title}</h5>
-      {#each blocks as block}
+      {#each blocks as block, index
+        (block.kind === "text" ? index : block.kind)}
         {#if block.kind === "text"}
           <p dir="auto">{block.text}</p>
         {:else if block.kind === "steps"}
@@ -58,6 +65,8 @@
               </li>
             {/each}
           </ol>
+        {:else if block.kind === "assignments"}
+          <AssignmentTable label={panel.title} table={block} {agentName} />
         {:else}
           <!-- Focusable so that the keyboard can scroll a wide table. -->
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -82,7 +91,7 @@
           </div>
         {/if}
       {/each}
-    {:else if safeText(panel.text)}
+    {:else if panel.text && safeText(panel.text)}
       {#each panel.text.split("\n") as line}
         <div class="fallback" dir="auto">{line}</div>
       {/each}
@@ -94,7 +103,8 @@
 
 <style>
   /* Neutral colours only: nothing here may pass for a question, a permission
-     request or a stopped agent. */
+     request or a stopped agent. The one exception is the state marks of an
+     assignment table (AssignmentTable.svelte, ADR-0095). */
   .panel {
     margin-bottom: 0.6rem;
     padding: 0.5rem 0.7rem;
