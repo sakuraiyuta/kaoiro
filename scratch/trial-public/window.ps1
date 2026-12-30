@@ -111,7 +111,8 @@ function Test-Shown($step, $rows, $flat) {
 $list = @($plan.steps)
 $file = [Environment]::ExpandEnvironmentVariables($plan.child)
 $arguments = [Environment]::ExpandEnvironmentVariables($plan.arguments)
-$run = Start-Process $file -NoNewWindow -PassThru -ArgumentList $arguments
+$run = Start-Process $file -NoNewWindow -PassThru -ArgumentList (
+  $arguments) -WorkingDirectory $env:USERPROFILE
 [void]$run.Handle
 $soft = ''
 try {

@@ -92,13 +92,16 @@ $folder = "$env:USERPROFILE\kaoiro-trial"
 if ($Part -eq 'blocked') {
   $shell = Open-Window 'shell-blocked'
   Close-Window 'shell-blocked' $shell 300
+  if ($failed.Count) { exit 1 }
   $entry = Open-Window 'entry-blocked'
   Close-Window 'entry-blocked' $entry 1500
   Start-Sleep 3
   Need 'no browser opened' (-not [IO.File]::Exists($got))
 } else {
   $shell = Open-Window 'shell'
-  Need 'blocks A and B' (Wait-Flag 'b-done' $shell 420)
+  $done = Wait-Flag 'b-done' $shell 420
+  Need 'blocks A and B' $done
+  if (-not $done) { Close-Window 'shell' $shell 60; exit 1 }
   foreach ($file in Get-ChildItem $folder) {
     $mark = Get-Item $file.FullName -Stream Zone.Identifier -ErrorAction (
       'SilentlyContinue')
