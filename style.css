@@ -1007,8 +1007,10 @@ h2 { scroll-margin-top: 5rem; }
 .trial-jump { display: flex; flex-wrap: wrap; gap: 0.4rem 0.9rem; align-items: center; margin: 1rem 0; color: var(--muted); font-size: 0.9rem; }
 .trial-jump .badge, .trial-first .badge { border-color: var(--c-thinking); font-weight: 600; }
 .trial-jump .badge:hover, .trial-first .badge:hover { background: var(--line); }
-.start .cards { margin-bottom: 2rem; }
-.start .cards p + p { margin-top: 0.75rem; }
+.trial-cards { margin-bottom: 2rem; }
+.trial-cards p + p { margin-top: 0.75rem; }
+/* Keep a focused link and its ring clear of the sticky top bar and the edge. */
+.trial-cards a, .trial-first a { scroll-margin: 8rem 0 1rem; }
 .trial-first { margin-top: 2.5rem; }
 .trial-first h2 { margin: 0; font-size: 1.5rem; }
 .trial-first p, .trial-first .actions { max-width: 46rem; margin: 0; }
