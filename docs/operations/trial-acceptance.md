@@ -23,7 +23,8 @@ refused request for each engine and a two-agent exchange to its end. On a Mac
 it covered a reply from all five engines with accounts, signing out and removal.
 Since then `page` fails on a turn that ended with an error or has no end,
 `trial` closes older tabs of the dashboard, and Codex is answered from a second
-terminal. These were tried with a stand-in for the server only. The steps for
+terminal. These were tried with a stand-in for the server only, and step 4 of
+[Paid methods](#5-paid-methods) with made-up keys only. The steps for
 Windows as a whole have not been checked. Try each one first on its next use,
 and correct this page.
 
@@ -56,6 +57,9 @@ Rules for the attendant:
 - Never read the trial's volumes, the sign-in files, the raw logs of the
   containers or the operator's screen. Watch only the states of the containers.
 - If a check fails, stop and report. Do not work around it.
+- While the test runs, only the attendant and the operator start, stop or
+  change the trial on that computer. No command checks this, and the steps that
+  stop or remove the trial rest on it.
 
 ## What to test
 
@@ -645,8 +649,35 @@ test.
    Code first. If its reply ends with `not logged in`, stop: Muse Code could
    not get its list of models
    ([its page](trial-engines/muse.md#sign-in-or-api-key)).
-4. Stop the trial, start it again and send one more for each, with the cheapest
-   model.
+4. Create the containers again, because a stop and a start keep the same ones.
+   First look, and read the three lines of the output:
+
+   ```sh
+   on 'set -e; cat ~/.kaoiro-trial/release
+     for s in runner server; do
+       id=$(docker ps -aq --no-trunc \
+         --filter label=com.docker.compose.project=kaoiro-trial \
+         --filter label=com.docker.compose.service=$s)
+       docker container inspect --format "$s {{.Config.Image}} {{.Id}}" "$id"
+     done'
+   ```
+
+   Go on only if it ends with exit 0, the version is exactly the tested one and
+   both images are the two that you recorded. Otherwise remove nothing and
+   report it. `inspect` ends with exit 1 if a container is missing or there are
+   two of one kind. Then stop the trial, remove exactly these two by their IDs,
+   typed as you read them, and start it:
+
+   ```sh
+   trial '' stop && on 'docker rm <runner ID> <server ID>' && trial ''
+   ```
+
+   If this fails, do not start the trial again. Report it with the output of
+   `on 'docker ps -a'`, because one of the two may be gone. Otherwise run the
+   first block again. Both IDs must differ from before; if one is the same, it
+   was not created again, so stop and report it. Then launch a new agent for
+   each paid method and send one message, with the cheapest model. If a screen
+   for a sign-in or a key appears, stop and report it.
 5. The operator reads the usage pages again and tells the attendant which use
    went up. The use of the key or of the Console account must go up, and that of
    the plan must not. Where a company shows use late, the check stays open until
@@ -726,7 +757,8 @@ browser_stop
 ```
 
 If a sign-out fails, tell the operator. Remove the trial only after they agree
-again.
+again. The sign-out of Grok ends with exit 0 but does not delete the file of an
+xAI API key; `remove` deletes it.
 
 Then delete what you placed, by its exact name and with `on`: the images and the
 registry of the candidate, `~/kaoiro-trial`, `~/kaoiro-trial-old` and the shared
@@ -738,6 +770,10 @@ may differ, except that Docker Desktop can give its network `bridge` a new ID:
 tools_gone && state >"$W/after.txt" &&
 diff "$W/before.txt" "$W/after.txt" && rm "$W/before.txt" "$W/after.txt"
 ```
+
+If the only difference is that ID, `diff` ends with exit 1, which is right here.
+Then delete the two files yourself:
+`rm ~/trial-acceptance/before.txt ~/trial-acceptance/after.txt`.
 
 Remind the operator of what removal does not reach:
 
