@@ -629,7 +629,9 @@ started. These marks are the only colour in the frame, and screen readers
 skip them and read the word once. The second line is the reason, or the time
 in UTC cut to the minute; only a time the author declared carries
 **(author)**. Updates change the table in place, so keyboard focus and the
-sideways position stay. No pictures, activity or controls appear.
+sideways position stay. The work column also stays in view while the other
+columns scroll, unless it would take more than 40% of the frame. No pictures,
+activity or controls appear.
 
 ### Action needed
 
