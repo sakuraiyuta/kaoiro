@@ -33,10 +33,12 @@ Docker (ドッカー) を入れます。
 
 ターミナルは、文字で命令を打ち込む画面です。この命令を、コマンドと呼びます。
 
-- Mac: 画面上のメニューバーの虫眼鏡マーク (Spotlight) を選び、「ターミナル」と入力して開きます
+- Mac: 画面上のメニューバーの虫眼鏡マーク (Spotlight) をクリックします。出た入力欄に
+  「ターミナル」と打ち、候補の「ターミナル」を選んで開きます
   ([Apple の説明](https://support.apple.com/ja-jp/guide/terminal/apd5265185d-f365-44cb-8b09-71a064a42125/mac))。
 - Linux: アプリの一覧から「端末」か「Terminal」を開きます。
-- Windows: スタートメニューで「PowerShell」と入力して開きます。
+- Windows: 画面下のスタートメニュー (Windows のマーク) を開き、「PowerShell」と入力して、
+  出てきた「Windows PowerShell」を選びます。
 
 このマニュアルのコマンドは、枠に入れてあります。使い方は、いつも同じです。
 
@@ -44,6 +46,9 @@ Docker (ドッカー) を入れます。
 2. ターミナルに貼り付ける。Mac なら Command + V、
    Linux では多くの場合 Ctrl + Shift + V、Windows なら Ctrl + V です。
 3. Enter キーを押す。
+
+「A + B」は、A のキーを押したまま B のキーを押す操作です (Command キーはスペースキーの
+両隣、Ctrl キーはキーボードの左下にあります)。
 
 ## 2. Docker を入れる
 
@@ -59,7 +64,7 @@ Docker Desktop を使います。画面つきの説明は、公式のページ�
 1. [公式のページ (英語)](https://docs.docker.com/desktop/setup/install/mac-install/)
    から、Apple シリコン (Apple silicon) 用をダウンロードする。
 2. ダウンロードしたファイルを開き、Docker のアイコンを Applications フォルダ
-   (日本語では「アプリケーション」) へドラッグして移す。
+   (日本語では「アプリケーション」) へ、クリックしたまま引きずって (ドラッグして) 移す。
 3. Applications フォルダの Docker を開き、画面の案内に従う。
 
 個人、教育、小さな会社での利用は無料です。従業員が 250 人以上か、
@@ -122,7 +127,7 @@ Windows でのログイン、実際の API キー、エージェントの起動�
 
 Windows の人は、PowerShell ではなく、Ubuntu の画面で行います。
 次のコマンドは、Docker の状態を表示するだけで、何も変えません。
-ターミナルに貼り付けて、Enter キーを押してください。
+枠の中の 2 行をまとめてコピーし、ターミナルに貼り付けて Enter キーを押してください。
 
 ```sh
 docker version --format '{{.Server.Version}}'
@@ -147,7 +152,7 @@ docker compose up --help | grep -- '--wait '
   使うなら、スタートメニューから開き、設定の `WSL integration` で、Ubuntu の連携が
   有効になっているかも確かめます。
 - Linux で `permission denied` (権限がないというエラー) と出るときは、「Linux の場合」の
-  2 を確かめ、一度ログアウトしてから、もう一度試してください。
+  2 を確かめ、パソコンから一度ログアウトして入り直してから、もう一度試してください。
 
 ---
 
