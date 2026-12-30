@@ -24,7 +24,17 @@
 }
 
 html {
+  /* Room for the sticky top bar and the focus ring when a focused element is
+     scrolled into view. Jump targets subtract it to choose where they land. */
+  --bar-room: 6.5rem;
+  scroll-padding: var(--bar-room) 0 1rem;
   background: var(--bg);
+}
+
+/* The bar sits inside that room: without this, moving the focus along its
+   links would scroll the page. */
+html:has(.topbar:focus-within) {
+  scroll-padding-top: 0;
 }
 
 body {
@@ -74,7 +84,6 @@ h3,
 }
 
 h2 {
-  scroll-margin-top: 1.5rem;
   margin: 0 0 1rem;
   font-size: clamp(1.9rem, 5vw, 3.25rem);
   letter-spacing: -0.02em;
@@ -593,7 +602,7 @@ footer {
   border-bottom: 1px solid var(--line);
   background: var(--bg);
 }
-h2 { scroll-margin-top: 5rem; }
+h2 { scroll-margin-top: calc(5rem - var(--bar-room)); }
 .wrap { max-width: 76rem; }
 .hero {
   display: grid;
@@ -652,6 +661,8 @@ h2 { scroll-margin-top: 5rem; }
 .toc a { width: 2.75rem; height: 1.75rem; }
 .toc a::after { background: var(--muted); }
 .toc.off:focus-within { opacity: 1; visibility: visible; }
+/* The page ends 5px below these links: a ring at the usual 3px is cut there. */
+footer a:focus-visible { outline-offset: 1px; }
 
 @media (min-width: 48rem) {
   .wrap { width: min(100% - 6rem, 76rem); margin-left: max(1.5rem, calc((100% - 76rem) / 2)); }
@@ -686,7 +697,7 @@ h2 { scroll-margin-top: 5rem; }
   .step { min-height: 0; padding-block: 2rem; border-bottom: 1px solid var(--line); }
 }
 
-.intro-film { scroll-margin-top: 5rem; }
+.intro-film { scroll-margin-top: calc(5rem - var(--bar-room)); }
 .intro-film video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
 .intro-film figcaption { padding: 1rem 1.25rem; border-top: 1px solid var(--line); }
 .film-play, .film-play:visited { display: flex; align-items: center; gap: 1rem; color: var(--fg); text-decoration: none; }
@@ -723,6 +734,9 @@ h2 { scroll-margin-top: 5rem; }
 .path li { margin-bottom: 0.6rem; padding-left: 0.25rem; }
 .path li::marker { color: var(--muted); font-family: var(--mono); }
 .table-wrap { margin: 1rem 0 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+/* Chromium does not scroll to a link that is only partly cut at the side, so
+   count only the middle of the table as visible: the link is then centered. */
+.table-wrap { scroll-padding-inline: 45%; }
 .table-wrap:focus-visible { outline: 3px solid var(--c-thinking); outline-offset: 3px; }
 .table-wrap table { width: 100%; border-collapse: collapse; font-size: 0.92rem; line-height: 1.55; }
 .table-wrap table.wide { min-width: 36rem; }
@@ -747,7 +761,7 @@ h2 { scroll-margin-top: 5rem; }
   padding-top: clamp(4rem, 9vw, 7rem);
 }
 .features-page h2, .feature {
-  scroll-margin-top: 9rem;
+  scroll-margin-top: calc(9rem - var(--bar-room));
 }
 .feature-top {
   display: grid;
@@ -1009,12 +1023,10 @@ h2 { scroll-margin-top: 5rem; }
 .trial-jump .badge:hover, .trial-first .badge:hover, .trial-page .badge:hover { background: var(--line); }
 .trial-cards { margin-bottom: 2rem; }
 .trial-cards p + p { margin-top: 0.75rem; }
-/* Keep a focused link and its ring clear of the sticky top bar and the edge. */
-.trial-cards a, .trial-first a, .trial-page a, .trial-page .table-wrap { scroll-margin: 8rem 0 1rem; }
 .trial-first { margin-top: 2.5rem; }
 .trial-first h2 { margin: 0; font-size: 1.5rem; }
 .trial-first p, .trial-first .actions { max-width: 46rem; margin: 0; }
-.trial-page h2 { scroll-margin-top: 8rem; }
+.trial-page h2 { scroll-margin-top: calc(8rem - var(--bar-room)); }
 .trial-page .badge { padding: 0.5rem 1.1rem; font-size: 1rem; }
 .trial-page .page-head .actions, .trial-page .path + .actions { margin-top: 1.75rem; }
 .trial-page section > h3 { margin: 2.75rem 0 1rem; font-size: 1.3rem; }
