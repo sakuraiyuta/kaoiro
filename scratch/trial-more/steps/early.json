@@ -7,7 +7,10 @@
  "steps": [
   {
    "name": "one Enter too many",
-   "type": "\r"
+   "wait": "never shown",
+   "type": "\r",
+   "soft": true,
+   "limit": 3
   },
   {
    "name": "message",
