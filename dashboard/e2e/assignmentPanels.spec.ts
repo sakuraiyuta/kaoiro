@@ -7,11 +7,12 @@ const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const catalogId = "https://github.com/sakuraiyuta/kaoiro/catalogs/panels/v2";
 
 // Twenty rows of five stages; `turn` changes the first cell and the titles.
+// The title repeats every 7 turns, so turn 40 does not read like turn 0.
 function panelOf(turn: number) {
   const first = turn % 2 ? { state: "stopped", reason: "返答待ち" }
     : { state: "done", at: "2026-12-28T01:00:00Z", source: "author" };
   const rows = range(20).map((r) => ({ key: `r${r}`, agent_id: "desk.writer",
-    title: `作業 ${r} 版 ${turn % 10}`,
+    title: `作業 ${r} 版 ${turn % 7}`,
     cells: [first, null, null, null, null] }));
   return { agent_id: "desk.lead", revision: turn + 1, title: "作業の一覧",
     text: "t", reported_at: "2026-12-30T03:00:00Z",
@@ -78,6 +79,12 @@ async function scrollToEnd(page: Page, region: Locator) {
     return region.evaluate((e) =>
       e.scrollWidth - e.clientWidth - Math.round(e.scrollLeft));
   }, { intervals: [10] }).toBeLessThanOrEqual(1);
+  // Keyboard scrolling is smooth: wait until it has stopped.
+  await expect.poll(async () => {
+    const before = await region.evaluate((e) => e.scrollLeft);
+    await page.waitForTimeout(100);
+    return before === await region.evaluate((e) => e.scrollLeft);
+  }).toBe(true);
 }
 
 for (const width of [390, 1440]) for (const locale of ["ja", "en"]) {
@@ -145,7 +152,7 @@ test("updates keep place and focus; a broken one is text", async ({ page }) => {
     change(panelOf(turn + 1));
     await page.waitForTimeout(25);
   }
-  await expect(region.locator("tbody th").first()).toHaveText("作業 0 版 0");
+  await expect(region.locator("tbody th").first()).toHaveText("作業 0 版 5");
   expect(await place()).toEqual(before);
   expect(await page.evaluate(() => (window as any).removed)).toBe(0);
 
