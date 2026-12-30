@@ -4,7 +4,16 @@ May Meta use what you send to train its AI?
   1. No
   2. Yes (you get a higher usage limit)
 
-Details (Meta's official page):
+If you choose 2, Meta's terms do not allow you to send:
+  - Sensitive or personal information
+  - Information or code that you want or have to keep
+    confidential
+Files and earlier conversations count too when an agent
+includes them in a request.
+If any such information may be sent, choose 1.
+
+Details (Meta's official pages):
 https://dev.meta.ai/docs/muse-code/subscriptions#contributor-mode
+https://dev.meta.ai/legal/terms-of-service
 
 Enter a number [1]:

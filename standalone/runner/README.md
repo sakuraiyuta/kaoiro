@@ -62,7 +62,8 @@ collect its output, but the caller still receives it.
 - `antigravity-key` replaces or removes the saved Gemini API key for
   Antigravity, asking for y and Enter before saving. It changes only the key
   file and, when the start uses the key, the two key fields and the key-mode
-  line of the completion record
+  line of the completion record. A new key never writes that line when it is
+  missing or has an earlier name; setup does
   ([Gemini API key](../../docs/reference/deployment/standalone-trial.md#gemini-api-key-for-antigravity)).
 - `check` reports through its exit code whether setup is complete. It
   writes nothing.

@@ -764,13 +764,13 @@ const folder = "/host/shared folder";
 const judgeOn = "muse-approval-judge-enabled-v4";
 const judge = "muse-approval-judge-disabled-v4";
 // And one of these two about Contributor mode.
-const trainOn = "muse-contributor-mode-on-v2";
-const train = "muse-contributor-mode-off-v2";
+const trainOn = "muse-contributor-mode-on-v3";
+const train = "muse-contributor-mode-off-v3";
 // And this one after the user accepted Antigravity's one setting.
 const dn = "antigravity-dn-consent-v2";
 // And one of these two with Antigravity, for the configured method.
-const accountRecord = "antigravity-personal-sign-in";
-const keyRecord = "antigravity-gemini-api-key";
+const accountRecord = "antigravity-personal-sign-in-v2";
+const keyRecord = "antigravity-gemini-api-key-v2";
 
 test("setup acquires nothing while the three engines are unavailable", t => {
   const { run, root, calls } = fixture(t);
@@ -1523,12 +1523,12 @@ test("a record of an earlier trial version needs setup again", linux, t => {
     ...["enabled", "disabled"].map(word => [all, [
       "manual", "codex", "antigravity", "grok", "muse",
       "muse-trust=" + folder, "antigravity-dn-consent-v1",
-      `muse-approval-judge-${word}-v2`, accountRecord]]),
+      `muse-approval-judge-${word}-v2`, "antigravity-personal-sign-in"]]),
     // The one before the API keys (issues #1870 and #1872).
     [all, ["claude-code-v2", "codex-v2", "antigravity-v2", "grok-v2",
       "muse-v2", "muse-v2-trust=" + folder, dn, plan,
       "muse-contributor-mode-off-v1", "muse-approval-judge-enabled-v3",
-      accountRecord]],
+      "antigravity-personal-sign-in"]],
   ]) {
     step("select", ...ids);
     if (ids === all) step("account-set");
@@ -1780,6 +1780,39 @@ test("key mode needs its own record, the matching path and a usable key",
     for (const args of [["check"], ["key-set"], ["key-done"]]) {
       const result = state(args);
       assert.ok(!(result.stdout + result.stderr).includes(fakeKey));
+    }
+  });
+
+test("a start refuses the earlier line of one question whose text changed",
+  linux, t => {
+    // Everything else of the setup is complete, so no other line can be the
+    // reason (issue #2153).
+    const { run, step, choice, save } = keyFixture(t);
+    const training = /lack a setting you chose/;
+    save();
+    for (const [engine, configure, lines, line, earlier, reason] of [
+      ["antigravity", "key-set", [dn, keyRecord], keyRecord,
+        "antigravity-gemini-api-key", /Gemini API key for Antigravity/],
+      ["antigravity", "account-set", [dn, accountRecord], accountRecord,
+        "antigravity-personal-sign-in", /how to sign in to Antigravity/],
+      ["muse", undefined, ["muse", museAccount, train, judge], train,
+        "muse-contributor-mode-off-v2", training],
+      ["muse", undefined, ["muse", museAccount, trainOn, judge], trainOn,
+        "muse-contributor-mode-on-v2", training],
+      ["muse", undefined, ["muse", museKey, train, judge], train,
+        "muse-contributor-mode-off-v2", training],
+    ]) {
+      step("select", engine);
+      if (configure) step(configure);
+      step("manual", ...lines);
+      const complete = read(choice);
+      run(["run"], 0, mount);
+      const old = complete.replace(line + "\n", earlier + "\n");
+      assert.notEqual(old, complete);
+      writeFileSync(choice, old);
+      assert.match(run(["run"], 78, mount), reason, lines.join());
+      writeFileSync(choice, complete);
+      run(["run"], 0, mount);
     }
   });
 

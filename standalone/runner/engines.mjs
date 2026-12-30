@@ -34,7 +34,7 @@ export const choices = [
   { name: "muse-method", engine: "muse", text: "museMethod",
     words: ["account", "key"], version: 1 },
   { name: "muse-contributor-mode", engine: "muse", text: "museTraining",
-    words: ["off", "on"], version: 2, accountOnly: true },
+    words: ["off", "on"], version: 3, accountOnly: true },
   { name: "muse-approval-judge", engine: "muse", text: "museJudge",
     words: ["enabled", "disabled"], version: 4 },
 ];
@@ -60,10 +60,11 @@ export function keyRecorded(id, lines) {
 
 // The two ways to use Antigravity here: `antigravity.auth` in the runner's
 // configuration, and the line of the completion record for each. A start
-// needs exactly the line that matches the configuration.
+// needs exactly the line that matches the configuration. Both lines stand for
+// the question that offers the two (issue #2153).
 export const antigravityMethods = {
-  "personal-sign-in": "antigravity-personal-sign-in",
-  "gemini-api-key": "antigravity-gemini-api-key",
+  "personal-sign-in": "antigravity-personal-sign-in-v2",
+  "gemini-api-key": "antigravity-gemini-api-key-v2",
 };
 
 export const engines = [
