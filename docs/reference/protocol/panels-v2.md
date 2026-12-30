@@ -8,16 +8,17 @@ description: How to read, display and write assignment panels with stage times.
 # Assignment panels
 
 [ADR-0095](../../adr/0095-assignment-panels.md) defines the scope.
-The catalog and [display row](../../../protocol/fixtures/panels-v2.json)
-are available for client development. The live write path still accepts
-only v1. The rules below specify the v2 contract.
+The server accepts assignment panels after the
+[wrapper join](channels.md#wrapper-state-sheets) negotiates
+`panel_catalog: "v2"`. See the
+[display row](../../../protocol/fixtures/panels-v2.json) for an example.
 
 ## Reading a panel
 
 Keep `panels.v1` in `client_declaration.features` and add `panels.v2` once
-the client can render every component and state here. The server starts
-recognizing `panels.v2` in step C (capability negotiation). The `drawn`
-hint still checks `panels.v1`.
+the client can render every component and state here. The `drawn` hint
+still checks `panels.v1`. A v1 client can show the complete text even
+when it cannot draw the table.
 
 Use the same [state sheet events](channels.md#read-only-panels) for
 operator and admin clients. Viewers receive no panel. Each entry in

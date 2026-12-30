@@ -72,7 +72,7 @@ defmodule KaoiroServer.StateSheetRules do
         {:ok, %{"catalog_id" => PanelCatalog.v2_id(), "panel_content" => saved}}
       end
     else
-      with :ok <- panel_input(content) do
+      with :ok <- panel_input(content, ctx.catalog) do
         {:ok, %{"catalog_id" => PanelCatalog.id(), "panel_content" => content}}
       end
     end
@@ -80,11 +80,11 @@ defmodule KaoiroServer.StateSheetRules do
 
   # Bound depth and sizes before walking arbitrary input. A later change
   # to the invisible character set must not invalidate a stored file.
-  defp panel_input(content) do
-    with :ok <- PanelCatalog.validate(content) do
+  defp panel_input(content, catalog) do
+    with :ok <- PanelCatalog.validate(content, catalog) do
       case VisibleText.empty_blanks(content) do
         ^content -> :ok
-        normalized -> PanelCatalog.validate(normalized)
+        normalized -> PanelCatalog.validate(normalized, catalog)
       end
     end
   end

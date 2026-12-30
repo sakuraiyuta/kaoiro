@@ -199,6 +199,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
       sheets? = registered == :ok and params["state_sheet"] == "v1"
       panels? = sheets? and params["panels"] == "v1"
+      catalog_v2? = panels? and params["panel_catalog"] == "v2"
 
       Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "delivery-policy")
 
@@ -245,6 +246,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
         )
         |> maybe_put_optional_field("state_sheet", if(sheets?, do: "v1"))
         |> maybe_put_optional_field("panels", if(panels?, do: "v1"))
+        |> maybe_put_optional_field("panel_catalog", if(catalog_v2?, do: "v2"))
         |> maybe_put_optional_field("operator_question_exchanges", if(exchanges?, do: "v1"))
         |> maybe_put_optional_field(
           "work_control",
@@ -274,6 +276,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
        |> assign(:delivery_binding_token, binding_token)
        |> assign(:state_sheet, sheets?)
        |> assign(:panels, panels?)
+       |> assign(:catalog_v2, catalog_v2?)
        |> assign(:operator_question_exchanges, exchanges?)
        |> assign(:operator_questions, params["operator_questions"] == "v1")
        |> assign(:work_control, params["work_control"] == "v1")

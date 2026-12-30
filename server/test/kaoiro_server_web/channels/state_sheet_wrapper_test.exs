@@ -55,6 +55,10 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
       do: assert(caps["panels"] == "v1"),
       else: refute(Map.has_key?(caps, "panels"))
 
+    if registered? and version == "v1" and panels == "v1" and extra["panel_catalog"] == "v2",
+      do: assert(caps["panel_catalog"] == "v2"),
+      else: refute(Map.has_key?(caps, "panel_catalog"))
+
     s
   end
 
@@ -92,24 +96,111 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
   @panel %{"title" => "Title", "blocks" => [%{"text" => @secret}]}
   @put %{"target" => @gap, "panel_revision" => 0, "panel_content" => @panel}
 
-  test "a valid v2 replacement cannot overwrite the v1 panel" do
-    check_legacy_panel(join_sheet(@id, "v1", true, "v1"))
+  @v2 %{"panel_catalog" => "v2"}
+  @include %{"include_panel" => true}
+  @stage %{"key" => "s", "name" => "Build"}
+  @row %{"key" => "r", "title" => "App", "agent_id" => nil, "cells" => ["done"]}
+  @table %{@panel | "blocks" => [%{"stages" => [@stage], "rows" => [@row]}]}
+  @assignments %{@put | "panel_content" => @table}
+
+  test "only the current join can enable assignments, with both v1 capabilities" do
+    for {sheet, panels} <- [{nil, "v1"}, {"v2", "v1"}, {"v1", nil}, {"v1", "v2"}] do
+      s = join_sheet(@id, sheet, true, panels, @v2)
+      reason = if sheet == "v1", do: "panel_unavailable", else: "sheet_unavailable"
+      error(s, "put_panel", @assignments, reason)
+      close(s)
+    end
+
+    for extra <- [%{}, %{"panel_catalog" => "v1"}, %{"panel_catalog" => true}] do
+      s = join_sheet(@id, "v1", true, "v1", extra)
+      error(s, "put_panel", Map.merge(@assignments, @v2), "invalid_payload")
+      error(s, @read, Map.merge(@include, @v2), "invalid_payload")
+      error(s, "put_panel", @assignments, "panel_unavailable")
+      close(s)
+    end
   end
 
-  test "a catalog in the join or request cannot enable assignment writes" do
-    check_legacy_panel(join_sheet(@id, "v1", true, "v1", %{"panel_catalog" => "v2"}))
-  end
-
-  defp check_legacy_panel(s) do
+  test "a valid v2 replacement cannot overwrite the v1 panel without negotiation" do
+    s = join_sheet(@id, "v1", true, "v1")
     assert %{"panel_revision" => 1} = ok(s, "put_panel", @put)
-    stage = %{"key" => "s", "name" => "Build"}
-    row = %{"key" => "r", "title" => "App", "agent_id" => nil, "cells" => ["done"]}
-    panel = %{@panel | "blocks" => [%{"stages" => [stage], "rows" => [row]}]}
-    assert {:ok, _} = KaoiroServer.PanelCatalog.prepare_v2(panel, nil, ~U[2026-12-30 00:00:00Z])
-    put = %{@put | "panel_content" => panel, "panel_revision" => 1}
-    error(s, "put_panel", Map.put(put, "panel_catalog", "v2"), "invalid_payload")
-    assert %{field: "blocks[0]"} = error(s, "put_panel", put, "invalid_payload")
-    assert %{"panel" => @panel, "panel_revision" => 1} = ok(s, @read, %{"include_panel" => true})
+    assert {:ok, _} = KaoiroServer.PanelCatalog.prepare_v2(@table, nil, ~U[2026-12-30 00:00:00Z])
+
+    for n <- [0, 1] do
+      params = %{@assignments | "panel_revision" => n}
+      assert error(s, "put_panel", params, "panel_unavailable") == %{}
+    end
+
+    assert %{"panel" => @panel, "panel_revision" => 1} = ok(s, @read, @include)
+  end
+
+  test "losing and regaining v2 protects the saved panel without blocking reports" do
+    s = join_sheet(@id, "v1", true, "v1", @v2)
+    assert ok(s, "put_panel", @assignments) == %{"panel_revision" => 1, "drawn" => false}
+    assert %{"panel_revision" => 1, "panel" => @table} = ok(s, @read, @include)
+    assert %{panel_revision: 1} = error(s, "put_panel", @assignments, "stale_revision")
+    close(s)
+
+    old = join_sheet(@id, "v1", true, "v1")
+    assert %{"revision" => 1} = ok(old, @write, report())
+
+    assert ok(old, @read, @include) == %{
+             "target" => @gap,
+             "revision" => 1,
+             "panel_unavailable" => true
+           }
+
+    for n <- [0, 1] do
+      params = %{@put | "panel_revision" => n}
+      assert error(old, "put_panel", params, "panel_unavailable") == %{}
+    end
+
+    close(old)
+
+    s = join_sheet(@id, "v1", true, "v1", @v2)
+    assert %{"panel_revision" => 1, "panel" => @table} = ok(s, @read, @include)
+    assert %{"panel_revision" => 2} = ok(s, "put_panel", %{@put | "panel_revision" => 1})
+    assert %{"panel" => @panel} = ok(s, @read, @include)
+  end
+
+  test "a neighbor's v2 panel leaves v1 usable and drawn still checks v1" do
+    {:ok, %{"matter" => %{"id" => target}}} =
+      Matters.request("open_matter", %{"room_id" => "lobby", "title" => "Test"})
+
+    s = join_sheet(@id, "v1", true, "v1", @v2)
+    other = join_sheet("sheet.other", "v1", true, "v1")
+    Rooms.instructed(@id, ["panels.v2"])
+    assert %{"drawn" => false} = ok(s, "put_panel", %{@assignments | "target" => target})
+    assert %{"panel_revision" => 1} = ok(other, "put_panel", %{@put | "target" => target})
+    assert %{"panel" => @panel} = ok(other, @read, @include)
+    Rooms.instructed(@id, ["panels.v1"])
+    assert %{"drawn" => true, "panel" => @table} = ok(s, @read, @include)
+  end
+
+  test "a misspelled stages field lists only the negotiated block choices" do
+    bad =
+      put_in(@assignments, ["panel_content", "blocks"], [%{"stage" => [@stage], "rows" => [@row]}])
+
+    for {extra, expected} <- [
+          {%{}, "{text}, {columns,rows} or {items}"},
+          {@v2, "{text}, {columns,rows}, {items} or {stages,rows}"}
+        ] do
+      s = join_sheet(@id, "v1", true, "v1", extra)
+
+      assert %{field: "blocks[0]", expected: ^expected} =
+               error(s, "put_panel", bad, "invalid_payload")
+
+      close(s)
+    end
+  end
+
+  test "an old channel cannot return an assignment after losing ownership" do
+    s = join_sheet(@id, "v1", true, "v1", @v2)
+    ok(s, "put_panel", @assignments)
+    ref = hold_panel_reply(s, @read, @include)
+    :ok = InterAgentReplyBasis.register(@id, self(), false, false, true)
+    :sys.resume(s.channel_pid)
+    assert_reply ref, :error, %{reason: "sheet_unavailable"} = reply
+    refute Map.has_key?(reply, "panel")
   end
 
   test "panels need both capabilities, and never accept caller routing or display hints" do
@@ -271,7 +362,7 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
   test "a full registry prevents the v1 echo and both sheet commands" do
     for n <- 1..1000, do: :ok = InterAgentReplyBasis.register("full.#{n}", self(), false)
     assert :unreported = InterAgentReplyBasis.register(@id, self(), false)
-    s = join_sheet(@id, "v1", false, "v1")
+    s = join_sheet(@id, "v1", false, "v1", @v2)
     error(s, @read, @own, "sheet_unavailable")
     error(s, @write, report(), "sheet_unavailable")
   end

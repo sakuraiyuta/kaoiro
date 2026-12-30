@@ -241,6 +241,9 @@ defmodule KaoiroServer.StateSheets do
     {catalog, input} = if kind == :panel, do: panel_request(input), else: {nil, input}
     if kind == :panel and not accessible?(rows, id, catalog), do: refuse(:panel_unavailable)
 
+    if catalog == :v1 and PanelCatalog.assignment_input?(input["panel_content"]),
+      do: refuse(:panel_unavailable)
+
     # The staged row and the final check must use the same instant.
     now = DateTime.utc_now(:microsecond)
 

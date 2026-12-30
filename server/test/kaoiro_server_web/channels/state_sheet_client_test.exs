@@ -34,9 +34,17 @@ defmodule KaoiroServerWeb.StateSheetClientTest do
     %{b: {@author, "gen", {self(), token}, DeliveryStates.incarnation(@author)}}
   end
 
-  defp client(token) do
+  defp client(token, features \\ []) do
     {:ok, socket} = connect(ClientSocket, %{"token" => token})
-    {:ok, caps, s} = join(socket, "agents:lobby", %{})
+
+    params =
+      if features == [],
+        do: %{},
+        else: %{client_declaration: %{name: "App", version: "1", features: features}}
+
+    {:ok, caps, s} = join(socket, "agents:lobby", params)
+    refute Map.has_key?(caps, :panel_catalog)
+    refute Map.has_key?(caps, "panel_catalog")
 
     if token == "view",
       do: refute(Map.has_key?(caps, :state_sheet) or Map.has_key?(caps, :panels)),
@@ -232,6 +240,67 @@ defmodule KaoiroServerWeb.StateSheetClientTest do
     assert_reply closed(s, target), :ok, %{"panels" => "unavailable", "rows" => []}
   end
 
+  defp assignment(target, revision \\ 0, rows \\ 1, width \\ 1) do
+    stages = for i <- 1..width, do: %{"key" => "s#{i}", "name" => "Stage #{i}"}
+    since = %{"state" => "done", "since" => "2025-01-02T03:04:05Z"}
+
+    items =
+      for i <- 1..rows do
+        %{
+          "key" => "r#{i}",
+          "title" => "Task #{i}",
+          "agent_id" => "app",
+          "cells" => List.duplicate(since, width)
+        }
+      end
+
+    block = %{"stages" => stages, "rows" => items}
+    content = %{"title" => @private, "blocks" => [block]}
+
+    {:panel,
+     {:v2, %{"target" => target, "panel_revision" => revision, "panel_content" => content}}}
+  end
+
+  test "both panel declarations receive complete text and the same v2 surface", %{b: b} do
+    target = open("lobby")
+    old = client("op", ["panels.v1"])
+    assert {:ok, _} = StateSheets.agent(b, assignment(target))
+    assert_push "panel_changed", %{"row" => row}
+    assert row["surface"]["createSurface"]["catalogId"] == KaoiroServer.PanelCatalog.v2_id()
+
+    assert String.split(row["text"], "\n") == [
+             ~s|Title: "#{@private}"|,
+             ~s'Assignments: Work | Agent | "Stage 1"',
+             ~s'Row 1: "Task 1" | "app" | Done 2025-01-02 03:04 UTC (author)'
+           ]
+
+    new = client("admin", ~w(panels.v1 panels.v2))
+
+    for s <- [old, new] do
+      req = live(s)
+      assert_push @snapshot, %{"request_id" => ^req, "panels" => [^row]}
+    end
+
+    {:ok, _} = Matters.request("close_matter", %{"matter_id" => target})
+    for s <- [old, new], do: assert_reply(closed(s, target), :ok, %{"panels" => [^row]})
+  end
+
+  test "a viewer declaring both catalogs gets no panels, including after reconnect", %{b: b} do
+    target = open("lobby")
+    s = client("view", ~w(panels.v1 panels.v2))
+    req = %{"version" => "0", "room_id" => "lobby", "request_id" => Rooms.new_id()}
+    assert_reply push(s, @read, req), :error, %{reason: "forbidden"}
+    assert {:ok, _} = StateSheets.agent(b, assignment(target))
+    :sys.get_state(s.channel_pid)
+    refute_push "panel_changed", _, 0
+    close(s)
+    {:ok, _} = Matters.request("close_matter", %{"matter_id" => target})
+    s = client("view", ~w(panels.v1 panels.v2))
+    assert_reply closed(s, target), :error, %{reason: "forbidden"}
+    assert_reply push(s, @read, req), :error, %{reason: "forbidden"}
+    refute_push @snapshot, _, 0
+  end
+
   test "viewer has no subscription or parsing oracle", %{b: b} do
     s = client("view")
 
@@ -255,6 +324,7 @@ defmodule KaoiroServerWeb.StateSheetClientTest do
   } do
     target = open("lobby")
     {:ok, _} = StateSheets.agent(b, report(target))
+    {:ok, _} = StateSheets.agent(b, assignment(target))
     {:ok, _} = Matters.request("close_matter", %{"matter_id" => target})
     s = client("op")
 
@@ -269,6 +339,7 @@ defmodule KaoiroServerWeb.StateSheetClientTest do
     assert_reply r, :error, %{reason: "forbidden"}
     {:ok, _} = StateSheets.agent(b, report("none:closed:" <> target))
     {:ok, _} = StateSheets.agent(b, panel("none:closed:" <> target))
+    {:ok, _} = StateSheets.agent(b, assignment("none:closed:" <> target, 1))
     :sys.get_state(s.channel_pid)
     refute_push @snapshot, _, 0
     refute_push @changed, _, 0
@@ -365,6 +436,80 @@ defmodule KaoiroServerWeb.StateSheetClientTest do
 
     assert log =~ "VisibleMarker"
     refute log =~ @private
+  end
+
+  defp escaped(bytes), do: String.duplicate("\"\\", div(bytes, 2))
+
+  # Preserve all 120 author timestamps while filling the replacement input.
+  defp full_panel({:panel, {:v2, params}}) do
+    [block] = params["panel_content"]["blocks"]
+
+    rows =
+      for row <- block["rows"] do
+        %{
+          row
+          | "title" => row["title"] <> escaped(20),
+            "agent_id" => String.duplicate("a", 256),
+            "cells" => List.duplicate("done", 6)
+        }
+      end
+
+    blocks = [%{block | "rows" => rows}, %{"text" => escaped(384)}, %{"text" => escaped(384)}]
+    panel = %{"title" => @private, "blocks" => blocks ++ [%{"text" => ""}]}
+    gap = 10_240 - byte_size(Jason.encode!(panel))
+    padding = String.duplicate("\"", div(gap, 2)) <> String.duplicate("x", rem(gap, 2))
+    full = %{panel | "blocks" => blocks ++ [%{"text" => padding}]}
+    assert byte_size(Jason.encode!(full)) == 10_240
+    {:panel, {:v2, %{params | "panel_revision" => 1, "panel_content" => full}}}
+  end
+
+  # The fixture makes 384 durable writes through the owner.
+  @tag timeout: 90_000
+  test "128 full reports and assignment panels fit the live and closed frames" do
+    target = open("lobby")
+    first = assignment(target, 0, 20, 6)
+    replacement = full_panel(first)
+    step = %{"name" => escaped(96), "note" => escaped(96), "state" => "planned"}
+
+    fields = %{
+      "reached" => escaped(768),
+      "next" => escaped(384),
+      "course" => List.duplicate(step, 7)
+    }
+
+    report = {:report, %{"target" => target, "revision" => 0, "sheet_content" => fields}}
+    ids = for i <- 1..128, do: String.pad_leading("#{i}", 256, "a")
+
+    for id <- ids do
+      AgentDirectory.record(id, "example", escaped(256))
+      {_, token} = DeliveryStates.bind_resync(id, "gen", self())
+      b = {id, "gen", {self(), token}, DeliveryStates.incarnation(id)}
+      assert {:ok, %{revision: 1}} = StateSheets.agent(b, report)
+      assert {:ok, %{panel_revision: 1}} = StateSheets.agent(b, first)
+      assert {:ok, %{panel_revision: 2}} = StateSheets.agent(b, replacement)
+    end
+
+    s = client("op")
+    req = live(s)
+
+    assert_push @snapshot,
+                %{"request_id" => ^req, "target" => ^target} = snapshot,
+                TestTimeouts.store_step()
+
+    for key <- ~w(rows panels) do
+      assert Enum.sort(Enum.map(snapshot[key], & &1["agent_id"])) == Enum.sort(ids)
+    end
+
+    for panel <- snapshot["panels"] do
+      assert panel["revision"] == 2
+      assert length(Regex.scan(~r/2025-01-02 03:04 UTC \(author\)/, panel["text"])) == 120
+    end
+
+    {:ok, _} = Matters.request("close_matter", %{"matter_id" => target})
+    assert_reply closed(s, target), :ok, response, TestTimeouts.store_step()
+    assert response == Map.delete(snapshot, "request_id")
+    assert TransportLimits.push_frame_bytes("agents:lobby", @snapshot, snapshot) <= 7_998_976
+    assert TransportLimits.reply_frame_bytes("agents:lobby", response) <= 7_998_976
   end
 
   # Valid files cannot reach this boundary. Replace the queued reply with

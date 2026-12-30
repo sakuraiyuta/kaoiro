@@ -37,7 +37,7 @@ defmodule KaoiroServerWeb.SheetAgentEvents do
       true ->
         case parse(kind, Map.delete(payload, "version")) do
           {:ok, command} ->
-            enqueue(socket, owner, kind, command)
+            enqueue(socket, owner, kind, negotiate(command, socket.assigns.catalog_v2))
 
           {:error, field} ->
             {:reply, {:error, Map.put(SheetEvents.error(:invalid_payload), :field, field)},
@@ -45,6 +45,11 @@ defmodule KaoiroServerWeb.SheetAgentEvents do
         end
     end
   end
+
+  defp negotiate({kind, value}, true) when kind in [:panel, :with_panel],
+    do: {kind, {:v2, value}}
+
+  defp negotiate(command, _), do: command
 
   defp parse(:read, params) do
     cond do

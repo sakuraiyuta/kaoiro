@@ -1,7 +1,7 @@
 ---
 title: Channels and directional messages
 status: accepted
-last_updated: 2026-12-29
+last_updated: 2026-12-30
 description: Wrapper/server/client/runner channel events by direction, and the client's Phoenix Channels transport contract.
 ---
 
@@ -291,11 +291,12 @@ instead of `row` and `removed`, invalidate just those panels until a new
 baseline.
 Reset both lists together on sheet reset, logout or loss of access.
 
-Check the [v1 catalog and examples](../../adr/0093-read-only-panels.md)
-before rendering a surface. Reject extra keys, other catalogs and any
-deviation from the exact root and ordered leaf references. Use the text
-on mismatch. Never interpret markup, fetch a catalog or share the
-surface context between rows or revisions.
+Check each surface against its `catalogId` before rendering it. Use the
+[v1 catalog](../../adr/0093-read-only-panels.md) or the
+[v2 assignment catalog](panels-v2.md). Reject extra keys and deviations
+from the exact root and ordered leaf references. Use the complete `text`
+for an unsupported catalog or invalid surface. Never interpret markup,
+fetch a catalog or share the surface context between rows or revisions.
 
 ### Wrapper state sheets
 
@@ -320,6 +321,25 @@ current join. Without state sheets the server returns `sheet_unavailable`.
 With sheets but no panel support it returns `panel_unavailable` for
 `put_panel` and for `sheet_target` with an `include_panel` key.
 
+For [assignments](panels-v2.md), also declare `panel_catalog: "v2"`.
+The server echoes it only on successful registration with both v1
+capabilities and that exact declaration. Check the echo on every join.
+Older servers ignore the extra declaration. A request body cannot add
+or change the catalog. If the first join lacked v2, keep using v1 until
+restart. If a later join loses v2, stop sending assignments.
+
+- Without v2, the server refuses assignment input and any replacement
+  of the author's own v2 panel with `panel_unavailable` before comparing
+  revisions. On a read with `include_panel: true` that saved v2 panel
+  adds only `panel_unavailable: true` to the report result. Other
+  authors can still use their own v1 panels in the same file.
+- With v2, a panel containing assignments uses v2. A replacement with
+  only v1 blocks returns to v1 and its 3,072-byte limit. Both use the
+  same panel revision. Author reads return the input form, including
+  `since` for author times and plain states for server times.
+
+The following rules apply to both catalogs.
+
 - Add `include_panel: true` to `sheet_target` for `panel_revision` and
   `panel` (0 and null if absent) plus `drawn`. A panel file failure adds
   only `panel_unavailable: true` to the regular report result instead.
@@ -331,7 +351,8 @@ With sheets but no panel support it returns `panel_unavailable` for
   and can include the `expected` shape. Read back with `include_panel`
   after a stale, busy or unconfirmed save. Never retarget automatically.
 - `drawn` is advice from the last recorded instruction for the fixed room
-  (`panels.v1`). Unknown or expired means false. It never conditions a save.
+  (`panels.v1`). True does not guarantee assignment rendering. Unknown
+  or expired means false. It never conditions a save.
 - The wrapper serializes all three requests per join. Up to four wait
   behind the active one. Further calls return `sheet_busy`. A queued write
   cancelled or disconnected before transmission returns `sheet_not_saved`.
@@ -378,12 +399,12 @@ Send only public product metadata. Older servers may log the join parameters.
 - Missing or non-array features mean none. Keep each known name once, in
   vocabulary order, if it matches a string in the first 16 positions.
   Other entries still consume positions. Plain text is implicit.
-- `panels.v1` is the only known name. The client shows an operator the
-  panels of the current room and draws every part of parts list version 1
-  ([issue #2094](https://github.com/sakuraiyuta/kaoiro/issues/2094)).
-  Fallback: a client that has the panel frame but not that parts list shows
-  the same content as text, and one without the frame shows nothing. Neither
-  declares it. A new part or meaning is `panels.v2`. Declaring both is fine.
+- The known names in order are `panels.v1` and `panels.v2`. Declare each
+  catalog the client can render in full for the operator's current room.
+  Keep the v1 declaration when adding [v2](panels-v2.md). A client with
+  only a frame for a catalog shows its text. One without a panel frame
+  shows nothing. Neither declares that catalog. Declarations never grant
+  access or change the join reply.
 - For each accepted `instruction` the server remembers what its sender
   declared, to answer one question from an agent
   ([contract](../inter-agent/rooms.md#what-the-operators-client-draws)).

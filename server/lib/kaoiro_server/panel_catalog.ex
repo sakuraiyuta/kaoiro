@@ -14,8 +14,9 @@ defmodule KaoiroServer.PanelCatalog do
 
   def v2_id, do: "https://github.com/sakuraiyuta/kaoiro/catalogs/panels/v2"
 
-  def validate(panel) do
-    with :ok <- shape(panel, :v1), do: budget(panel, 3072)
+  # Basic panels keep the v1 rules even when the author can also use assignments.
+  def validate(panel, catalog \\ :v1) do
+    with :ok <- shape(panel, {:basic, catalog}), do: budget(panel, 3072)
   end
 
   @doc """
@@ -79,7 +80,9 @@ defmodule KaoiroServer.PanelCatalog do
          :ok <- count(blocks, "blocks", 1, @max_blocks),
          :ok <- each(blocks, "blocks", &check_block(&1, &2, mode)),
          :ok <- unique(blocks) do
-      if mode == :v1 or assignments?(blocks), do: :ok, else: invalid("blocks", "one Assignments")
+      if match?({:basic, _}, mode) or assignments?(blocks),
+        do: :ok,
+        else: invalid("blocks", "one Assignments")
     end
   end
 
@@ -87,7 +90,7 @@ defmodule KaoiroServer.PanelCatalog do
   defp assignments?(blocks), do: Enum.any?(blocks, &match?(%{"stages" => _}, &1))
 
   defp check_block(%{"stages" => stages, "rows" => rows} = b, path, mode)
-       when mode != :v1 and map_size(b) == 2 do
+       when mode in [:input, :stored] and map_size(b) == 2 do
     with :ok <- count(stages, path <> ".stages", 1, 6),
          :ok <- count(rows, path <> ".rows", 1, 20),
          :ok <- each(stages, path <> ".stages", &stage/2),
@@ -192,7 +195,7 @@ defmodule KaoiroServer.PanelCatalog do
     end
   end
 
-  defp block(_, path, :input),
+  defp block(_, path, mode) when mode in [:input, {:basic, :v2}],
     do: invalid(path, "{text}, {columns,rows}, {items} or {stages,rows}")
 
   defp block(_, path, _), do: invalid(path, "{text}, {columns,rows} or {items}")

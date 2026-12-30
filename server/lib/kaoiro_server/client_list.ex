@@ -6,7 +6,7 @@ defmodule KaoiroServer.ClientList do
   require Logger
 
   @registry __MODULE__.Registry
-  @vocabulary ["panels.v1"]
+  @vocabulary ["panels.v1", "panels.v2"]
   @label ~r/\A[A-Za-z0-9][A-Za-z0-9._+-]{0,63}\z/
 
   @doc """

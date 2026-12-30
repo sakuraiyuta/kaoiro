@@ -80,6 +80,18 @@ defmodule KaoiroServerWeb.ClientListTest do
     assert ClientList.features(values, ~w(a b c)) == ~w(a b)
   end
 
+  test "panel declarations are independent, bounded and in vocabulary order" do
+    for {input, expected} <- [
+          {~w(panels.v2 panels.v1 panels.v2), ~w(panels.v1 panels.v2)},
+          {List.duplicate("x", 15) ++ ~w(panels.v2 panels.v1), ["panels.v2"]},
+          {List.duplicate("x", 16) ++ ["panels.v2"], []}
+        ] do
+      s = lobby(%{client_declaration: %{@product | features: input}})
+      assert list(s) == [row(%{@product | features: expected}, true)]
+      close(s)
+    end
+  end
+
   test "each connection sees its own row first, only with a live operator role" do
     admin = lobby(%{}, client("admin"))
     op = lobby(@named)
