@@ -67,7 +67,14 @@ documents the operator-approved placement of that release's note.
 6. Land the note on develop, then plan the tag again on that commit and create
    it there. The note names the tag and the previous release; it does not
    record its own commit SHA, which is only known after the note is committed.
-   Read the commit from the tag.
+   Read the commit from the tag. Check that `plan` found the note and validated
+   its links before creating the tag.
+
+Use inline Markdown links or reference definitions for repository files and
+headings. Write paths relative to the note, with an optional `#heading`.
+GitHub publication rewrites these destinations at the tag. HTTP(S) URLs pass
+through verbatim. Keep link markup out of HTML (`<a>`, `<img>`) and omit the
+literal `](` sequence inside code examples in release notes.
 
 What is only known after the release (the deployment date and times, results
 on the operator's hosts) stays in the production run record outside the

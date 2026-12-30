@@ -1,21 +1,69 @@
 #!/usr/bin/env node
-// Plans the next schema-2 release tag. Reads only: it never creates a tag,
+// Plans schema-2 release tags and renders their notes. Reads only: no tags,
 // pushes or fetches (docs/plans/issue-709-release-reduction.md section 3.3).
 import { execChildSync } from "./child-process-environment.mjs";
-import { dirname } from "node:path";
+import { dirname, posix } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { BUILD_REPOSITORY_ID, formatLandingVersion, validateReleaseRecord } from "./build-identity.mjs";
+import { BUILD_REPOSITORY_ID, formatLandingVersion, parseLandingVersion,
+  validateReleaseRecord } from "./build-identity.mjs";
 
 const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const SHA = /^[0-9a-f]{40}$/;
 const CALVER_TAG = /^v\d{4}\.\d{2}\.\d{2}\./;
+const REGULAR_BLOB = /^100(?:644|755) blob /;
+// A destination can follow the opening parenthesis or definition on
+// the next line. Match only the destination and its leading syntax.
+const LINK = /(\]\(|^ {0,3}\[[^\]\r\n]+\]:)([ \t]*(?:\r?\n[ \t]*)?)([^\s)]*)/gm;
 
-function git(args, cwd) {
-  return execChildSync("git", "git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 15_000 }).trim();
+function git(args, cwd, raw = false) {
+  const result = execChildSync("git", "git", args, {
+    cwd, stdio: ["ignore", "pipe", "pipe"], timeout: 15_000,
+  });
+  return raw ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
+    .decode(result) : result.toString("utf8").trim();
 }
 
 function refuse(message) {
   throw new Error(`release tag refused: ${message}`);
+}
+
+function requireCommit(cwd, revision) {
+  if (!SHA.test(revision) || git(
+    ["rev-parse", "--verify", `${revision}^{commit}`], cwd) !== revision) {
+    refuse("revision must be a full 40-hex commit in this checkout");
+  }
+}
+
+export function renderNote(text, { repo, tag, files }) {
+  const note = `docs/release/${tag}.md`;
+  return text.replace(LINK, (match, lead, gap, dest, offset) => {
+    if (/^https?:\/\//i.test(dest)) return match;
+    const [, path, fragment = ""] = /^([\w./-]*)(#[^\s()]+)?$/.exec(dest) ?? [];
+    const line = text.slice(0, offset + lead.length + gap.length)
+      .split("\n").length;
+    const where = `${note}:${line} at ${tag}`;
+    if (path === undefined || path.startsWith("/") || (!path && !fragment) ||
+        (lead === "](" && !/^\s*\)/.test(text.slice(offset + match.length)))) {
+      refuse(`${where}: unsupported link destination ${JSON.stringify(dest)}`);
+    }
+    const target = path ? posix.join(posix.dirname(note), path) : note;
+    if (!files.has(target)) refuse(`${where}: no such file: ${target}`);
+    if (!repo) return match;
+    const base = `https://github.com/${repo}/blob/${tag}`;
+    return `${lead}${gap}${base}/${target}${fragment}`;
+  });
+}
+
+function renderNoteAt(cwd, revision, tag, repo) {
+  const note = `docs/release/${tag}.md`;
+  const entry = git(["ls-tree", "--full-tree", revision, "--", note], cwd);
+  if (!entry) return undefined;
+  if (!REGULAR_BLOB.test(entry)) refuse(`${note} is not a file at ${tag}`);
+  const tree = git(["ls-tree", "-rz", "--full-tree", revision], cwd, true);
+  const files = new Set(tree.split("\0").filter((row) => REGULAR_BLOB.test(row))
+    .map((row) => row.slice(row.indexOf("\t") + 1)));
+  return renderNote(git(["show", `${revision}:${note}`], cwd, true),
+    { repo, tag, files });
 }
 
 /** Returns `{ name, record, commands }` for the next release tag of `revision`
@@ -25,9 +73,7 @@ export function planReleaseTag(cwd = repoRoot, { revision, day = new Date().toIS
   if (git(["status", "--porcelain"], cwd) !== "") refuse("the checkout is dirty");
   const head = git(["rev-parse", "HEAD"], cwd);
   const target = revision ?? head;
-  if (!SHA.test(target) || git(["rev-parse", "--verify", `${target}^{commit}`], cwd) !== target) {
-    refuse("revision must be a full 40-hex commit in this checkout");
-  }
+  requireCommit(cwd, target);
   // The claim is checked by its canonical name, whatever it points at, as the
   // reader does; an unreadable namespace makes git() throw and refuses.
   if (git(["for-each-ref", "--format=%(objectname)", `refs/tags/identity/landing/${target}`], cwd) !== "") {
@@ -61,7 +107,23 @@ export function planReleaseTag(cwd = repoRoot, { revision, day = new Date().toIS
 
 function main() {
   const [action, ...args] = process.argv.slice(2);
-  if (action !== "plan") throw new Error("usage: release-tag.mjs plan [--revision <40-hex>] [--day YYYY-MM-DD] [--repo <dir>]");
+  if (action === "render-note") {
+    const [repo, tag, revision] = args;
+    if (args.length !== 3 || !/^[\w.-]+\/[\w.-]+$/.test(repo) ||
+        !tag.startsWith("v") || !parseLandingVersion(tag.slice(1))) {
+      refuse("usage: release-tag.mjs render-note <owner/repo> <tag> <commit>");
+    }
+    const cwd = process.cwd();
+    requireCommit(cwd, revision);
+    const note = renderNoteAt(cwd, revision, tag, repo);
+    if (note === undefined) refuse(`docs/release/${tag}.md is missing`);
+    process.stdout.write(note);
+    return;
+  }
+  if (action !== "plan") {
+    throw new Error("usage: release-tag.mjs plan [--revision <40-hex>] " +
+      "[--day YYYY-MM-DD] [--repo <dir>]");
+  }
   let cwd = repoRoot;
   const options = {};
   for (let i = 0; i < args.length; i++) {
@@ -74,6 +136,10 @@ function main() {
     i++;
   }
   const plan = planReleaseTag(cwd, options);
+  if (renderNoteAt(cwd, plan.record.revision, plan.name) === undefined) {
+    process.stderr.write(`docs/release/${plan.name}.md is missing at the ` +
+      "planned commit; links were not checked.\n");
+  }
   process.stdout.write([
     `tag: ${plan.name}`,
     `record: ${JSON.stringify(plan.record)}`,

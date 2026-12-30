@@ -46,14 +46,15 @@ jobs:
           object=$(git rev-parse --verify "$ref^{tag}")
           revision=$(git rev-parse --verify "$ref^{commit}")
           git merge-base --is-ancestor "$revision" "$GITHUB_SHA"
+          out="$RUNNER_TEMP/runner-release"
+          mkdir -p "$out/assets"
+          node scripts/release-tag.mjs render-note "$GITHUB_REPOSITORY" \
+            "$TAG" "$revision" > "$out/notes.md"
           git checkout --detach "$revision"
           note="docs/release/$TAG.md"
           test -f "$note" && test ! -L "$note" ||
             { echo 'Release note missing or not a regular file' >&2; exit 1; }
           pnpm install --frozen-lockfile
-          out="$RUNNER_TEMP/runner-release"
-          mkdir -p "$out/assets"
-          cp -- "$note" "$out/notes.md"
           for target in linux-x64 darwin-arm64; do
             scripts/build-runner-tarball.sh --require-tagged \
               --target "$target" --out "$RUNNER_TEMP"

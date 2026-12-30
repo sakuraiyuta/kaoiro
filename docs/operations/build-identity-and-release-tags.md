@@ -63,6 +63,8 @@ node scripts/release-tag.mjs plan [--revision <40-hex>] [--day YYYY-MM-DD]
 ```
 
 `N` is one more than the highest number among origin's tags of that UTC day.
+`plan` checks the destinations in the planned commit's release note and
+reports when the note is absent. Before tagging, confirm the note is present.
 A local-only tag of the same name on another commit makes the printed
 `git tag` fail rather than create a second tag; remove the stray local tag
 after checking it.
@@ -105,6 +107,10 @@ On the repository's `develop` branch, the release operator dispatches
 The workflow builds Linux x64 and Darwin arm64 sequentially at the tagged
 commit. Its read-only build job passes the two archives, their SHA-256
 sidecars, and the tagged release note to the publishing job in the same run.
+The build rewrites the note's relative destinations to tag-pinned URLs. An
+unsupported destination or a missing target file stops the build before a
+draft is created. Fix a bad note or a missing file in a new commit and tag.
+For a renderer bug, fix the renderer on `develop` and retry the same tag.
 The publishing job uses its repository-scoped Actions token. The workflow
 invocation does not authorize production downtime.
 

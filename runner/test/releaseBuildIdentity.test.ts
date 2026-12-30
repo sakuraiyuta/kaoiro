@@ -201,6 +201,63 @@ describe("frozen release identity", () => {
 });
 
 describe("release-tag.mjs plan", () => {
+  const tag = "v2026.10.22.1";
+  const note = `docs/release/${tag}.md`;
+  const run = (...args: string[]) => spawnSync(process.execPath,
+    [join(root, "scripts/release-tag.mjs"), ...args],
+    { cwd: repo, encoding: "utf8" });
+  const plan = (revision: string) => run("plan", "--repo", repo, "--day", day,
+    "--revision", revision);
+  const render = (revision: string) => run("render-note", "owner/project",
+    tag, revision);
+
+  function commitNote(body: string) {
+    mkdirSync(join(repo, "docs/release"), { recursive: true });
+    writeFileSync(join(repo, note), body);
+    git(["add", "--", note]);
+    git(["commit", "-qm", "release note"]);
+    return git(["rev-parse", "HEAD"]);
+  }
+
+  it("checks the planned commit and renders only note destinations", () => {
+    withOrigin();
+    const noNote = plan(revision);
+    expect(noNote.status).toBe(0);
+    expect(noNote.stderr).toMatch(/is missing.*links were not checked/);
+
+    const before = "[Guide](\n  ../guide.md#setup) [Here](#details)\n\n" +
+      "[Ref][guide] [Direct](../guide.md) [Site](https://example.com)\n\n" +
+      "[guide]:\n  ../guide.md\n\n## Details\n\n";
+    const missing = commitNote(before);
+    writeFileSync(join(repo, "docs/guide.md"), "## Setup\n");
+    git(["add", "docs/guide.md"]);
+    git(["commit", "-qm", "guide"]);
+    const ready = git(["rev-parse", "HEAD"]);
+    expect(plan(ready)).toMatchObject({ status: 0, stderr: "" });
+
+    const blob = `https://github.com/owner/project/blob/${tag}/docs`;
+    expect(render(ready)).toMatchObject({ status: 0, stderr: "", stdout:
+      `[Guide](\n  ${blob}/guide.md#setup) ` +
+      `[Here](${blob}/release/${tag}.md#details)\n\n` +
+      `[Ref][guide] [Direct](${blob}/guide.md) ` +
+      "[Site](https://example.com)\n\n" +
+      `[guide]:\n  ${blob}/guide.md\n\n## Details\n\n`,
+    });
+    expect(readFileSync(join(repo, note), "utf8")).toBe(before);
+    for (const result of [plan(missing), render(missing)]) {
+      expect(result).toMatchObject({ status: 78, stdout: "" });
+      expect(result.stderr).toContain(`${note}:2 at ${tag}: no such file`);
+    }
+  });
+
+  it.each(["../../../source", "<../../source>"])(
+    "refuses a note link to %s", (dest) => {
+      const result = render(commitNote(`[Link](${dest})\n`));
+      expect(result).toMatchObject({ status: 78, stdout: "" });
+      expect(result.stderr).toContain(`${note}:1 at ${tag}`);
+    },
+  );
+
   it("numbers after the highest origin tag of the day and ignores malformed numbers", () => {
     withOrigin();
     for (const [n, message] of [["1", "a"], ["2", "b"], ["10", "c"]] as const) {

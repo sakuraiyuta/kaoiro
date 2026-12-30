@@ -11,6 +11,13 @@ WORKFLOWS = Path(__file__).resolve().parents[2] / ".github/workflows"
 TRIAL = (WORKFLOWS / "publish-trial.yml").read_text()
 RUNNER = (WORKFLOWS / "publish-runner.yml").read_text()
 FILES = ("kaoiro-trial", "compose.yaml", "kaoiro-trial-windows.cmd")
+RENDER_NOTE = (
+    'node scripts/release-tag.mjs render-note "$GITHUB_REPOSITORY" \\\n'
+    '            "$TAG" "$revision" > "$out/notes.md"'
+)
+CHECKOUT_TAG = 'git checkout --detach "$revision"'
+COPY_NOTE = 'cp -- "$note" "$out/notes.md"'
+NOTE_PROBLEM = "the build must render notes before checking out the tag"
 
 
 def problems(trial, runner):
@@ -31,6 +38,10 @@ def problems(trial, runner):
         found.append("decide-latest has no fixed concurrency group")
     if "--latest=false" not in runner or "-f make_latest=false" not in runner:
         found.append("publish-runner.yml does not keep both false flags")
+    before_checkout, checkout, _ = runner.partition(CHECKOUT_TAG)
+    if (not checkout or RENDER_NOTE not in before_checkout or
+            COPY_NOTE in runner):
+        found.append(NOTE_PROBLEM)
     return found
 
 
@@ -52,6 +63,12 @@ class PublishTrialWorkflowTests(unittest.TestCase):
                 self.assertIn(old, TRIAL)
                 self.assertTrue(problems(TRIAL.replace(old, new, 1), RUNNER))
         self.assertTrue(problems(TRIAL, RUNNER.replace("--latest=false", "")))
+        late = RUNNER.replace(RENDER_NOTE, "").replace(
+            CHECKOUT_TAG, CHECKOUT_TAG + "\n          " + RENDER_NOTE)
+        self.assertIn(NOTE_PROBLEM, problems(TRIAL, late))
+        copied = RUNNER.replace(CHECKOUT_TAG,
+                                CHECKOUT_TAG + "\n          " + COPY_NOTE)
+        self.assertIn(NOTE_PROBLEM, problems(TRIAL, copied))
 
 
 if __name__ == "__main__":
