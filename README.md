@@ -121,17 +121,19 @@ screenshots show the Japanese interface.
 
 ## Try it on one computer
 
-The trial runs kaoiro inside one computer, yours. If you do not like it, one
-command removes it. What you ask, and the contents of the files that an agent
-reads, are sent to the company of the engine you use.
+In the trial, kaoiro itself runs inside one computer, yours. If you do not like
+it, one command removes it. The agents connect to outside services, such as the
+company of the engine you use. What you ask, and the contents of files that they
+read, can be sent there.
 
 You need:
 
 - a Mac with Apple silicon, a Linux x64 computer, or a Windows x64 computer
   with WSL 2
 - Docker
-- an account or an API key for at least one of Claude Code, Codex, Antigravity,
-  Grok and Muse Code. With an API key, the company bills you for what you use
+- an account or an API key that your engine accepts (at least one of Claude Code,
+  Codex, Antigravity, Grok and Muse Code). Some need a paid plan, and some bill
+  you for what you use. The manual lists what each engine accepts
 
 Read [Points to note](docs/operations/trial-manual/en/cautions.md), then follow
 the [trial manual](docs/operations/trial-manual/en/README.md)
