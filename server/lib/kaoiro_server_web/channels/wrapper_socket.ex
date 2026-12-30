@@ -7,6 +7,7 @@ defmodule KaoiroServerWeb.WrapperSocket do
   """
 
   use Phoenix.Socket
+  use KaoiroServerWeb.Undecodable
 
   channel "wrapper:*", KaoiroServerWeb.WrapperChannel
 

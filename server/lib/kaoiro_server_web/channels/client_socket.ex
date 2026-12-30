@@ -36,6 +36,7 @@ defmodule KaoiroServerWeb.ClientSocket do
   """
 
   use Phoenix.Socket
+  use KaoiroServerWeb.Undecodable
 
   alias KaoiroServer.Auth
   alias KaoiroServer.DeviceAccessToken
