@@ -5,13 +5,19 @@ defmodule KaoiroServerWeb.Undecodable do
   # Phoenix re-raises decoder failures from its bounded worker. Tag only
   # this step so the transport still propagates unrelated dispatch errors.
   def decode!(serializer, raw, opts) do
-    case serializer.decode!(raw, opts) do
-      %{topic: topic, event: event} = msg when is_binary(topic) and is_binary(event) -> msg
-      _ -> throw({__MODULE__, nil})
+    msg = serializer.decode!(raw, opts)
+
+    if is_binary(msg.topic) and is_binary(msg.event) and
+         Enum.all?([msg.topic, msg.event, msg.ref, msg.join_ref], &valid_text?/1) do
+      msg
+    else
+      throw({__MODULE__, nil})
     end
   rescue
     error -> throw({__MODULE__, position(error)})
   end
+
+  defp valid_text?(value), do: not is_binary(value) or String.valid?(value)
 
   defp position(%Jason.DecodeError{position: position}), do: position
   defp position(_error), do: nil

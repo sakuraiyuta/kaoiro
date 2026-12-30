@@ -15,11 +15,11 @@ Channel event names and contents. Topics are `wrapper:<agent_id>` for wrappers a
 Before sending JSON, wrappers and runners replace each unpaired UTF-16
 surrogate in a key or value with U+FFFD. Valid pairs, literal backslashes
 and binary frames are unchanged. On all three sockets, Phoenix V1 and V2
-decoder errors and non-string topics or events cause the server to drop
-only that frame without replying. The connection and channel joins remain
-open. The server logs one line with the socket type, byte count, error
-position if known and a single joined topic if available. It omits the
-frame contents. Transport size and parser memory limits still apply.
+decoder errors and invalid header text (including invalid UTF-8) cause
+the server to drop only that frame without replying. The connection and
+channel joins remain open. The server logs one line with the socket type,
+byte count, error position if known and a single joined topic if available.
+It omits the frame contents. Transport size and parser memory limits still apply.
 
 An inbound name or payload shape that no clause accepts replies `{reason: "unknown_event"}`, runs nothing, and keeps the channel joined (agents: `missing_agent_id` for a non-map payload, which logs nothing). Each push that reaches the last clause logs the bounded event name at debug level for viewers on `agents:lobby` and warning level otherwise. The message omits the payload. There is no rate limit ([issue #146](https://github.com/sakuraiyuta/kaoiro/issues/146)).
 
