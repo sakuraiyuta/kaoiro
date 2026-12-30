@@ -491,16 +491,24 @@ To replace or remove the key without repeating setup, stop the runner and
 use the one-off setup service with the Compose arguments
 `run --rm --no-deps setup antigravity-key`, as for
 [sign-in outside the wizard](#sign-in-outside-the-wizard). It never clears the
-other answers. When Antigravity is set to sign in with the Google account, or
-is not selected, it changes only the key file and says that the key is not
-used. When the start uses the key, it first removes only the key-mode line
-of the completion record and the two key fields, then saves or removes the
-file, and sets the fields and the line again last. When the key is configured
-but its line is missing or has an earlier name, a new key changes only the
-file: only setup, which asks the question, writes the line. An interrupted
-change can leave key mode incomplete, but never complete with another engine's
-answer missing. In these cases, or after the key is removed, the next start asks
-for setup again. It exits with code 78 and changes nothing when no key is saved.
+other answers. When Antigravity is set to sign in with the Google account, is
+not selected or has no method set, it changes only the key file and says that
+the key is not used. When the start uses the key, it first removes only the
+key-mode line of the completion record and the two key fields, then saves or
+removes the file, and after a save sets the fields and the line again last.
+
+When the key is configured but the key-mode line is not the only current method
+line of the record, or there is no record, a new key changes only the file: only
+setup, which asks the question, writes the line. Removing the key then still
+clears the two key fields. An interrupted change can leave key mode incomplete,
+but never complete with another engine's answer missing. In these cases, or
+after a configured key is removed, the next start asks for setup again.
+
+Before it looks at the key file, it reads the configuration and, when the key is
+configured, the record. It exits with code 1 when it cannot read the
+configuration, or when a record that it reads is not a regular file of this user
+with one link and mode `0600`. A missing record does not stop it. After that it
+exits with code 78 when no key is saved. None of these exits changes anything.
 
 Removing the key unlinks the file only. It does not revoke the key at Google
 or erase copies, such as volume backups. Revoke a key you no longer use.
@@ -665,11 +673,13 @@ startup requires that the configuration agrees with it:
 | `antigravity-personal-sign-in-v2` | `personal-sign-in` | Absent |
 | `antigravity-gemini-api-key-v2` | `gemini-api-key` | The fixed key file, which must be usable |
 
-No line, both lines, a line with an earlier name, another method or any
-disagreement exits with code 78 and setup asks again. In key mode an unexpected
-type, owner or mode of the key file exits with 1. The wizard writes the line in
-the same replacement as the others, after it has checked the configuration and,
-for the key, the file.
+The record must hold exactly one of these two lines, the one that agrees with
+the configuration. Otherwise startup exits with code 78 and setup asks again. A
+line with an earlier name, such as `antigravity-gemini-api-key`, counts as
+neither: alone it is not enough, and next to the right line it changes nothing.
+In key mode an unexpected type, owner, mode or link count of the key file exits
+with 1. The wizard writes the line in the same replacement as the others, after
+it has checked the configuration and, for the key, the file.
 
 With Muse Code the record also holds `muse-v3-trust=` and the exact host path that
 the user trusted. Startup compares it with `KAOIRO_TRIAL_HOST_FOLDER` as a

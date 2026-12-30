@@ -61,9 +61,10 @@ collect its output, but the caller still receives it.
   [keeps one of them](../../docs/reference/deployment/standalone-trial.md#one-method-of-codex-grok-and-muse-code).
 - `antigravity-key` replaces or removes the saved Gemini API key for
   Antigravity, asking for y and Enter before saving. It changes only the key
-  file and, when the start uses the key, the two key fields and the key-mode
-  line of the completion record. A new key never writes that line when it is
-  missing or has an earlier name; setup does
+  file and, when the key is configured, the two key fields and the key-mode
+  line of the completion record. Unless that line is the only current method
+  line of the record, a new key changes only the file, and the next start asks
+  for setup
   ([Gemini API key](../../docs/reference/deployment/standalone-trial.md#gemini-api-key-for-antigravity)).
 - `check` reports through its exit code whether setup is complete. It
   writes nothing.
