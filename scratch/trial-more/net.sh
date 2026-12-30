@@ -38,6 +38,8 @@ case $2 in
     see yes api.x.ai 443 before
     rule -I DOCKER-USER -m conntrack --ctstate NEW -i br+ ! -o br+ \
       -j REJECT || code=1
+    rule -I DOCKER-USER -m conntrack --ctstate NEW -i br+ ! -o br+ \
+      -j LOG --log-prefix 'TRIAL-OUT '
     for host in api.openai.com chatgpt.com api.x.ai graph.meta.ai \
       registry.npmjs.org
     do see no "$host" 443 after; done
@@ -62,7 +64,16 @@ case $2 in
   open) rule -F DOCKER-USER; see yes api.openai.com 443 after ;;
   count) ;;
 esac
-[ "$2" = count ] || "$table" -Z DOCKER-USER
+if [ "$2" = count ]; then
+  # Where the containers wanted to go since the last change of the rules.
+  dmesg | grep 'TRIAL-' | awk '/TRIAL-MARK/ { n = 0 } /TRIAL-OUT/ { row[n++] = $0 }
+    END { for (i = 0; i < n; i++) print row[i] }' |
+    sed 's/.* DST=\([^ ]*\).* PROTO=\([^ ]*\).* DPT=\([0-9]*\).*/     to \1 \2 \3/' |
+    sort | uniq -c
+else
+  "$table" -Z DOCKER-USER
+  echo TRIAL-MARK > /dev/kmsg
+fi
 "$table" -nvxL DOCKER-USER
 echo "NET-$2 $code"
 exit "$code"
