@@ -73,8 +73,9 @@ documents the operator-approved placement of that release's note.
 Use inline Markdown links or reference definitions for repository files and
 headings. Write paths relative to the note, with an optional `#heading`.
 GitHub publication rewrites these destinations at the tag and preserves
-absolute HTTP(S) URLs. Write images inline with absolute URLs. Keep link
-markup out of HTML and omit the literal `](` sequence inside code examples.
+absolute HTTP(S) URLs. Use absolute URLs for images and links to PNG, JPG,
+JPEG, GIF, SVG, or WebP files. Keep link markup out of HTML and omit the
+literal `](` sequence inside code examples.
 
 What is only known after the release (the deployment date and times, results
 on the operator's hosts) stays in the production run record outside the

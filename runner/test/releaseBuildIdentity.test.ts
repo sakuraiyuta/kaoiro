@@ -230,7 +230,8 @@ describe("release-tag.mjs plan", () => {
       "[Ref][guide] [Direct](../guide.md) [Site](https://example.com)\n\n" +
       "> [quote]\n>\n> [quote]: ../guide.md\n\n" +
       "- - [nested]\n\n    [nested]: ../guide.md\n\n" +
-      "[guide]:\n  ../guide.md\n\n## Details\n\n";
+      "[guide]:\n  ../guide.md\n\n## Details\n\n" +
+      "[Later][later]\n\n[Broken][\n\n[later]: ../guide.md\n";
     const missing = commitNote(before);
     writeFileSync(join(repo, "docs/guide.md"), "## Setup\n");
     git(["add", "docs/guide.md"]);
@@ -246,7 +247,8 @@ describe("release-tag.mjs plan", () => {
       "[Site](https://example.com)\n\n" +
       `> [quote]\n>\n> [quote]: ${blob}/guide.md\n\n` +
       `- - [nested]\n\n    [nested]: ${blob}/guide.md\n\n` +
-      `[guide]:\n  ${blob}/guide.md\n\n## Details\n\n`,
+      `[guide]:\n  ${blob}/guide.md\n\n## Details\n\n` +
+      `[Later][later]\n\n[Broken][\n\n[later]: ${blob}/guide.md\n`,
     });
     expect(readFileSync(join(repo, note), "utf8")).toBe(before);
     for (const result of [plan(missing), render(missing)]) {
@@ -262,13 +264,23 @@ describe("release-tag.mjs plan", () => {
     ['[Link](../../source "title")', `${unsupported} "../../source"`],
     ["[Link]()", `${unsupported} ""`],
     ["[Link](../../link)", "no such file: link"],
-    ["![Image [label]](../../source)", `${unsupported} "../../source"`],
   ])("refuses %s", (markup, reason) => {
       symlinkSync("source", join(repo, "link"));
       git(["add", "--", "link"]);
       const result = render(commitNote(`${markup}\n`));
       expect(result).toMatchObject({ status: 78, stdout: "" });
       expect(result.stderr).toContain(`${note}:1 at ${tag}: ${reason}`);
+  });
+
+  it.each([
+    "![Image](../../image.PNG)",
+    "![Image][p]\n\n[p]: ../../image.PNG",
+  ])("refuses relative image destination in %j", (markup) => {
+    writeFileSync(join(repo, "image.PNG"), "image data\n");
+    git(["add", "--", "image.PNG"]);
+    const result = render(commitNote(`${markup}\n`));
+    expect(result).toMatchObject({ status: 78, stdout: "" });
+    expect(result.stderr).toContain(`${unsupported} "../../image.PNG"`);
   });
 
   it("numbers after the highest origin tag of the day and ignores malformed numbers", () => {

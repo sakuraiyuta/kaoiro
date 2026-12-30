@@ -12,11 +12,12 @@ const SHA = /^[0-9a-f]{40}$/;
 const CALVER_TAG = /^v\d{4}\.\d{2}\.\d{2}\./;
 const REGULAR_BLOB = /^100(?:644|755) blob /;
 // Include definitions in containers and with multiline labels.
-const LINK = /(\]\(|(?<!\]\[[^\]]*)\]:)([ \t]*(?:\r?\n[ \t]*)?)([^\s)]*)/g;
+const LINK = /(\]\(|(?<!\]\[[^\]\r\n]*)\]:)([ \t]*(?:\r?\n[ \t]*)?)([^\s)]*)/g;
 
 function git(args, cwd, raw = false, maxBuffer) {
   const result = execChildSync("git", "git", args, {
-    cwd, stdio: ["ignore", "pipe", "pipe"], timeout: 15_000, maxBuffer,
+    cwd, stdio: ["ignore", "pipe", "pipe"], timeout: 15_000,
+    ...(maxBuffer === undefined ? {} : { maxBuffer }),
   });
   return raw ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
     .decode(result) : result.toString("utf8").trim();
@@ -33,32 +34,20 @@ function requireCommit(cwd, revision) {
   }
 }
 
-function isInlineImage(text, offset) {
-  const before = text.slice(0, offset);
-  let depth = 1;
-  for (const match of [...before.matchAll(/\\[\\[\]]|[\[\]]/g)].reverse()) {
-    if (match[0] === "]") depth++;
-    if (match[0] === "[" && --depth === 0) {
-      return /(?:^|[^\\])(?:\\\\)*!$/.test(before.slice(0, match.index));
-    }
-  }
-  return false;
-}
-
 export function renderNote(text, { repo, tag, files }) {
   const note = `docs/release/${tag}.md`;
   return text.replace(LINK, (match, lead, gap, dest, offset) => {
     if (/^https?:\/\//i.test(dest)) return match;
     const [, path, fragment = ""] = /^([\w./-]*)(#[^\s()]+)?$/.exec(dest) ?? [];
+    const target = path ? posix.join(posix.dirname(note), path) : note;
     const line = text.slice(0, offset + lead.length + gap.length)
       .split("\n").length;
     const where = `${note}:${line} at ${tag}`;
     if (path === undefined || path.startsWith("/") || (!path && !fragment) ||
-        (lead === "](" && (isInlineImage(text, offset) ||
-          !/^\s*\)/.test(text.slice(offset + match.length))))) {
+        /\.(?:png|jpe?g|gif|svg|webp)$/i.test(target) ||
+        (lead === "](" && !/^\s*\)/.test(text.slice(offset + match.length)))) {
       refuse(`${where}: unsupported link destination ${JSON.stringify(dest)}`);
     }
-    const target = path ? posix.join(posix.dirname(note), path) : note;
     if (!files.has(target)) refuse(`${where}: no such file: ${target}`);
     if (!repo) return match;
     const base = `https://github.com/${repo}/blob/${tag}`;
