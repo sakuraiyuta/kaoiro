@@ -20,6 +20,7 @@ a face and a personality. See your agents at a glance.
 
 [Website](https://sakuraiyuta.github.io/kaoiro/)
 ([日本語](https://sakuraiyuta.github.io/kaoiro/ja/)) ·
+[Try it](#try-it-on-one-computer) ·
 [Quick start](#install--quick-start) ·
 [Documentation](docs/README.md)
 
@@ -121,7 +122,10 @@ screenshots show the Japanese interface.
 ## Try it on one computer
 
 The trial runs kaoiro inside one computer, yours. If you do not like it, one
-command removes it. You need:
+command removes it. What you ask, and the contents of the files that an agent
+reads, are sent to the company of the engine you use.
+
+You need:
 
 - a Mac with Apple silicon, a Linux x64 computer, or a Windows x64 computer
   with WSL 2
