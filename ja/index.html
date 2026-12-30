@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#14141d">
   <title>kaoiro: CLI AI エージェントに顔を</title>
-  <meta name="description" content="kaoiro は複数の CLI AI エージェントを同時に動かし、見守り、連携させるオープンソースの研究用プロトタイプです。">
+  <meta name="description" content="kaoiro は、文字の画面で動く複数の AI エージェント (CLI AI エージェント) を同時に動かし、見守り、連携させる研究用の試作品 (オープンソース) です。">
   <meta property="og:title" content="kaoiro: CLI AI エージェントに顔を">
-  <meta property="og:description" content="kaoiro は複数の CLI AI エージェントを同時に動かし、見守り、連携させるオープンソースの研究用プロトタイプです。">
+  <meta property="og:description" content="kaoiro は、文字の画面で動く複数の AI エージェント (CLI AI エージェント) を同時に動かし、見守り、連携させる研究用の試作品 (オープンソース) です。">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/ja/">
   <meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/assets/kaoiro-intro-ja-poster.png">
@@ -52,8 +52,8 @@
       </ul>
       </div>
       <div class="notices">
-        <p class="notice"><strong>研究用のプロトタイプです。</strong> 主に作者自身が日常的に使うために開発しています。保守や issue への対応は保証しません。</p>
-        <p class="notice warn"><strong>セキュリティ。</strong> 運用者の認証情報を持つ人は、エージェントが動く全てのマシンでコマンドを実行できます。それらのホストへの SSH 鍵と同じように扱い、導入の前に <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">SECURITY.md</a> を読んでください。</p>
+        <p class="notice"><strong>研究用の試作品 (プロトタイプ) です。</strong> 主に作者自身が日常的に使うために開発しています。保守や不具合報告 (issue) への対応は保証しません。</p>
+        <p class="notice warn"><strong>セキュリティ。</strong> 運用者の認証情報 (ログイン用の鍵やパスワードなど) を持つ人は、エージェントが動く全てのパソコン (マシン) でコマンドを実行できます。それらのパソコンへ遠隔接続する鍵 (SSH 鍵) と同じように大切に扱い、導入の前に <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">SECURITY.md</a> (英語) を読んでください。</p>
       </div>
       <figure class="hero-preview intro-film" id="intro-film">
         <video id="intro-video" controls preload="none" playsinline width="1280" height="720" poster="../assets/kaoiro-intro-ja-poster.png" aria-label="動く kaoiro を見る">
@@ -61,7 +61,7 @@
         </video>
         <figcaption>
           <a class="film-play" href="../assets/kaoiro-intro-ja.webm"><span class="play-icon" aria-hidden="true">▶</span><span><strong>動く kaoiro を見る</strong><small>108 秒の紹介動画 · 音声なし</small></span></a>
-          <p class="film-note">紹介アニメーション（2026年11月改訂）。再生できない場合は <a class="film-file" href="../assets/kaoiro-intro-ja.webm" download>WebM をダウンロード (4.7 MB)</a></p>
+          <p class="film-note">紹介アニメーション (2026 年 11 月改訂)。再生できない場合は <a class="film-file" href="../assets/kaoiro-intro-ja.webm" download>WebM をダウンロード (4.7 MB)</a></p>
         </figcaption>
       </figure>
     </header>
@@ -72,10 +72,10 @@
       <div class="screens">
         <figure class="rise">
           <img loading="lazy" fetchpriority="low" src="../assets/agent-grid.png" width="1036" height="619" alt="kaoiro のダッシュボード: 4 体のエージェントのキャラクターカードと会話タイムライン。1 枚のカードに権限の確認待ちの印が付いている">
-          <figcaption>グリッドとタイムライン。内容はサンプルです。</figcaption>
+          <figcaption>並んだカード (グリッド) と会話の流れ (タイムライン)。内容はサンプルです。</figcaption>
         </figure>
         <figure class="rise">
-          <img loading="lazy" fetchpriority="low" src="../assets/settings-drawer.png" width="320" height="560" alt="設定のドロワー: 言語、表示の設定、グリッドの並び順の設定">
+          <img loading="lazy" fetchpriority="low" src="../assets/settings-drawer.png" width="320" height="560" alt="設定の引き出しメニュー (ドロワー): 言語、表示の設定、カードの並び順の設定">
           <figcaption>設定: 言語、表示の設定、並び順。</figcaption>
         </figure>
       </div>
@@ -84,7 +84,7 @@
     <section class="wrap block" aria-labelledby="state">
       <p class="eyebrow"><span>02</span> / 見守る</p>
       <h2 id="state">状態が、顔になる</h2>
-      <p class="intro">kaoiro は複数の CLI AI エージェントを同時に動かし、見守り、連携させます。エージェントはそれぞれキャラクターになり、表情で今の様子を伝えます。ターミナルを巡回するより、小さな AI のオフィスを見守る感覚です。</p>
+      <p class="intro">kaoiro は、文字の画面で動く複数の AI エージェント (CLI AI エージェント) を同時に動かし、見守り、連携させます。エージェントはそれぞれキャラクターになり、表情で今の様子を伝えます。黒い文字画面 (ターミナル) をいくつも見回るより、小さな AI のオフィスを見守る感覚です。</p>
       <div class="scene">
         <figure class="stage">
           <div class="frame"><img loading="lazy" fetchpriority="low" src="../assets/agent-grid.png" width="1036" height="619" alt="kaoiro のダッシュボード: 4 体のエージェントのキャラクターカードと会話タイムライン。1 枚のカードに権限の確認待ちの印が付いている"></div>
@@ -93,13 +93,13 @@
         <div class="steps">
           <div class="step" data-scene="thinking">
             <span class="label thinking">thinking</span>
-            <h3>推測ではなく、エンジンのイベントから</h3>
-            <p>状態はエージェントが書いた文章から推測せず、エンジンのイベントから導いて表情に描きます。</p>
+            <h3>推測ではなく、動作の記録から</h3>
+            <p>状態はエージェントが書いた文章から推測せず、AI を動かす土台 (エンジン) からの通知 (イベント) をもとに表情に描きます。</p>
           </div>
           <div class="step" data-scene="idle">
             <span class="label idle">idle</span>
             <h3>静かなことも見える</h3>
-            <p>動いているエージェントはそれぞれカードとキャラクター、状態のラベルを持ち、名前は session をまたいで残ります。</p>
+            <p>動いているエージェントはそれぞれカードとキャラクター、状態の表示 (ラベル) を持ち、名前は作業の区切り (セッション) をまたいで残ります。</p>
           </div>
           <div class="step" data-scene="permission">
             <span class="label permission">permission?</span>
@@ -109,7 +109,7 @@
           <div class="step" data-scene="all">
             <span class="label all">timeline</span>
             <h3>オフィス全体を一目で</h3>
-            <p>グリッドの隣のタイムラインに全員の会話が時系列で並ぶことで、作業の流れが把握できます。</p>
+            <p>並んだカードの隣にあるタイムラインに全員の会話が時間順で並ぶため、作業の流れを把握できます。</p>
           </div>
         </div>
       </div>
@@ -118,14 +118,14 @@
     <section class="wrap block" aria-labelledby="features">
       <p class="eyebrow"><span>03</span> / 操作する</p>
       <h2 id="features">全員を、ひとつの画面で</h2>
-      <p class="intro">ここに挙げるものは全て今のダッシュボードにあります。kaoiro は MIT License のオープンソースです。</p>
+      <p class="intro">ここに挙げる機能は全て今のダッシュボード (管理画面) にあります。kaoiro は MIT License で公開されているオープンソース (ソースコード公開) のソフトです。</p>
       <ul class="cards">
-        <li class="reveal"><h3>ブラウザから起動</h3><p>ホスト、ペルソナ、エンジン、作業ディレクトリ、そのエンジンが対応する権限の設定を選びます。停止、再起動、復元、session の再開もここで行います。</p></li>
-        <li class="reveal"><h3>UI で承認</h3><p>承認待ちのツール呼び出しはクライアントに届きます。選択式の質問も同じ経路でダイアログになります。</p></li>
+        <li class="reveal"><h3>ブラウザから起動</h3><p>動かすパソコン (ホスト)、キャラクター (ペルソナ)、エンジン、作業フォルダ (ディレクトリ)、そのエンジンが対応する権限の設定を選びます。停止、再起動、復元、前回の会話 (セッション) の再開もここで行います。</p></li>
+        <li class="reveal"><h3>画面から承認</h3><p>許可を待つ操作の依頼はダッシュボード (クライアント) に届きます。選択式の質問も同じ仕組みでポップアップ画面 (ダイアログ) として表示されます。</p></li>
         <li class="reveal"><h3>エージェントどうしの連絡</h3><p>依頼、レビューの依頼、承認をメッセージとして扱い、会話ごとにまとめます。</p></li>
         <li class="reveal"><h3>1 本のタイムライン</h3><p>返信とエージェント間のメッセージを時刻順に並べます。未読の印が付き、クリックで全文を開けます。</p></li>
-        <li class="reveal"><h3>ペルソナは zip のパック</h3><p>キャラクターは画像と設定ファイルをまとめた zip ファイルです。取り込み用フォルダに置くことで自由に追加できます。</p></li>
-        <li class="reveal"><h3>通知</h3><p>エージェントから操作が戻ると、デスクトップ通知と状態ごとの音で知らせます。</p></li>
+        <li class="reveal"><h3>キャラクターは zip で追加</h3><p>キャラクターは画像と設定ファイルをまとめた zip ファイルです。取り込み用フォルダに置くことで自由に追加できます。</p></li>
+        <li class="reveal"><h3>通知</h3><p>エージェントの作業が終わり人の番になると、デスクトップ通知と状態ごとの音で知らせます。</p></li>
       </ul>
       <p class="note"><a href="features.html">機能を詳しく見る</a></p>
     </section>
@@ -135,10 +135,10 @@
       <h2 id="uses">使い方の例</h2>
       <p class="intro">機能の組み合わせ方の例です。kaoiro は各エージェントの役割を制限しません。</p>
       <ul class="uses">
-        <li class="reveal"><h3>複数のエージェントを並べて動かす</h3><p>それぞれに別の作業とディレクトリを任せ、ターミナルを巡回する代わりにグリッドを見ます。</p></li>
-        <li class="reveal"><h3>実装とレビューを分ける</h3><p>あるエージェントが実装し、別のエージェントがレビューします。引き継ぎはメッセージとして見えるので、誰かの画面を開かずに追えます。</p></li>
-        <li class="reveal director"><h3>ディレクターに任せる</h3><p>1 体をディレクターに任命し、ほかのエージェントへ仕事を割り振らせます。事前に指示しておけば、各モデルの得意な仕事を判断させることもできます。</p></li>
-        <li class="reveal"><h3>別の端末から答える</h3><p>ダッシュボードはスマートフォンの幅まで畳めます。手元の端末から届く環境なら、席を離れていても待っているエージェントに答えられます。</p></li>
+        <li class="reveal"><h3>複数のエージェントを並べて動かす</h3><p>それぞれに別の作業と作業フォルダを任せ、ターミナルを見回る代わりに一覧画面 (グリッド) を見ます。</p></li>
+        <li class="reveal"><h3>実装とレビューを分ける</h3><p>あるエージェントが作業 (実装) を進め、別のエージェントが確認 (レビュー) します。引き継ぎはメッセージとして見えるので、個別の画面を開かずに流れを追えます。</p></li>
+        <li class="reveal director"><h3>ディレクターに任せる</h3><p>1 体をまとめ役 (ディレクター) に任命し、ほかのエージェントへ仕事を割り振らせます。事前に指示しておけば、各 AI モデルの得意な仕事を判断させることもできます。</p></li>
+        <li class="reveal"><h3>別の端末から答える</h3><p>ダッシュボードはスマートフォンの画面幅にも合わせて表示できます。手元の端末から接続できる環境なら、席を離れていても待っているエージェントに答えられます。</p></li>
       </ul>
     </section>
 
@@ -148,9 +148,9 @@
       <p class="intro">詳しい内容は、それぞれのページにあります。</p>
       <ul class="cards">
         <li class="reveal"><h3><a href="features.html">機能を詳しく見る</a></h3><p>それぞれの機能で何ができるかを、実画面と図で紹介します。</p></li>
-        <li class="reveal"><h3><a href="how-it-works.html">仕組み</a></h3><p>Claude Code、Codex、Antigravity、Grok Build、実験的な Muse から、runner で有効なエンジンを起動時に選べ、別の engine のエージェントどうしでメッセージを交わせます。server、runner、wrapper、client は別々の部品なので、1 つの server に複数のマシンのエージェントを集められます。</p></li>
-        <li class="reveal"><h3><a href="deployments.html">構築事例</a></h3><p>オンプレで複数のホストに分ける例、1 台にすべてを載せる例、イントラネット内で完結する完全オフライン環境の構想。</p></li>
-        <li class="reveal"><h3><a href="getting-started.html">はじめかた</a></h3><p>engine ごとの契約から、server と runner の install、最初のエージェントの起動、日々の運用まで。</p></li>
+        <li class="reveal"><h3><a href="how-it-works.html">仕組み</a></h3><p>Claude Code、Codex、Antigravity、Grok Build、実験的な Muse から、起動役 (runner) で有効なエンジンを起動時に選べ、別のエンジンのエージェントどうしでメッセージを交わせます。画面をまとめる server、エージェントを動かす runner、エンジンをつなぐ wrapper、操作画面の client は別々の部品なので、1 つの server に複数のパソコンのエージェントを集められます。</p></li>
+        <li class="reveal"><h3><a href="deployments.html">構築事例</a></h3><p>自社や自宅のパソコン (オンプレ) で複数台に分ける例、1 台にすべてを載せる例、社内ネットワーク (イントラネット) 内で完結する完全オフライン環境の構想。</p></li>
+        <li class="reveal"><h3><a href="getting-started.html">はじめかた</a></h3><p>エンジンごとの契約から、server と runner の導入 (インストール)、最初のエージェントの起動、日々の運用まで。</p></li>
         <li class="reveal"><h3><a href="../assets/jams2026-poster.pdf">学会発表のポスター</a> <small>(PDF・4.5 MB・日本語)</small></h3><p>数理社会学会 第 81 回大会 (2026 年 8 月) のポスター発表。題名「複数 CLI AI エージェントの並行運用を支える状態-表情分離アーキテクチャ: 可視化システム kaoiro の設計」。</p></li>
       </ul>
     </section>
@@ -158,7 +158,7 @@
     <section class="wrap block start" aria-labelledby="start">
       <p class="eyebrow"><span>06</span> / 始める</p>
       <h2 id="start">はじめる</h2>
-      <p class="intro">kaoiro は自分のマシンで動かします。全体の流れは<a href="getting-started.html">はじめかた</a>に、運用者の認証情報が持つ意味は SECURITY.md にあります。導入の前に読んでください。</p>
+      <p class="intro">kaoiro は自分のパソコンで動かします。全体の流れは<a href="getting-started.html">はじめかた</a>に、運用者の認証情報が持つ意味は SECURITY.md (英語) にあります。導入の前に読んでください。</p>
       <ul class="actions">
         <li><a class="badge" href="https://github.com/sakuraiyuta/kaoiro"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>sakuraiyuta/kaoiro</span></a></li>
         <li><a href="getting-started.html">はじめかた</a></li>
