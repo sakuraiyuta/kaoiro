@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [net]
+        part: [wsl, drive, cache, update, old]
     name: WSL ${{ matrix.part }}
     runs-on: windows-2025
     timeout-minutes: 45

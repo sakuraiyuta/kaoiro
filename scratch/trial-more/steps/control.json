@@ -1,0 +1,32 @@
+{
+ "child": "cmd.exe",
+ "arguments": "/c \"\"%USERPROFILE%\\kaoiro-trial\\kaoiro-trial-windows.cmd\"\"",
+ "abort": [
+  "Pressanykeytocontinue",
+  "共有フォルダ[",
+  "同意して進みますか?",
+  "続けますか?",
+  "このフォルダを使いますか?",
+  "それぞれの配布元から取得します。"
+ ],
+ "steps": [
+  {
+   "name": "window",
+   "wait": "使い終わったら、Enterを押してください。",
+   "limit": 300,
+   "snap": "started",
+   "touch": "control-on"
+  },
+  {
+   "name": "leave",
+   "type": "\r",
+   "waitfile": "control-off",
+   "limit": 1500
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 60
+  }
+ ]
+}

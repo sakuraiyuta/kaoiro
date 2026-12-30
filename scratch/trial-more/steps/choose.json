@@ -1,0 +1,34 @@
+{
+ "child": "cmd.exe",
+ "arguments": "/c \"\"%USERPROFILE%\\kaoiro-trial\\kaoiro-trial-windows.cmd\" setup\"",
+ "abort": [
+  "Pressanykeytocontinue",
+  "続けますか?",
+  "このフォルダを使いますか?"
+ ],
+ "steps": [
+  {
+   "name": "folder",
+   "wait": "共有フォルダ[%FOLDER%]:",
+   "type": "\r",
+   "limit": 120,
+   "snap": "folder"
+  },
+  {
+   "name": "notice",
+   "wait": "同意して進みますか?",
+   "limit": 600,
+   "control": "C"
+  },
+  {
+   "name": "stopped",
+   "wait": "setupを途中で止めました。",
+   "limit": 60
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 30
+  }
+ ]
+}

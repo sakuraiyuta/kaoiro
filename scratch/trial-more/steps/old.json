@@ -1,0 +1,54 @@
+{
+ "child": "wsl.exe",
+ "arguments": "--cd ~ -e sh -c \"cd kaoiro-trial && sh ./kaoiro-trial\"",
+ "abort": [],
+ "steps": [
+  {
+   "name": "folder",
+   "wait": "Sharedfolder[",
+   "type": "\r",
+   "limit": 90
+  },
+  {
+   "name": "risk 1",
+   "wait": "1of2:",
+   "limit": 600
+  },
+  {
+   "name": "yes 1",
+   "wait": "Doyouacceptthis?",
+   "type": "y\r"
+  },
+  {
+   "name": "risk 2",
+   "wait": "2of2:"
+  },
+  {
+   "name": "yes 2",
+   "wait": "Doyouacceptthis?",
+   "type": "y\r"
+  },
+  {
+   "name": "Claude Code",
+   "wait": "UseClaudeCode?",
+   "type": "\r"
+  },
+  {
+   "name": "sign-in",
+   "wait": "OpentheClaudeCodesign-innow?",
+   "type": "n\r",
+   "limit": 600
+  },
+  {
+   "name": "stopped",
+   "wait": "ClaudeCodeisnotsignedin,sosetupstopped.",
+   "limit": 60,
+   "snap": "stopped"
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 30
+  }
+ ]
+}

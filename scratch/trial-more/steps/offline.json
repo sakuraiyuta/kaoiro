@@ -1,0 +1,35 @@
+{
+ "child": "cmd.exe",
+ "arguments": "/c \"\"%USERPROFILE%\\kaoiro-trial\\kaoiro-trial-windows.cmd\"\"",
+ "abort": [
+  "共有フォルダ[",
+  "同意して進みますか?",
+  "続けますか?",
+  "このフォルダを使いますか?",
+  "使い終わったら、"
+ ],
+ "steps": [
+  {
+   "name": "fetch",
+   "wait": "Grokを、それぞれの配布元から取得します。",
+   "limit": 120
+  },
+  {
+   "name": "message",
+   "wait": "お試し版のengineを準備できませんでした。",
+   "limit": 600
+  },
+  {
+   "name": "pause",
+   "wait": "Pressanykeytocontinue",
+   "type": "\r",
+   "limit": 60,
+   "snap": "message"
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 30
+  }
+ ]
+}

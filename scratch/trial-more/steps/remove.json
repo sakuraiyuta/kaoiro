@@ -1,0 +1,21 @@
+{
+ "child": "cmd.exe",
+ "arguments": "/c \"\"%USERPROFILE%\\kaoiro-trial\\kaoiro-trial-windows.cmd\" remove\"",
+ "abort": [
+  "Pressanykeytocontinue"
+ ],
+ "steps": [
+  {
+   "name": "question",
+   "wait": "続けるにはremoveと入力してください",
+   "type": "remove\r",
+   "limit": 120,
+   "snap": "list"
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 240
+  }
+ ]
+}

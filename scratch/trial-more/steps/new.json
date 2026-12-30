@@ -1,0 +1,106 @@
+{
+ "child": "cmd.exe",
+ "arguments": "/c \"\"%USERPROFILE%\\kaoiro-trial\\kaoiro-trial-windows.cmd\"\"",
+ "abort": [
+  "Pressanykeytocontinue",
+  "共有フォルダ[",
+  "このフォルダを使いますか?"
+ ],
+ "steps": [
+  {
+   "name": "change",
+   "wait": "続けますか?[y/N]",
+   "type": "y\r",
+   "limit": 120,
+   "snap": "change"
+  },
+  {
+   "name": "notice",
+   "wait": "同意して進みますか?",
+   "type": "y\r",
+   "limit": 600
+  },
+  {
+   "name": "ClaudeCode",
+   "wait": "ClaudeCodeを使いますか?",
+   "type": "\r"
+  },
+  {
+   "name": "Codex",
+   "wait": "Codexを使いますか?",
+   "type": "y\r"
+  },
+  {
+   "name": "Codex method",
+   "wait": "番号を入力してください",
+   "type": "2\r"
+  },
+  {
+   "name": "Antigravity",
+   "wait": "Antigravityを使いますか?",
+   "type": "\r"
+  },
+  {
+   "name": "Grok",
+   "wait": "Grokを使いますか?",
+   "type": "y\r"
+  },
+  {
+   "name": "Grok method",
+   "wait": "番号を入力してください",
+   "type": "2\r"
+  },
+  {
+   "name": "MuseCode",
+   "wait": "MuseCodeを使いますか?",
+   "type": "\r"
+  },
+  {
+   "name": "review",
+   "wait": "この内容で進みますか?",
+   "type": "\r",
+   "snap": "review"
+  },
+  {
+   "name": "Codex key",
+   "wait": "OpenAIAPIキー:",
+   "type": "made-up-0123456789abcdef\r",
+   "limit": 900,
+   "run": "wsl.exe -u root -e sh %SCRIPTS%/net.sh %TRIAL% all"
+  },
+  {
+   "name": "Codex save",
+   "wait": "保存するにはyを入力して",
+   "type": "y\r"
+  },
+  {
+   "name": "Grok key",
+   "wait": "xAIAPIキー:",
+   "type": "made-up-0123456789abcdef\r",
+   "limit": 120
+  },
+  {
+   "name": "Grok save",
+   "wait": "保存するにはyを入力して",
+   "type": "y\r"
+  },
+  {
+   "name": "window",
+   "wait": "使い終わったら、Enterを押してください。",
+   "limit": 300,
+   "snap": "started",
+   "touch": "new-on"
+  },
+  {
+   "name": "leave",
+   "type": "\r",
+   "waitfile": "new-off",
+   "limit": 1500
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 60
+  }
+ ]
+}

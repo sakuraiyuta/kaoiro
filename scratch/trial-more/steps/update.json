@@ -1,0 +1,43 @@
+{
+ "child": "cmd.exe",
+ "arguments": "/c \"\"%USERPROFILE%\\kaoiro-trial\\kaoiro-trial-windows.cmd\"\"",
+ "abort": [
+  "Pressanykeytocontinue",
+  "共有フォルダ[",
+  "同意して進みますか?",
+  "このフォルダを使いますか?"
+ ],
+ "steps": [
+  {
+   "name": "change",
+   "wait": "続けますか?[y/N]",
+   "type": "y\r",
+   "limit": 120,
+   "snap": "change"
+  },
+  {
+   "name": "fetch",
+   "wait": "Grokを、それぞれの配布元から取得します。",
+   "limit": 600,
+   "snap": "fetch"
+  },
+  {
+   "name": "window",
+   "wait": "使い終わったら、Enterを押してください。",
+   "limit": 900,
+   "snap": "started",
+   "touch": "update-on"
+  },
+  {
+   "name": "leave",
+   "type": "\r",
+   "waitfile": "update-off",
+   "limit": 1500
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 60
+  }
+ ]
+}
