@@ -367,6 +367,7 @@ export interface ServerLinkOptions {
   /** Lets this agent report its state on the private sheet of its room. */
   stateSheet?: "v1";
   panels?: "v1";
+  panelCatalog?: "v2";
   deliveryPolicy?: DeliveryPolicyController;
   interAgentReplyBasis?: "v1";
   noticeAttribution?: "v1";
@@ -1759,6 +1760,7 @@ export class ServerLink {
   #operatorQuestionExchanges = false;
   #stateSheet = false;
   #panels = false;
+  #assignments = false;
   #sheetActive = false;
   readonly #sheetWaiting: (() => void)[] = [];
   readonly #joinRequests = new Set<Push>();
@@ -1824,6 +1826,7 @@ export class ServerLink {
         ? { operator_question_exchanges: options.operatorQuestionExchanges }
         : {}),
       ...(options.panels ? { panels: options.panels } : {}),
+      ...(options.panelCatalog ? { panel_catalog: options.panelCatalog } : {}),
       ...(options.stateSheet ? { state_sheet: options.stateSheet } : {}),
       persona_id: options.personaId,
       ...(this.#deliveryPolicy === undefined ? {} : { delivery_policy: "v1" }),
@@ -2140,6 +2143,7 @@ export class ServerLink {
       this.#workControlSupported = false;
       this.#operatorQuestions = false;
       this.#stateSheet = false;
+      this.#assignments = false;
       this.#actionMarkerSupported = false;
       this.#statusLineSupported = false;
       this.#conversationToolsSupported = false;
@@ -2210,6 +2214,9 @@ export class ServerLink {
           isObject(reply) && reply.state_sheet === "v1";
         this.#panels = this.#stateSheet && joinParams.panels === "v1" &&
           isObject(reply) && reply.panels === "v1";
+        this.#assignments = this.#panels && joinParams.panel_catalog === "v2" &&
+          isObject(reply) && reply.panel_catalog === "v2";
+        if (firstJoin && !this.#assignments) delete joinParams.panel_catalog;
         if (firstJoin && !this.#panels) delete joinParams.panels;
         // Phoenix reuses these params on rejoin. A session started without
         // question or sheet tools must not acquire the capability during a server upgrade.
@@ -3300,6 +3307,10 @@ export class ServerLink {
     return this.#panels && this.stateSheetAvailable();
   }
 
+  assignmentsAvailable(): boolean {
+    return this.#assignments && this.panelsAvailable();
+  }
+
   #dropSheetQueue(): void {
     this.#sheetActive = false;
     // Generation has advanced. Resolve every waiter as unsent.
@@ -3319,6 +3330,14 @@ export class ServerLink {
     const unavailable: StateSheetReply = { ok: false, reason: "sheet_unavailable" };
     const unsent: StateSheetReply = event === "sheet_target"
       ? unavailable : { ok: false, reason: "sheet_not_saved" };
+    const catalogMissing = () => {
+      const content = payload.panel_content;
+      return event === "put_panel" && isObject(content) && Array.isArray(content.blocks) &&
+        content.blocks.some(b => isObject(b) && Object.hasOwn(b, "stages") && Object.hasOwn(b, "rows")) &&
+        !this.assignmentsAvailable();
+    };
+    const noCatalog: StateSheetReply = { ok: false, reason: "panel_unavailable" };
+    if (catalogMissing()) return Promise.resolve(noCatalog);
     if (!available()) return Promise.resolve(unavailable);
     if (this.#sheetWaiting.length >= 4) {
       return Promise.resolve({ ok: false, reason: "sheet_busy" });
@@ -3332,6 +3351,12 @@ export class ServerLink {
       const run = () => {
         if (join !== this.#replyBasisGeneration || !available() || signal?.aborted) {
           resolve(unsent);
+          next();
+          return;
+        }
+        // Recheck the actual payload at the front, before the push.
+        if (catalogMissing()) {
+          resolve(noCatalog);
           next();
           return;
         }

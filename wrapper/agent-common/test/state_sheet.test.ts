@@ -6,8 +6,8 @@ import { expectSheetTools, SHEET_TOOLS, sheetLink } from "./state_sheet_contract
 const target = "none:room:lobby";
 const report = { target, revision: 1, reached: "Built" };
 
-function setup() {
-  const link = sheetLink(true);
+function setup(v2 = false) {
+  const link = sheetLink(true, true, v2);
   const tools = stateSheetTools(link);
   const send = async (name: string, args: Record<string, unknown>) => {
     const { isError, content } = await tools.find(t => t.name === name)!.handler(args);
@@ -185,4 +185,50 @@ it("checks panel replies independently and never retries a refused write", async
     guidance: expect.stringMatching(/No panel was saved.*Reports remain available.*text in chat/),
   });
   expect(link.requestStateSheet).toHaveBeenCalledTimes(5);
+});
+
+it("checks an author's assignment table against the current negotiation", async () => {
+  const { send, link, tools } = setup(true);
+  const legacy = setup();
+  expect(legacy.tools[2]!.description).not.toMatch(/work table|since/);
+  expect(tools[2]!.description).toContain("3072 without a work table");
+  const stage = { key: "build", name: "Build" };
+  const timed = { state: "active", since: "2026-12-28T01:00:00Z" };
+  const row = { key: "app", title: "App", agent_id: null, cells: [timed] };
+  const block = { stages: [stage], rows: [row] };
+  const view = (...blocks: unknown[]) => ({
+    target, revision: 1, panel_revision: 1, drawn: true, panel: { title: "Release", blocks },
+  });
+  const read = (value: Record<string, unknown>) => {
+    link.requestStateSheet.mockResolvedValueOnce({ ok: true, value });
+    return send("sheet_target", { include_panel: true });
+  };
+  const cells = [timed, "active", "done", null,
+    { state: "skipped", reason: "Manual" }, { state: "stopped", reason: "Waiting" }];
+  const stages = cells.map((_, i) => ({ key: String(i), name: String(i) }));
+  const mixed = view({ text: "Summary" }, { stages, rows: [{ ...row, cells }] });
+  expect(await read(mixed)).toEqual({ failed: false, ...mixed });
+  const expanded = view({ stages, rows: Array.from({ length: 20 }, (_, i) => ({
+    ...row, key: String(i), agent_id: "a".repeat(256), cells: Array(6).fill(timed),
+  })) });
+  expect(JSON.stringify(expanded.panel).length).toBeGreaterThan(10240);
+  expect(await read(expanded)).toEqual({ failed: false, ...expanded });
+  const badCell = (cell: unknown) => view({ ...block, rows: [{ ...row, cells: [cell] }] });
+  for (const bad of [
+    view(block, block), view({ ...block, rows: [] }), view({ ...block, rows: [row, row] }),
+    view({ ...block, stages }), view({ ...block, stages: [] }),
+    ...[{ ...stage, key: "s" }, { ...stage, name: "Test" }].map(second =>
+      view({ stages: [stage, second], rows: [{ ...row, cells: [null, null] }] })),
+    ...[{ agent_id: "bad id" }, { key: "bad." }, { title: "x\n" }, { hint: true }]
+      .map(fields => view({ ...block, rows: [{ ...row, ...fields }] })),
+    ...["planned", { state: "stopped" }, { state: "skipped", reason: "a".repeat(97) },
+      { state: "done", at: timed.since, source: "server" },
+      ...["2026-02-29T00:00:00Z", "2026-01-01T00:00:00+00:00", "0000-01-01T00:00:00Z",
+        "2026-01-01T00:00:00.5Z"].map(since => ({ ...timed, since }))].map(badCell),
+  ]) expect((await read(bad)).reason).toBe("sheet_unavailable");
+  link.assignmentsAvailable = () => false;
+  expect((await read(mixed)).reason).toBe("sheet_unavailable");
+  legacy.link.requestStateSheet.mockResolvedValueOnce({ ok: true, value: mixed });
+  expect((await legacy.send("sheet_target", { include_panel: true })).reason)
+    .toBe("sheet_unavailable");
 });

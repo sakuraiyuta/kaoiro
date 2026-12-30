@@ -10,7 +10,9 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { testStatusLineContract } from "../../agent-common/test/status_line_contract.js";
 import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test/link_tool_contract.js";
 import { expectRevisionsKeptApart, questionLink } from "../../agent-common/test/question_tool_contract.js";
-import { expectSheetTools, SHEET_TOOLS, sheetLink } from "../../agent-common/test/state_sheet_contract.js";
+import {
+  expectAssignments, expectSheetTools, SHEET_TOOLS, sheetLink,
+} from "../../agent-common/test/state_sheet_contract.js";
 import type { ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
 import { ServerLink } from "@kaoiro/wrapper-core";
 import { runClaudeCli } from "../src/cli.js";
@@ -42,7 +44,7 @@ async function compose(
   const linkTools = linkToolStubs();
   const link = {
     ...linkTools,
-    ...sheetLink(settings.sheets === true),
+    ...sheetLink(settings.sheets === true, settings.sheets === true, true),
     operatorQuestionsAvailable: () => settings.questions === true,
     requestOperatorQuestion: vi.fn(questionLink(settings.exchanges === true)),
     workControlSupported: () => settings.work ?? true,
@@ -88,6 +90,7 @@ async function compose(
       expect(options.operatorQuestionExchanges).toBe("v1");
       expect(options.stateSheet).toBe("v1");
       expect(options.panels).toBe("v1");
+      expect(options.panelCatalog).toBe("v2");
       instruction = () => options.onInstruction?.("queued", ["file"]);
       notice = () => options.onOperatorQuestionWaiting?.();
       rejoin = () => options.onHydration?.(null);
@@ -251,6 +254,7 @@ it("exposes and auto-allows the state sheet tools only on a supporting join", as
     expect(cli.allowed).toEqual(override);
   }
   await expectSheetTools(link, tools, async (name, args) => (await call(name, args)).result);
+  await expectAssignments(link, tools, async args => (await call("put_panel", args)).result);
 });
 
 it("does not send a queued panel cancelled through the SDK", async () => {

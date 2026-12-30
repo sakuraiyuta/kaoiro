@@ -2894,6 +2894,69 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     expect(mock.pushes).toHaveLength(0);
   });
 
+  const v2Offer = { state_sheet: "v1", panels: "v1", panel_catalog: "v2" };
+  const assignment = { panel_content: { blocks: [{ text: "x" }, { stages: [], rows: [] }] } };
+  const unavailable = { ok: false, reason: "panel_unavailable" };
+
+  function assignmentLink() {
+    return new ServerLink("ws://x/wrapper", "a.agent", {
+      personaId: "ao", stateSheet: "v1", panels: "v1", panelCatalog: "v2",
+    });
+  }
+
+  it("requires both v1 capabilities and the exact catalog on the initial join", async () => {
+    for (const initial of [
+      { state_sheet: "v1", panels: "v1" }, { ...v2Offer, panel_catalog: "v3" },
+      { ...v2Offer, state_sheet: null }, { ...v2Offer, panels: null },
+    ]) {
+      const link = assignmentLink();
+      expect(mock.lastChannelParams).toMatchObject(v2Offer);
+      mock.joinReceivers.get("ok")?.(initial);
+      expect(link.assignmentsAvailable()).toBe(false);
+      expect(mock.lastChannelParams).not.toHaveProperty("panel_catalog");
+      mock.joinReceivers.get("ok")?.(v2Offer);
+      expect(await link.requestStateSheet("put_panel", assignment)).toEqual(unavailable);
+    }
+    expect(mock.pushes).toHaveLength(0);
+  });
+
+  it("suspends assignment writes on downgrade and discards stale replies", async () => {
+    const link = assignmentLink();
+    const join = mock.joinReceivers.get("ok")!;
+    join(v2Offer);
+    const first = link.requestStateSheet("put_panel", assignment);
+    const old = mock.lastPush!;
+    const waiting = link.requestStateSheet("put_panel", assignment);
+    join({ state_sheet: "v1", panels: "v1" });
+    expect(await waiting).toEqual({ ok: false, reason: "sheet_not_saved" });
+    expect(await link.requestStateSheet("put_panel", assignment)).toEqual(unavailable);
+    const basic = link.requestStateSheet("put_panel", {
+      panel_content: { blocks: [{ columns: [], rows: [] }, { stages: [] }] },
+    });
+    mock.lastPush!.receivers.get("ok")?.({ version: "0" });
+    expect((await basic).ok).toBe(true);
+    join(v2Offer);
+    old.receivers.get("ok")?.({ version: "0" });
+    expect(await first).toEqual({ ok: false, reason: "sheet_change_unconfirmed" });
+    const again = link.requestStateSheet("put_panel", assignment);
+    expect(mock.lastPush!.payload).toMatchObject(assignment);
+    mock.lastPush!.receivers.get("ok")?.({ version: "0" });
+    expect((await again).ok).toBe(true);
+    expect(mock.pushes).toHaveLength(3);
+  });
+
+  it("checks the blocks again just before sending a queued panel", async () => {
+    const { link } = joinedSheets();
+    const read = link.requestStateSheet("sheet_target");
+    const payload: Record<string, unknown> = { panel_content: { blocks: [{ text: "x" }] } };
+    const waiting = link.requestStateSheet("put_panel", payload);
+    Object.assign(payload, assignment);
+    mock.lastPush!.receivers.get("ok")?.({ version: "0" });
+    await read;
+    expect(mock.pushes.map(p => p.event)).toEqual(["sheet_target"]);
+    expect(await waiting).toEqual(unavailable);
+  });
+
   function joinedSheets() {
     const link = new ServerLink("ws://x/wrapper", "a.agent", {
       personaId: "ao", stateSheet: "v1", panels: "v1",

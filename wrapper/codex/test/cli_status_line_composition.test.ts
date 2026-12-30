@@ -6,10 +6,15 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 // setStatusLine / readStatusLine, fails here and not only in a unit test of
 // InterAgentTool.
 import { describe, expect, it, vi } from "vitest";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { ToolHost } from "../src/toolhost.js";
 import { testStatusLineContract } from "../../agent-common/test/status_line_contract.js";
 import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test/link_tool_contract.js";
 import { expectRevisionsKeptApart, questionLink } from "../../agent-common/test/question_tool_contract.js";
-import { expectSheetTools, SHEET_TOOLS, sheetLink } from "../../agent-common/test/state_sheet_contract.js";
+import {
+  expectAssignments, expectSheetTools, SHEET_TOOLS, sheetLink,
+} from "../../agent-common/test/state_sheet_contract.js";
 import type { Envelope, OperatorAnswers, ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
 import { runCodexCli } from "../src/cli.js";
 
@@ -44,7 +49,7 @@ async function compose(
   const linkTools = linkToolStubs();
   const link = {
     ...linkTools,
-    ...sheetLink(sheets),
+    ...sheetLink(sheets, sheets, sheets),
     operatorQuestionsAvailable: () => questions,
     requestOperatorQuestion: vi.fn(questionLink(exchanges)),
     permissionSyncPending: () => false,
@@ -92,6 +97,7 @@ async function compose(
       expect(options.operatorQuestionExchanges).toBe("v1");
       expect(options.stateSheet).toBe("v1");
       expect(options.panels).toBe("v1");
+      expect(options.panelCatalog).toBe("v2");
       if (questions) options.onOperatorQuestionWaiting?.();
       onPermission = (envelope) => {
         requestedApproval(envelope.payload.tool_name);
@@ -173,6 +179,22 @@ it("adds the state sheet tools only on negotiation and asks for no approval", as
   expect(descriptors.map(d => d.name).filter(name => !names.includes(name))).toEqual(SHEET_TOOLS);
   await expectSheetTools(link, descriptors, (name, args) =>
     descriptors.find(d => d.name === name)!.handler(args));
+  const host = await ToolHost.listen(descriptors);
+  const client = new Client({ name: "test", version: "1" });
+  try {
+    const bridge = new URL("../dist/bridge.js", import.meta.url);
+    await client.connect(new StdioClientTransport({
+      command: process.execPath,
+      args: ["--input-type=module", "-e", `import { main } from "${bridge.href}"; await main()`],
+      env: { KAOIRO_BRIDGE_SOCKET: host.socketPath },
+    }));
+    const { tools } = await client.listTools();
+    await expectAssignments(link, tools, args =>
+      client.callTool({ name: "put_panel", arguments: args }));
+  } finally {
+    await client.close();
+    host.close();
+  }
   expect(requestedApproval).not.toHaveBeenCalled();
 });
 

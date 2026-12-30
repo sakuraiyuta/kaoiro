@@ -8,7 +8,9 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it, vi } from "vitest";
 import { testStatusLineContract } from "../../agent-common/test/status_line_contract.js";
 import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test/link_tool_contract.js";
-import { expectSheetTools, SHEET_TOOLS, sheetLink } from "../../agent-common/test/state_sheet_contract.js";
+import {
+  expectHttpAssignments, expectSheetTools, SHEET_TOOLS, sheetLink,
+} from "../../agent-common/test/state_sheet_contract.js";
 import type { Envelope, ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
 import { runAntigravityCli } from "../src/cli.js";
 
@@ -39,7 +41,7 @@ async function compose(
   const linkTools = linkToolStubs();
   const link = {
     ...linkTools,
-    ...sheetLink(sheets),
+    ...sheetLink(sheets, sheets, sheets),
     close: () => {},
     send: (envelope: Envelope) => {
       if (envelope.type === "permission_request") onPermission?.(envelope);
@@ -70,6 +72,7 @@ async function compose(
     createServerLink: (_url, _agentId, options) => {
       expect(options.stateSheet).toBe("v1");
       expect(options.panels).toBe("v1");
+      expect(options.panelCatalog).toBe("v2");
       onPermission = (envelope) => {
         requestedApproval(envelope.payload.tool_name);
         queueMicrotask(() => options.onPermissionDecision?.({
@@ -131,5 +134,6 @@ it("adds the state sheet tools only on negotiation and asks for no approval", as
   expect(descriptors.map(d => d.name).filter(name => !names.includes(name))).toEqual(SHEET_TOOLS);
   await expectSheetTools(link, descriptors, (name, args) =>
     descriptors.find(d => d.name === name)!.handler(args));
+  await expectHttpAssignments(link, descriptors);
   expect(requestedApproval).not.toHaveBeenCalled();
 });

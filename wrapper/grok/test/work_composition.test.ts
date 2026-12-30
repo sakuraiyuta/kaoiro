@@ -6,7 +6,9 @@ import { expect, it, vi } from "vitest";
 import { runGrokCli } from "../src/cli.js";
 import { phoenixLoopback } from "../../../runner/test/fixtures/phoenix_loopback.js";
 import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test/link_tool_contract.js";
-import { expectSheetTools, SHEET_TOOLS, sheetLink } from "../../agent-common/test/state_sheet_contract.js";
+import {
+  expectHttpAssignments, expectSheetTools, SHEET_TOOLS, sheetLink,
+} from "../../agent-common/test/state_sheet_contract.js";
 
 const config = {
   agent_id: "test.grok", display_name: "Grok",
@@ -238,7 +240,7 @@ it("sends early intent after the server negotiates delivery modes", async () => 
 });
 
 it("adds the state sheet tools only on negotiation and asks for no approval", async () => {
-  const link = sheetLink(true);
+  const link = sheetLink(true, true, true);
   let legacy: string[] = [];
   await fixture(true, async ({ descriptors }) => {
     legacy = descriptors.map(d => d.name);
@@ -246,10 +248,12 @@ it("adds the state sheet tools only on negotiation and asks for no approval", as
   await fixture(true, async ({ options, descriptors, envelopes }) => {
     expect(options.stateSheet).toBe("v1");
     expect(options.panels).toBe("v1");
+    expect(options.panelCatalog).toBe("v2");
     expect(descriptors.map(d => d.name).filter(name => !legacy.includes(name)))
       .toEqual(SHEET_TOOLS);
     await expectSheetTools(link, descriptors, (name, args) =>
       descriptors.find(d => d.name === name)!.handler(args));
+    await expectHttpAssignments(link, descriptors);
     expect(envelopes.filter(e => e.type === "permission_request")).toEqual([]);
   }, false, link);
 });

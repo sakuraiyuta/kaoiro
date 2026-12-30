@@ -9,7 +9,9 @@ import type { Envelope, ToolDescriptor } from "@kaoiro/agent-common";
 import { runMuseCli } from "../src/cli.js";
 import { MuseHost } from "../src/host.js";
 import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test/link_tool_contract.js";
-import { expectSheetTools, SHEET_TOOLS, sheetLink } from "../../agent-common/test/state_sheet_contract.js";
+import {
+  expectHttpAssignments, expectSheetTools, SHEET_TOOLS, sheetLink,
+} from "../../agent-common/test/state_sheet_contract.js";
 
 it.each([
   ["new", "allow", "end", 1],
@@ -28,7 +30,7 @@ it.each([
   let host!: MuseHost;
   let tools: ToolDescriptor[] = [];
   const linkTools = linkToolStubs();
-  const sheets = sheetLink(mode === "clear");
+  const sheets = sheetLink(mode === "clear", mode === "clear", mode === "clear");
   const work = runMuseCli({
     parseCliArgs: () => ({ configPath: "unused" }),
     loadConfig: () => ({ agent_id: "muse-test", server_url: "ws://localhost",
@@ -39,6 +41,7 @@ it.each([
     createServerLink: (_url, _id, options: ServerLinkOptions) => {
       expect(options.stateSheet).toBe("v1");
       expect(options.panels).toBe("v1");
+      expect(options.panelCatalog).toBe("v2");
       queueMicrotask(() => options.onPersonaPrompt?.("persona"));
       return {
         ...linkTools,
@@ -88,6 +91,7 @@ it.each([
     if (mode === "clear") {
       await expectSheetTools(sheets, tools, (name, args) =>
         tools.find(d => d.name === name)!.handler(args));
+      await expectHttpAssignments(sheets, tools);
       await expectLinkToolsReachLink(linkTools, tools, tools.map(d => d.name), true);
     }
     const checkClose = mode === "new" && answer === "deny";

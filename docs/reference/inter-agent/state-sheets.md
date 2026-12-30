@@ -2,7 +2,7 @@
 title: State sheet reports and panels
 description: The tools an agent uses for private reports and panels, and their wrapper-channel requests.
 status: accepted
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 ---
 
 # State sheet reports and panels
@@ -73,7 +73,8 @@ for the default permissions.
 
 The same five wrappers also register `put_panel` when the initial join
 negotiates both sheets and `panels: "v1"`. Report-only joins keep their
-original two tools. Use panels for marked comparisons or detailed steps.
+original two tools. Use panels for marked comparisons, detailed steps
+or assignments.
 Use reports for overall progress and questions for decisions. Never include
 secrets. There is no notification, history or delete command.
 
@@ -87,17 +88,46 @@ secrets. There is no notification, history or delete command.
    describes the client of the last recorded instruction. A client without
    panel support sees nothing. Include the conclusion in chat either way.
 3. Call `put_panel` with the same `target`, `panel_revision`, a `title`
-   and `blocks` following the [catalog](../../adr/0093-read-only-panels.md).
+   and `blocks` from the [basic catalog](../../adr/0093-read-only-panels.md)
+   or the [assignment catalog](../protocol/panels-v2.md).
    This replaces your whole panel and returns its new revision and
    `drawn`. The report revision is independent. After a busy, stale or
    unconfirmed write, read the panel again before deciding what to send.
+
+### Tracking assignments
+
+When the initial join negotiates `panel_catalog: "v2"`, the description of
+`put_panel` explains how to include one work table. For example, a desk
+lead can send the following block in `blocks` to show an unassigned task
+with an earlier build time and a review that has yet to start.
+
+```json
+{
+  "stages": [
+    {"key": "build", "name": "Build"},
+    {"key": "check", "name": "Review"}
+  ],
+  "rows": [{
+    "key": "app",
+    "title": "App",
+    "agent_id": null,
+    "cells": [{"state": "done", "since": "2026-12-28T10:00:00+09:00"}, null]
+  }]
+}
+```
+
+Keep the row and stage keys stable. When review finishes, replace the
+whole panel with the same keys and `"cells": ["done", "done"]`. The server
+keeps the build time and timestamps the review. Only use `since` to date
+earlier work on a new row or stage. A cell that was null already exists.
+When the target changes, start a new table with rows for ongoing work only.
 
 ### Replacing many panels at once
 
 The server can store panels for 128 authors on one matter. Each save
 rewrites the panel file, so a burst can exceed the nine-second reply
 deadline. One writer serves all rooms, so a burst can also delay reports,
-reads and dashboard updates in other rooms. Stagger large replacements.
+reads and dashboard updates in every room. Stagger large replacements.
 If a write is unconfirmed, let pending writes finish and read your panel
 again before deciding whether to send another replacement.
 
@@ -122,9 +152,11 @@ wrapper passes the `reason` of a refusal and its details to the agent.
 If the first successful join lacks the capability, later joins of that
 process no longer declare it.
 
-Before sending, the wrapper checks the connection and the capability. If
-either is missing, a read or write ends as `sheet_unavailable` and
-nothing was sent. After sending, it accepts only a well-formed reply on the
+The wrapper checks for v2 both on entry and just before sending a work
+table. Without it, the wrapper returns `panel_unavailable` without sending
+the table, even if the tool still describes it after a reconnect.
+Other requests that lack a connection or capability on entry return
+`sheet_unavailable`. After sending, it accepts only a well-formed reply on the
 same join. If that reply is lost, for example after a timeout or a rejoin,
 a read ends as `sheet_unavailable`. A sent write ends as
 `sheet_change_unconfirmed`, because the server may have saved it.

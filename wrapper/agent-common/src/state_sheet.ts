@@ -91,17 +91,54 @@ const steps = z.strictObject({
     state: z.enum(["done", "active", "planned"]), text: line, note: line.optional(),
   })).min(1).max(12),
 });
+const key = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
+const label = (max: number) => line.refine(s => Buffer.byteLength(s) <= max &&
+  !/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u.test(s));
+const timed = z.enum(["done", "active"]);
+const cell = z.union([
+  timed,
+  z.strictObject({
+    state: timed,
+    since: z.iso.datetime({ precision: 0 }).refine(s => !s.startsWith("0000")),
+  }),
+  z.strictObject({ state: z.enum(["stopped", "skipped"]), reason: label(96) }),
+]).nullable();
+const assignments = z.strictObject({
+  stages: z.array(z.strictObject({ key, name: label(48) })).min(1).max(6),
+  rows: z.array(z.strictObject({
+    key, title: label(96),
+    agent_id: z.string().regex(/^[A-Za-z0-9._-]{1,256}$/).nullable(),
+    cells: z.array(cell).min(1).max(6),
+  })).min(1).max(20),
+}).refine(({ stages, rows }) =>
+  new Set(stages.map(s => s.key)).size === stages.length &&
+  new Set(stages.map(s => s.name)).size === stages.length &&
+  new Set(rows.map(r => r.key)).size === rows.length &&
+  rows.every(r => r.cells.length === stages.length));
+
 const panel = z.strictObject({
   title: line,
-  blocks: z.array(z.union([z.strictObject({ text: line }), table, steps])).min(1).max(4)
+  blocks: z.array(z.union([z.strictObject({ text: line }), table, steps, assignments])).min(1).max(4)
     .refine(blocks => blocks.filter(b => "columns" in b).length <= 1 &&
-      blocks.filter(b => "items" in b).length <= 1),
+      blocks.filter(b => "items" in b).length <= 1 &&
+      blocks.filter(b => "stages" in b).length <= 1),
 });
 const panelResult = z.object({ panel_revision: revision, drawn: z.boolean() });
 const ownPanel = panelResult.extend({ panel: panel.nullable() })
   .refine(v => (v.panel_revision === 0) === (v.panel === null));
 
-type Link = Pick<ServerLink, "stateSheetAvailable" | "requestStateSheet" | "panelsAvailable">;
+type Link = Pick<ServerLink,
+  "stateSheetAvailable" | "requestStateSheet" | "panelsAvailable" | "assignmentsAvailable">;
+
+const assignmentHelp =
+  " To show who does what at which stage, use one work table " +
+  "(stages, not columns) " +
+  "{stages:[{key,name}],rows:[{key,title,agent_id,cells}]}. " +
+  "Use 1-6 stages, 1-20 rows, stable keys, nullable agent_id, 10240 bytes total. " +
+  "Cells in order: null, done, active or {state:stopped|skipped,reason}. " +
+  "The server timestamps changes. To date earlier work in a new row or stage, use " +
+  "{state:done|active,since:ISO time with zone}, e.g. 2026-12-28T10:00:00+09:00. " +
+  'An existing cell, even a null one, refuses since: send only "done" or "active".';
 
 export function stateSheetInputShapes(link: Link | null | undefined) {
   return {
@@ -115,6 +152,7 @@ export function stateSheetTools(link: Link | null | undefined): ToolDescriptor[]
   if (!link?.stateSheetAvailable?.()) return [];
 
   const panels = link.panelsAvailable?.() === true;
+  const v2 = panels && link.assignmentsAvailable?.() === true;
 
   function tool<T extends z.ZodObject>(
     name: keyof typeof STATE_SHEET_INPUT_SHAPES,
@@ -161,7 +199,10 @@ export function stateSheetTools(link: Link | null | undefined): ToolDescriptor[]
           ? result({ ...view.data, panel_unavailable: true }) : unavailable();
       }
       const extra = ownPanel.safeParse(reply.value);
-      return extra.success ? result({ ...view.data, ...extra.data }) : unavailable();
+      if (!extra.success) return unavailable();
+      if (extra.data.panel?.blocks.some(b => "stages" in b) &&
+          !(v2 && link.assignmentsAvailable())) return unavailable();
+      return result({ ...view.data, ...extra.data });
     }),
     tool("report_state", "Report your progress to the operator at milestones. " +
       "Private, separate from your public status line. " +
@@ -182,10 +223,11 @@ export function stateSheetTools(link: Link | null | undefined): ToolDescriptor[]
     "First read sheet_target with include_panel. Prefer Markdown if drawn is false " +
     "or for simple tables. Give the conclusion in chat too. Use report_state for " +
     "overall progress. No secrets or questions. Single lines, UTF-8 bytes: " +
-    "title/headers 96, cells/step text/notes 256, compact {title,blocks} 3072. " +
+    "title/headers 96, cells/step text/notes 256, compact {title,blocks} 3072" +
+    (v2 ? " without a work table. " : ". ") +
     "Blocks: {text} (384), one {columns:[strings],rows:[[string or {mark,text}]]} " +
     "(2-6 columns, 1-10 rows, mark plus/minus/equal), one {items:[{state,text,note?}]} " +
-    "(1-12, done/active/planned).",
+    "(1-12, done/active/planned)." + (v2 ? assignmentHelp : ""),
   put, async ({ target, panel_revision, ...panel_content }, signal) => {
     const reply = await link.requestStateSheet("put_panel",
       { target, panel_revision, panel_content }, signal);

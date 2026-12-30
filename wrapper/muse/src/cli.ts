@@ -258,6 +258,7 @@ export async function runMuseCli(
     workControl: "v1" as const,
     stateSheet: "v1" as const,
     panels: "v1" as const,
+    panelCatalog: "v2" as const,
     onWorkNotice: (notice) => {
       chain = chain
         .then(async () => {

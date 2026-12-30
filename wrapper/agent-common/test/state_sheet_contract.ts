@@ -14,7 +14,8 @@ const panel = {
 const row = { revision: 2, reached: "Built", course: [] };
 
 /** Stands in for a link whose initial join did or did not negotiate sheets. */
-export const sheetLink = (supported: boolean, panels = supported) => ({
+export const sheetLink = (supported: boolean, panels = supported, v2 = false) => ({
+  assignmentsAvailable: () => v2,
   panelsAvailable: () => panels,
   stateSheetAvailable: () => supported,
   requestStateSheet: vi.fn<ServerLink["requestStateSheet"]>(async (event, payload) => ({
@@ -79,4 +80,72 @@ export async function expectSheetTools(
   expect(link.requestStateSheet.mock.calls.at(-1)?.[1]).toEqual({
     target, panel_revision: 8, panel_content: bad,
   });
+}
+
+/** Check the published MCP schema and the values after the SDK parses them. */
+export async function expectAssignments(
+  link: ReturnType<typeof sheetLink>,
+  tools: readonly (ListedTool & { description?: string | undefined })[],
+  put: (args: Record<string, unknown>) => Promise<Record<string, unknown>>,
+) {
+  expectPanelSchema(tools);
+  const help = tools.find(t => t.name === "put_panel")!.description;
+  expect(help).toContain("{state:done|active,since:ISO time with zone}");
+  expect(help).toContain("stages, not columns");
+  expect(help).toContain('even a null one, refuses since: send only "done" or "active"');
+  const since = "2026-12-28T10:00:00+09:00";
+  expect(help).toContain(since);
+  const timed = { state: "done", since };
+  const cells = [timed, null, { state: "stopped", reason: "Waiting" },
+    { state: "skipped", reason: "Manual" }];
+  const stages = cells.map((_, i) => ({ key: String(i), name: "Step " + i }));
+  const task = { key: "app", title: "App", agent_id: null, cells };
+  const block = { stages, rows: [task] };
+  const base = { target: "none:room:lobby", panel_revision: 0 };
+  const content = (b: unknown) => ({ title: "Work", blocks: [{ text: "Jobs" }, b] });
+  const write = link.requestStateSheet;
+  write.mockClear();
+  expect((await put({ ...base, ...content(block), extra: 1 })).isError).toBe(true);
+  expect(write).not.toHaveBeenCalled();
+  for (const bad of [
+    { ...block, extra: 1 },
+    { ...block, stages: [{ ...stages[0], extra: 1 }, ...stages.slice(1)] },
+    { ...block, rows: [{ ...task, extra: 1 }] },
+    { ...block, rows: [{ ...task, cells: [{ ...timed, extra: 1 }, ...cells.slice(1)] }] },
+  ]) {
+    write.mockResolvedValueOnce({ ok: false, reason: "invalid_payload" });
+    expect((await put({ ...base, ...content(bad) })).isError).toBe(true);
+    expect(write.mock.calls.at(-1)?.[1]).toStrictEqual({ ...base, panel_content: content(bad) });
+  }
+  expect((await put({ ...base, ...content(block) })).isError).not.toBe(true);
+  expect(write).toHaveBeenCalledTimes(5);
+  expect(write.mock.calls.at(-1)?.[1]).toStrictEqual({ ...base, panel_content: content(block) });
+}
+
+export async function expectHttpAssignments(
+  link: ReturnType<typeof sheetLink>,
+  descriptors: import("../src/index.js").ToolDescriptor[],
+) {
+  const { ToolHost } = await import("../src/toolhost.js");
+  const host = await ToolHost.listen(descriptors);
+  try {
+    const { url, headers } = host.mcpServer();
+    const request = async (method: string, params: Record<string, unknown>) => {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          ...Object.fromEntries(headers.map(h => [h.name, h.value])),
+          "Content-Type": "application/json", Accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      });
+      expect(response.status).toBe(200);
+      return JSON.parse(await response.text()).result;
+    };
+    const { tools } = await request("tools/list", {});
+    await expectAssignments(link, tools, args =>
+      request("tools/call", { name: "put_panel", arguments: args }));
+  } finally {
+    host.close();
+  }
 }

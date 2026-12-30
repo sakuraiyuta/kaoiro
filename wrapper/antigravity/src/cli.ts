@@ -493,6 +493,7 @@ export async function runAntigravityCli(
     workControl: "v1",
     stateSheet: "v1",
     panels: "v1",
+    panelCatalog: "v2",
     onWorkNotice: notice => {
       const text = `${WORK_NOTICE_PREFIX} ${JSON.stringify(notice)}`;
       if (typeof host === "undefined") pendingWorkNotices.push(text);
