@@ -537,12 +537,21 @@ browser_start && trial '' && page reload
 
 If `mkdir` fails, the folder is there already: stop, look what is in it and
 report it. In the second terminal, `page show <codex-name>` shows what Codex
-does. A request of Codex has no name in it; `page answer <codex-name> Allow none`
-prints the request with its name and allows nothing:
+does:
 
 ```sh
 . ~/trial-acceptance/lib.sh && W=$HOME/trial-acceptance/second &&
 page show <codex-name>
+```
+
+If it shows a question only in the text of Codex, answer it as below. Only when
+it shows a permission request, ask for the name of the request, which the screen
+does not show. The next command prints the request with its name and allows
+nothing. It ends with `STOP: not the request that you read` and exit 1, as it
+should:
+
+```sh
+. ~/trial-acceptance/lib.sh && W=$HOME/trial-acceptance/second &&
 page answer <codex-name> Allow none
 ```
 
