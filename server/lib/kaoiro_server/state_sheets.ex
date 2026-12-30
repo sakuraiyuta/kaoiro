@@ -14,6 +14,7 @@ defmodule KaoiroServer.StateSheets do
     DetsStorePath,
     MatterFile,
     Matters,
+    PanelCatalog,
     Rooms,
     StateSheetFile,
     StateSheetRules,
@@ -161,9 +162,11 @@ defmodule KaoiroServer.StateSheets do
           view = %{target: elem(key, 1), revision: StateSheetRules.revision(rows, id)}
 
           case read do
-            {:with_panel, mode} ->
+            {:with_panel, request} ->
+              {catalog, mode} = panel_request(request)
+
               panels(state, key, fn panels ->
-                result = panel_view(panels, id, view, room)
+                result = panel_view(panels, id, view, room, catalog)
                 recheck(state, binding, key, fn _, _ -> :ok end)
                 {:ok, own(mode, rows, id, result)}
               end)
@@ -179,14 +182,27 @@ defmodule KaoiroServer.StateSheets do
   defp own(:own, rows, id, view), do: Map.put(view, :row, rows[id])
   defp own(:target, _, _, view), do: view
 
-  defp panel_view(:unavailable, _, view, _), do: Map.put(view, :panel_unavailable, true)
+  # Only an internal command can carry this tag. JSON cannot encode a tuple.
+  defp panel_request({:v2, value}), do: {:v2, value}
+  defp panel_request(value), do: {:v1, value}
 
-  defp panel_view(rows, id, view, room) do
-    Map.merge(view, %{
-      hint_room: room,
-      panel_revision: StateSheetRules.revision(rows, id),
-      panel: get_in(rows, [id, "panel_content"])
-    })
+  defp accessible?(rows, id, catalog) do
+    rows != :unavailable and
+      (catalog == :v2 or get_in(rows, [id, "catalog_id"]) != PanelCatalog.v2_id())
+  end
+
+  defp panel_view(rows, id, view, room, catalog) do
+    if accessible?(rows, id, catalog) do
+      content = get_in(rows, [id, "panel_content"])
+
+      Map.merge(view, %{
+        hint_room: room,
+        panel_revision: StateSheetRules.revision(rows, id),
+        panel: content && PanelCatalog.for_author(content)
+      })
+    else
+      Map.put(view, :panel_unavailable, true)
+    end
   end
 
   defp revision_key(:panel), do: :panel_revision
@@ -222,12 +238,20 @@ defmodule KaoiroServer.StateSheets do
     name = if kind == :report, do: get_in(AgentDirectory.get(id), [:display_name])
     unless StateSheetFile.author?(id, name || id), do: refuse(:sheet_unavailable)
 
+    {catalog, input} = if kind == :panel, do: panel_request(input), else: {nil, input}
+    if kind == :panel and not accessible?(rows, id, catalog), do: refuse(:panel_unavailable)
+
+    # The staged row and the final check must use the same instant.
+    now = DateTime.utc_now(:microsecond)
+
     ctx = %{
       agent_id: id,
       room_id: room,
       target: target,
       display_name: name,
-      reported_at: DateTime.utc_now(:microsecond) |> DateTime.to_iso8601()
+      catalog: catalog,
+      now: now,
+      reported_at: DateTime.to_iso8601(now)
     }
 
     plan = fn snapshot, deadline ->

@@ -7,6 +7,7 @@ defmodule KaoiroServer.PanelCatalog do
   alias KaoiroServer.AssignmentTimes
 
   @id "https://github.com/sakuraiyuta/kaoiro/catalogs/panels/v1"
+  @max_blocks 4
   @forbidden ~r/[\x00-\x1f\x7f-\x9f\x{061c}\x{200e}\x{200f}\x{2028}-\x{202e}\x{2066}-\x{2069}]/u
 
   def id, do: @id
@@ -31,6 +32,38 @@ defmodule KaoiroServer.PanelCatalog do
 
   def validate_stored_v2(panel), do: shape(panel, :stored)
 
+  # Inspect only the allowed block positions before validating untrusted input.
+  def assignment_input?(%{"blocks" => blocks}) when is_list(blocks),
+    do: assignments?(Enum.take(blocks, @max_blocks))
+
+  def assignment_input?(_), do: false
+
+  @doc "Return validated content to its author without exposing server-only fields."
+  def for_author(%{"blocks" => blocks} = panel) do
+    blocks =
+      Enum.map(blocks, fn
+        %{"stages" => _, "rows" => rows} = block ->
+          rows =
+            Enum.map(rows, fn row ->
+              %{row | "cells" => Enum.map(row["cells"], &author_cell/1)}
+            end)
+
+          %{block | "rows" => rows}
+
+        block ->
+          block
+      end)
+
+    %{panel | "blocks" => blocks}
+  end
+
+  defp author_cell(%{"source" => "server", "state" => state}), do: state
+
+  defp author_cell(%{"source" => "author", "state" => state, "at" => at}),
+    do: %{"state" => state, "since" => at}
+
+  defp author_cell(cell), do: cell
+
   defp visible(panel) do
     case KaoiroServer.VisibleText.empty_blanks(panel) do
       ^panel -> :ok
@@ -43,7 +76,7 @@ defmodule KaoiroServer.PanelCatalog do
 
   defp shape(%{"title" => title, "blocks" => blocks} = panel, mode) when map_size(panel) == 2 do
     with :ok <- line(title, "title", 96),
-         :ok <- count(blocks, "blocks", 1, 4),
+         :ok <- count(blocks, "blocks", 1, @max_blocks),
          :ok <- each(blocks, "blocks", &check_block(&1, &2, mode)),
          :ok <- unique(blocks) do
       if mode == :v1 or assignments?(blocks), do: :ok, else: invalid("blocks", "one Assignments")
@@ -51,7 +84,7 @@ defmodule KaoiroServer.PanelCatalog do
   end
 
   defp shape(_, _), do: invalid("panel_content", "{title,blocks}")
-  defp assignments?(blocks), do: Enum.any?(blocks, &Map.has_key?(&1, "stages"))
+  defp assignments?(blocks), do: Enum.any?(blocks, &match?(%{"stages" => _}, &1))
 
   defp check_block(%{"stages" => stages, "rows" => rows} = b, path, mode)
        when mode != :v1 and map_size(b) == 2 do

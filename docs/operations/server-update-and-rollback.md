@@ -2,7 +2,7 @@
 title: Server update and rollback
 description: Updating an existing server deployment through the deploy CLI (kaoiro-server-deploy.mjs), preconditions, failure handling, and operational-success verification.
 status: accepted
-last_updated: 2026-12-29
+last_updated: 2026-12-30
 related: [deployment]
 ---
 
@@ -1116,10 +1116,10 @@ for the current gap, keyed by the room ID without padding. Each can
 have a second file with the same name prefixed by `p-` for read-only
 panels. A panel file stores the catalog ID and compact content per author.
 Include both kinds when sizing listings and backups. A missing file
-reads as empty. A new gap ignores the previous gap. Matter history and
-its files can grow without bound. Power loss and missing files can lose
-reports. There is no erasure control. On disclosure, stop access, restrict
-the files and include backups in the incident response.
+reads as empty. A new gap ignores valid rows from the previous gap.
+Matter history and its files can grow without bound. Power loss and missing
+files can lose reports. There is no erasure control. On disclosure, stop
+access, restrict the files and include backups in the incident response.
 
 If a sheet is unavailable, check the matter store first. Inspect the
 directory mode (0700), regular files (0600), space and mount. Never promote
@@ -1133,7 +1133,7 @@ Reads retry the file even when another failure would produce no new log.
 For panels, search for `state_sheets panel load failed` (including an
 unknown catalog) or `state_sheets panel rename unconfirmed`. These
 failures disable only panels at that path. Check the file before restart.
-Preserve panel files on downgrade. Report-only builds ignore them.
+
 Search for `state_sheets owner started` at info level. Repeated starts
 without a server restart indicate owner restarts. Four deaths within
 five seconds stop the sheet branch after the initial start and three
@@ -1141,9 +1141,39 @@ restarts. There may be no shutdown log. Check whether sheets remain
 unavailable while matters still respond.
 Check the cause and **Action needed** before requesting approval to restart
 the server. After recovery, rejoin and verify the saved rows. Older servers
-ignore the directory. Restore it and matters together from the same backup.
+without state sheets ignore the directory. Restore it and matters together
+from the same backup.
 If different backups were mixed, reconcile the targets against matter
 history before resuming writes. No automatic repair runs.
+
+##### Rolling back after an assignment panel was saved
+
+Before a binary rollback, check which catalogs the destination can read.
+A server that supports only v1 panels can start with
+[v2 assignments](../reference/protocol/panels-v2.md) on disk. It still
+reads and updates reports, which have separate files. Report-only builds
+ignore panel files. Shipping a v2 reader one release before enabling
+writes would keep panels readable one release back. This rollout ships
+both together.
+
+1. Keep all panel files and the backup. For each affected `p-m-` or
+   `p-g-` file, record its target and checksum before switching versions.
+   Never delete, edit or convert the file to make a v1 reader accept it.
+2. On the v1 server, expect `panels: "unavailable"` in sheet snapshots and
+   `panel_unavailable: true` on author reads that request the panel. A single
+   v2 row blocks the entire file, including v1 rows and all panel writes
+   there. A room reuses its gap file. Even a previous gap can block the
+   current one because validation precedes the target check. Check that
+   reports still work and that the affected panel files stay unchanged.
+3. With operator approval, return to a server that reads both catalogs
+   using the same stores. Before resuming panel writes, compare checksums,
+   rejoin and read each affected sheet. For the same target, verify both
+   kinds of rows, revisions, stage times and their sources. A new gap
+   should be empty. Check that report updates made during rollback remain.
+4. If a checksum changes unexpectedly, reports fail or rows do not
+   recover, stop and preserve the files for investigation. A full restore
+   needs separate approval and can lose newer reports. Follow the joint
+   recovery procedure above.
 
 #### Operator question recovery
 

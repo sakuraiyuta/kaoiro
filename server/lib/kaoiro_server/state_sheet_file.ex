@@ -79,8 +79,13 @@ defmodule KaoiroServer.StateSheetFile do
 
   defp validate_content!(row, :panel) do
     true = map_size(row) == 5
-    true = row["catalog_id"] == PanelCatalog.id()
-    :ok = PanelCatalog.validate(row["panel_content"])
+    content = row["panel_content"]
+
+    cond do
+      row["catalog_id"] == PanelCatalog.id() -> :ok = PanelCatalog.validate(content)
+      row["catalog_id"] == PanelCatalog.v2_id() -> :ok = PanelCatalog.validate_stored_v2(content)
+      true -> raise ArgumentError
+    end
   end
 
   defp validate_content!(row, :report) do

@@ -29,7 +29,7 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
     :ok
   end
 
-  defp join_sheet(id \\ @id, version \\ "v1", registered? \\ true, panels \\ nil) do
+  defp join_sheet(id \\ @id, version \\ "v1", registered? \\ true, panels \\ nil, extra \\ %{}) do
     params = %{
       "persona_id" => "default",
       "inter_agent_delivery_ack" => "dispatch-v1",
@@ -45,7 +45,7 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
     {:ok, caps, s} =
       WrapperSocket
       |> socket(nil, %{})
-      |> subscribe_and_join(WrapperChannel, "wrapper:" <> id, params)
+      |> subscribe_and_join(WrapperChannel, "wrapper:" <> id, Map.merge(params, extra))
 
     if registered? and version == "v1",
       do: assert(caps["state_sheet"] == "v1"),
@@ -93,13 +93,21 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
   @put %{"target" => @gap, "panel_revision" => 0, "panel_content" => @panel}
 
   test "a valid v2 replacement cannot overwrite the v1 panel" do
-    s = join_sheet(@id, "v1", true, "v1")
+    check_legacy_panel(join_sheet(@id, "v1", true, "v1"))
+  end
+
+  test "a catalog in the join or request cannot enable assignment writes" do
+    check_legacy_panel(join_sheet(@id, "v1", true, "v1", %{"panel_catalog" => "v2"}))
+  end
+
+  defp check_legacy_panel(s) do
     assert %{"panel_revision" => 1} = ok(s, "put_panel", @put)
     stage = %{"key" => "s", "name" => "Build"}
     row = %{"key" => "r", "title" => "App", "agent_id" => nil, "cells" => ["done"]}
     panel = %{@panel | "blocks" => [%{"stages" => [stage], "rows" => [row]}]}
     assert {:ok, _} = KaoiroServer.PanelCatalog.prepare_v2(panel, nil, ~U[2026-12-30 00:00:00Z])
     put = %{@put | "panel_content" => panel, "panel_revision" => 1}
+    error(s, "put_panel", Map.put(put, "panel_catalog", "v2"), "invalid_payload")
     assert %{field: "blocks[0]"} = error(s, "put_panel", put, "invalid_payload")
     assert %{"panel" => @panel, "panel_revision" => 1} = ok(s, @read, %{"include_panel" => true})
   end
