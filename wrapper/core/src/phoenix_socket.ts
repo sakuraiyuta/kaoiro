@@ -41,6 +41,16 @@ export interface CloseEventLike {
   readonly wasClean: boolean;
 }
 
+// Phoenix uses JSON.stringify, which writes pairs as scalars and lone
+// surrogates as escapes that Jason rejects. Skip escaped backslashes so
+// literal text survives, even next to a surrogate escape.
+function repairJson(text: string): string {
+  if (!text.includes("\\ud")) return text;
+  return text.replace(/\\\\|\\ud[89a-f][0-9a-f]{2}/g, (match) =>
+    match === "\\\\" ? match : "\\ufffd",
+  );
+}
+
 type Handler = ((event: unknown) => void) | null;
 
 // Reasons are fixed strings, never native error text: RunnerLink logs
@@ -128,7 +138,7 @@ export class CloseGuaranteedWebSocket {
   }
 
   send(data: string | ArrayBufferLike | ArrayBufferView): void {
-    this.#socket.send(data);
+    this.#socket.send(typeof data === "string" ? repairJson(data) : data);
   }
 
   // Deliberately leaves the handshake timer running: it is the backstop for a
