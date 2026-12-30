@@ -91,8 +91,8 @@
       <p class="eyebrow"><span>04</span> / server</p>
       <h2 id="server">server を入れる</h2>
       <ol class="path">
-        <li>server のホストで、動かす版 (commit) を指定してリポジトリを複製 (clone) します。</li>
-        <li><code>server/</code> フォルダで <code>mix kaoiro.env</code> を実行します。設定ファイル <code>.env</code> を作成し、暗号鍵 (<code>SECRET_KEY_BASE</code>) や接続用の合言葉 (client・runner の token) を生成して、公開するホスト名を尋ねます。表示された runner の token は、runner を入れるときに使います。</li>
+        <li>server のホストで、使う時点 (commit) を指定してリポジトリを複製します。</li>
+        <li><code>server/</code> フォルダで <code>mix kaoiro.env</code> を実行します。設定ファイル <code>.env</code> を作成し、秘密の値 (<code>SECRET_KEY_BASE</code>) や接続用の合言葉 (client・runner の token) を生成して、公開するホスト名を尋ねます。表示された runner の token は、runner を入れるときに使います。</li>
         <li>複製したリポジトリの一番上のフォルダ (root) で <code>node server/deploy/kaoiro-server-deploy.mjs start --initialize</code> を実行して起動します。</li>
         <li><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/network-and-login.md">network and login runbook</a> (英語) に従って中継サーバー (reverse proxy) か VPN のアドレスを設定します。必要なら Google、GitHub、Nextcloud のログインも追加できます。</li>
       </ol>
@@ -123,7 +123,7 @@
       <h2 id="daily">日々の運用</h2>
       <ul class="cards">
         <li><h3>承認と通知</h3><p>エージェントの作業が終わり人の番になると、デスクトップ通知と状態ごとの音で知らせます。ダッシュボードはスマートフォンの画面幅にも合わせて表示できるので、席を離れていても応えられます。</p></li>
-        <li><h3>更新と切り戻し</h3><p>通常運用では server、ダッシュボード、runner、wrapper の版 (リリース) を揃えます。server の再起動で「<a href="features.html#notifications">要対応</a>」の印は消えるので、先に一覧を確認してください。更新の順序は <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#4-update">production manual の 4 節</a> に従い、戻すときは <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#5-rollback">5 節</a> を使います。runner を再起動すると、その下のエージェントは全部止まります。</p></li>
+        <li><h3>更新と、前の版への戻し方</h3><p>通常運用では server、ダッシュボード、runner、wrapper の版 (リリース) を揃えます。server の再起動で「<a href="features.html#notifications">要対応</a>」の印は消えるので、先に一覧を確認してください。更新の順序は <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#4-update">production manual の 4 節</a> に従い、戻すときは <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#5-rollback">5 節</a> を使います。runner を再起動すると、その下のエージェントは全部止まります。</p></li>
         <li><h3>困ったとき</h3><p><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/deployment-troubleshooting.md">deployment troubleshooting</a> (英語) から始めてください。</p></li>
         <li><h3>リリースノート</h3><p>版 (リリース) ごとの変更は <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート</a> にあります。</p></li>
       </ul>
