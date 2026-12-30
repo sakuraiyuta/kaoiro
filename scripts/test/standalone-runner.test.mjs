@@ -91,6 +91,7 @@ test -z "\${KAOIRO_GROK_API_KEY_FILE+set}" || exit 2
 ${noOuterKey}
 test "$KAOIRO_RUNNER_CONFIG" = "$HOME/runner.effective.json" || exit 2
 echo "$@" >> "$KAOIRO_TRIAL_ROOT/calls"
+[ -z "\${NOTICE_ORDER-}" ] || echo "installer started"
 exit "\${RESULT:-0}"
 `, { mode: 0o755 });
   writeFileSync(join(deploy, "kaoiro-runner-launch.sh"), `#!/bin/sh
@@ -106,6 +107,12 @@ echo "training=\${MUSE_CONTRIBUTOR_MODE-unset}" \
 `, { mode: 0o755 });
 
   function run(args, input = "", status = 0, extra = {}) {
+    if (args[0] === "engines") {
+      for (const name of ["claude-agent-sdk", "codex"]) {
+        mkdirSync(join(root, "engines", `${name}-linux-${process.arch}@1`),
+          { recursive: true });
+      }
+    }
     const result = spawnSync(join(bin, "standalone-runner"), args, {
       input, encoding: "utf8",
       env: {
@@ -269,7 +276,7 @@ test("both deploy scripts receive only available engines", {
   // Exercise both real deploy scripts up to their Node command boundaries.
   writeFileSync(join(root, "node"), `#!/bin/sh
 case "$1" in
-  */state.mjs) exec "$REAL_NODE" "$@" ;;
+  */state.mjs|*/notice.mjs) exec "$REAL_NODE" "$@" ;;
   */verify-release.mjs) exit 0 ;;
 esac
 case "$2" in
@@ -852,6 +859,10 @@ function started(t, ids = acquired, base = ["claude-code"]) {
   const tools = offer(t, fx);
   fx.run(["provision"], pair);
   tools.step("select", ...base, ...ids);
+  for (const name of ["claude-agent-sdk", "codex"]) {
+    mkdirSync(join(fx.root, "engines", `${name}-linux-${process.arch}@1`),
+      { recursive: true });
+  }
   if (ids.includes("antigravity")) tools.step("account-set");
   tools.step("manual", ...used([...base, ...ids]),
     ...(ids.includes("muse") ? ["muse", train, judge] : []),
@@ -889,6 +900,41 @@ test("a start fetches the selected engines with no directory and names them",
     assert.equal(second.stdout, "");
     assert.equal(calls(), install);
   });
+
+test("start announces missing engines before the common installer", linux, t => {
+  const { exec, store, calls, get, install } =
+    started(t, acquired, ["claude-code", "codex"]);
+  for (const name of ["claude-agent-sdk", "codex"]) {
+    rmSync(join(store, `${name}-linux-${arch}@1`), { recursive: true });
+  }
+  const result = exec(["engines"], { NOTICE_ORDER: "1" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout,
+    en.downloading("Claude Code, Codex, Antigravity, Grok, Muse Code") +
+    "\ninstaller started\n");
+  assert.equal(calls(), install + acquired.map(get).join(""));
+});
+
+test("start announces each missing common engine in Japanese", linux, t => {
+  for (const [stored, display] of [["codex", "Codex"],
+    ["claude-agent-sdk", "Claude Code"]]) {
+    const { exec, store } = started(t, [], ["claude-code", "codex"]);
+    rmSync(join(store, `${stored}-linux-${arch}@1`), { recursive: true });
+    const result = exec(["engines"], { KAOIRO_LANG: "ja" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, ja.downloading(display) + "\n");
+  }
+  const { exec } = started(t, [], ["claude-code", "codex"]);
+  assert.equal(exec(["engines"]).stdout, "");
+});
+
+test("notice precedes a failing common install", linux, t => {
+  const { exec, store } = started(t, [], ["codex"]);
+  rmSync(join(store, `codex-linux-${arch}@1`), { recursive: true });
+  const result = exec(["engines"], { RESULT: "1", NOTICE_ORDER: "1" });
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, en.downloading("Codex") + "\ninstaller started\n");
+});
 
 test("a record that setup would refuse fetches and installs nothing",
   linux, t => {
@@ -1030,7 +1076,10 @@ test("a failed fetch stops the start and the next one fetches what is left",
     assert.match(failed.stderr,
       /muse was not downloaded\. Fix the cause and retry, or deselect muse in setup\./);
     assert.equal(calls(), install + get("grok") + get("muse"));
-    assert.deepEqual(readdirSync(store), [`grok-1-linux-${arch}`]);
+    assert.deepEqual(readdirSync(store).sort(), [
+      `claude-agent-sdk-linux-${arch}@1`, `codex-linux-${arch}@1`,
+      `grok-1-linux-${arch}`,
+    ]);
     unlinkSync(fx.calls);
     const again = exec(["engines"], { PLACE: "1" });
     assert.equal(again.status, 0, again.stderr);

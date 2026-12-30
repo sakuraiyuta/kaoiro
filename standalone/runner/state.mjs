@@ -360,13 +360,16 @@ if (command === "provision") {
   for (const { id, acquire } of engines) {
     if (acquire && usable.includes(id)) process.stdout.write(id + "\n");
   }
-} else if (command === "missing") {
-  // The `acquired` engines that have no directory in the store yet. It writes
-  // nothing. The name is the one the runtime looks for: runner/src/engines.ts
+} else if (command === "missing" || command === "fetching") {
+  // `fetching` adds the two engines of the common installer, for the notice of
+  // a start only. That installer decides by itself what it fetches.
+  // The `acquired` engines that have no directory in the store yet. The name
+  // is the one the runtime looks for: runner/src/engines.ts
   // `acquiredEngineExecutable`. Any entry counts, whatever it is or holds, so
   // an empty, old or broken one is never fetched over.
   const { usable } = readSelection();
-  const wanted = engines.filter(e => e.acquire && usable.includes(e.id));
+  const wanted = engines.filter(e => usable.includes(e.id) &&
+    (e.acquire || command === "fetching"));
   let names = [];
   try {
     if (wanted.length) names = readdirSync(args[0]);
@@ -376,9 +379,10 @@ if (command === "provision") {
     }
   }
   const suffix = "-linux-" + process.arch;
-  for (const { id } of wanted) {
+  for (const { id, stored } of wanted) {
     const prefix = id + "-";
-    if (!names.some(name => name.startsWith(prefix) && name.endsWith(suffix) &&
+    if (!names.some(name => stored ? name.startsWith(stored + suffix + "@") :
+        name.startsWith(prefix) && name.endsWith(suffix) &&
         name.length >= prefix.length + suffix.length)) {
       process.stdout.write(id + "\n");
     }

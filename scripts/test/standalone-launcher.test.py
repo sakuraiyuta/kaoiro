@@ -136,8 +136,12 @@ def fake_docker():
             owned = "false" if scenario == "foreign-volume" else "true"
             print(f"{owned}:kaoiro-trial")
         elif args[1] == "rm":
+            if scenario == "volume-error":
+                print("fixture volume failure", file=sys.stderr)
+                return 1
+            print(args[-1])
             (fixture / "cache").touch()
-        elif scenario == "update" and args[-1].endswith("_engine-cache$"):
+        elif scenario in {"update", "volume-error"} and args[-1].endswith("_engine-cache$"):
             print("kaoiro-trial_engine-cache")
         elif (scenario == "foreign-volume" and
               args[-1].endswith("_runner-state$")):
@@ -1321,6 +1325,52 @@ esac
         self.assertTrue((self.root / "cache").exists())
         self.assertEqual((self.state / "release").read_text(), "v2\n")
 
+    def test_version_volume_output_and_failure(self):
+        (self.state / "release").write_text("v1\n")
+        status, output = self.terminal_launcher("update", answers=b"y\n")
+        self.assertEqual(status, 0, output)
+        self.assertNotIn(b"kaoiro-trial_engine-cache", output)
+        (self.state / "release").write_text("v1\n")
+        status, output = self.terminal_launcher("volume-error", answers=b"y\n")
+        self.assertEqual(status, 69, output)
+        self.assertIn(b"fixture volume failure", output)
+        self.assertIn(b"Docker operation failed", output)
+
+    def test_failure_guidance_matches_entry_and_language(self):
+        sleep = self.root / "sleep"
+        sleep.write_text("#!/bin/sh\nexit 0\n")
+        sleep.chmod(0o755)
+        for lang in ("en", "ja"):
+            for marker in ("1", "0", ""):
+                for scenario in ("engine-error", "exited-runner"):
+                    with self.subTest(lang=lang, marker=marker, scenario=scenario):
+                        self.env["KAOIRO_LANG"] = lang
+                        self.env["KAOIRO_TRIAL_WINDOWS"] = marker
+                        run = self.run_launcher(scenario)
+                        self.assertEqual(run.returncode, 69, run.stderr)
+                        cmd = (r".\kaoiro-trial-windows.cmd" if marker == "1"
+                               else "sh ./kaoiro-trial")
+                        key = ("engines_failed" if scenario == "engine-error"
+                               else "runner_review")
+                        arguments = (cmd, cmd) if scenario == "engine-error" else cmd
+                        self.assertIn(catalog(lang)[key] % arguments, run.stderr)
+                        where = catalog(lang)["windows_where"]
+                        if marker == "1":
+                            self.assertIn(where, run.stderr)
+                        else:
+                            self.assertNotIn(where, run.stderr)
+                        if scenario == "exited-runner":
+                            prefix = "wsl " if marker == "1" else ""
+                            self.assertIn(prefix + "docker logs actual-trial-runner",
+                                          run.stderr)
+
+    def test_windows_entry_forwards_marker(self):
+        source = ENTRY.read_text()
+        self.assertIn('set "KAOIRO_TRIAL_WINDOWS=1"', source)
+        self.assertRegex(source, r'WSLENV=KAOIRO_TRIAL_WINDOWS/u:')
+        self.assertLess(source.index('set "KAOIRO_TRIAL_WINDOWS=1"'),
+                        source.index('wsl.exe --cd'))
+
     def test_engine_before_registration(self):
         self.assertEqual(self.run_launcher("new-runner").returncode, 0)
         calls = self.calls()
@@ -1399,6 +1449,7 @@ USAGE_JA = "使い方: sh kaoiro-trial [setup|stop|remove]"
 # The only catalog keys used as printf formats.
 FORMAT_KEYS = {
     "lock_persist", "lock_reclaim", "shared_folder_prompt", "version_change",
+    "runner_review", "engines_failed",
 }
 
 
@@ -1495,7 +1546,8 @@ class LanguageTests(unittest.TestCase):
             with self.subTest(language=language):
                 data = (CONSENTS / f"{language}-engines-failed.txt").read_bytes()
                 self.assertEqual(hashlib.sha256(data).hexdigest(), digest)
-                text = catalog(language)["engines_failed"]
+                text = catalog(language)["engines_failed"] % (
+                    "sh ./kaoiro-trial", "sh ./kaoiro-trial")
                 self.assertEqual((text + "\n").encode(), data)
 
     def test_unconfirmed_image_text_is_the_approved_one(self):

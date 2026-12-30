@@ -134,9 +134,11 @@ case "$1" in run|engines) take_lock ;; esac
 # a start that finds one reads the setup record. A refused record fetches
 # nothing, and the common install below does not run (issue #1819).
 missing=
+fetching=
 if [ "$1" = engines ]; then
   missing=$(node "$state" missing "$root/engines")
   if [ -n "$missing" ]; then node "$state" check; fi
+  fetching=$(node "$state" fetching "$root/engines")
 fi
 node "$state" "$1"
 export KAOIRO_RUNNER_CONFIG="$HOME/runner.effective.json"
@@ -148,6 +150,13 @@ if [ "$1" = run ]; then
   then
     die "mount a writable folder at /workspace"
   fi
+fi
+
+# Before the common install, which can take minutes and prints nothing.
+if [ -n "$fetching" ]; then
+  # One argument for each id that state.mjs printed.
+  # shellcheck disable=SC2086
+  node "$bin/notice.mjs" $fetching
 fi
 
 # The wizard passes an API key to `cli` on standard input. Only the engine's own
@@ -176,12 +185,7 @@ case "$1" in
   engines)
     # A start fetches only the ones with no directory. It touches and checks
     # nothing that is there, so an engine that updated itself still starts.
-    if [ -n "$missing" ]; then
-      # One argument for each id that state.mjs printed.
-      # shellcheck disable=SC2086
-      node "$bin/notice.mjs" $missing
-      acquire_each "$missing"
-    fi ;;
+    if [ -n "$missing" ]; then acquire_each "$missing"; fi ;;
   cli) shift; open_cli "$@" ;;
   run)
     # Without a completed setup nothing can start.
