@@ -1150,7 +1150,7 @@ history before resuming writes. No automatic repair runs.
 
 | Downgrade to a v1 server | Result |
 |---|---|
-| `rollback --confirm-restore` (4.4, step 3) | Restores the old image and its pre-update backup together. The live volume loses all panel and report changes since that backup. Skip steps 1–4 below. |
+| `rollback --confirm-restore` in 4.4 (3) | Restores the old image and its pre-update backup together. The live volume loses all panel and report changes since that backup. Skip steps 1–4 below. |
 | Keep the current volume and change only the server version | Files containing v2 panels stay unchanged but unavailable. Follow steps 1–4 below. |
 
 Before a binary rollback, check which catalogs the destination can read.
@@ -1162,16 +1162,24 @@ writes would keep panels readable one release back. The release that added
 v2 added its reader and writer together, so the release before it cannot
 read these panels.
 
-If you keep the current volume, first identify files with at least one
-v2 row. Run this in a private copy of the current state sheet directory.
-It prints only filenames. Stop if it exits with a nonzero status.
+If you keep the current volume, stop the server before making a private
+copy of the state sheet directory. Run this in the copy. It prints one
+line per panel file without showing its contents. A `v2` label means at
+least one row uses v2. Stop if you see `STOP` or if you expected saved
+panels but see no lines. Check the directory and that `jq` is available.
 
 ```sh
-find . -type f \( -name 'p-m-*.json' -o -name 'p-g-*.json' \) -exec jq -r '
-  select(any(.rows[]; .catalog_id ==
-    "https://github.com/sakuraiyuta/kaoiro/catalogs/panels/v2"))
-  | input_filename
-' {} + 2>/dev/null
+for file in ./p-m-*.json ./p-g-*.json; do
+  [ -f "$file" ] || continue
+  label=$(jq -ers '
+    "https://github.com/sakuraiyuta/kaoiro/catalogs/panels/" as $base
+    | if length != 1 or (.[0].rows | type) != "array" then error
+      elif any(.[0].rows[]; .catalog_id == $base + "v2") then "v2"
+      elif all(.[0].rows[]; .catalog_id == $base + "v1") then "v1 only"
+      else error end
+  ' "$file" 2>/dev/null) || label='STOP: cannot classify'
+  printf '%s %s\n' "$label" "$file"
+done
 ```
 
 1. Keep all panel files and the backup. For each affected `p-m-` or
