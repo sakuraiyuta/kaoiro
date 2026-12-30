@@ -177,7 +177,8 @@
   :global(.sheet-drawer) {
     position: fixed;
     inset: 0 0 0 auto;
-    width: min(32rem, 100vw);
+    /* One width whatever it shows, so a new revision never moves it. */
+    width: min(48rem, 100vw);
     max-height: 100dvh;
     overflow: auto;
     overscroll-behavior: contain;

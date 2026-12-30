@@ -603,7 +603,9 @@ A member who left is marked. The
 can lead the list with its course under the room heading. Nothing is copied into Action needed, a draft
 or the status line. The list is not stored: a reconnect, logout or role
 change drops it, and reading a closed matter is not offered here
-([protocol](../protocol/channels.md#state-sheets)).
+([protocol](../protocol/channels.md#state-sheets)). On a window of 940px or
+more it is a side sheet 48rem wide, or the whole window if that is narrower,
+whatever it shows. Below that it rises from the bottom at full width.
 
 A server with `panels: "v1"` adds [read-only panels](../../adr/0093-read-only-panels.md)
 below the reports, also in a room without any, and this page declares
