@@ -10,7 +10,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: scratch-trial-wsl-repair
+  group: scratch-trial-wsl-repair-folder
   cancel-in-progress: true
 
 jobs:
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [A, B, W]
+        part: [T]
     name: WSL ${{ matrix.part }}
     runs-on: windows-2025
     timeout-minutes: 50
@@ -34,7 +34,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - if: matrix.part != 'T'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: trial-candidate
           run-id: 52658745628

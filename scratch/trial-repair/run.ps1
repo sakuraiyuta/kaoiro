@@ -21,6 +21,19 @@ function Invoke-Wsl([string[]]$arguments) {
   if ($code -ne 0) { exit $code }
 }
 Invoke-Wsl @('--install', $distro, '--no-launch')
+if ($Part -eq 'T') {
+  # Where a shell of Linux starts when it is opened from a folder of Windows.
+  $places = @("$env:USERPROFILE\kaoiro-trial", "$env:SystemDrive\a b\kaoiro-trial")
+  foreach ($place in $places) {
+    [void](New-Item -ItemType Directory -Force $place)
+    Set-Location $place
+    Write-Host "from $place"
+    Invoke-Wsl @('-e', 'pwd')
+    Invoke-Wsl @('-e', 'bash', '-lic', 'pwd')
+  }
+  Invoke-Wsl @('-e', 'sh', '-c', 'ls -d ~/kaoiro-trial 2>&1 || :')
+  exit 0
+}
 $scripts = To-Wsl $here
 $from = To-Wsl $Candidate
 Invoke-Wsl @('-u', 'root', '-e', 'sh', "$scripts/install.sh")
