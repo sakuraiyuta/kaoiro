@@ -23,8 +23,7 @@ to. There are two ways.
 ## API keys
 
 With a key you pay the company for what the agents use, and one message can cause many
-requests. Every agent in the trial can read the saved key. So create a separate key, set a
-limit if the company offers one, and revoke the key when you no longer use it.
+requests. Every agent in the trial can read the saved key.
 
 Before you create a key for Meta or xAI:
 
@@ -36,7 +35,9 @@ Before you create a key for Meta or xAI:
 - **xAI:** if you can choose the kind of key, take `Grok API`. We have not tried
   a `Grok Build` key.
 
-The [trial guide](../../standalone-trial.md#api-keys) has the pages for keys and
+Create a separate key, set a limit if the company offers one, and revoke the key
+when you no longer use it. The
+[trial guide](../../standalone-trial.md#api-keys) has the pages for keys and
 prices and explains how to replace or remove a key.
 
 ## The engines
