@@ -314,10 +314,15 @@ if (command === "provision") {
   remove(home);
 } else if (command === "key-use") {
   // Tells the key operation whether the start uses the saved key: "key",
-  // "account", or "none" also when Antigravity is not selected.
+  // "account", or "none" also when Antigravity is not selected. It is "setup"
+  // when the key is configured but its line is missing or has an earlier name:
+  // only setup, which asks the question, may write the line then.
   const { config, usable } = readSelection();
   const auth = usable.includes("antigravity") && config.antigravity?.auth;
-  process.stdout.write(auth === "gemini-api-key" ? "key\n"
+  const answered = () => lstatSync(choice, { throwIfNoEntry: false }) &&
+    methodRecorded(config, readAnswers());
+  process.stdout.write(auth === "gemini-api-key"
+    ? (answered() ? "key\n" : "setup\n")
     : auth === "personal-sign-in" ? "account\n" : "none\n");
 } else if (command === "account-set") {
   // After the sign-in. The saved key file stays, but nothing names it.

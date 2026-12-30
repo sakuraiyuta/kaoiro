@@ -158,6 +158,18 @@ account or an API key.`,
   2. Gemini API key
      ({{the owner of the key may be charged}})
 
+Google's terms for 2:
+  - It is for {{professional or business purposes}}, not for
+    consumer use.
+  - {{Do not send}} sensitive, confidential or personal
+    information to the unpaid services (free tier).
+  - If you offer an app using this API to users in the
+    European Economic Area, Switzerland or the United
+    Kingdom, you must use Paid Services.
+Use is paid only if the key's Google Cloud project has
+active billing. Google's official page:
+https://aistudio.google.com/docs/terms
+
 If you choose 2, you enter the key after the download.`,
 
   grokPage: `${docker("Grok")}
@@ -198,8 +210,17 @@ If you answer y, setup next asks you:
   1. No
   2. {{Yes}} (you get a higher usage limit)
 
-Details (Meta's official page):
-https://dev.meta.ai/docs/muse-code/subscriptions#contributor-mode`,
+If you choose 2, Meta's terms {{do not allow you to send}}:
+  - Sensitive or personal information
+  - Information or code that you want or have to keep
+    confidential
+Files and earlier conversations count too when an agent
+includes them in a request.
+If any such information may be sent, choose 1.
+
+Details (Meta's official pages):
+https://dev.meta.ai/docs/muse-code/subscriptions#contributor-mode
+https://dev.meta.ai/legal/terms-of-service`,
   museJudge: `## Leave permissions to Meta's automatic judge?
 
   1. Yes (you are asked less often; it may {{allow or refuse

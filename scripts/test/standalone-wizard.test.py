@@ -916,8 +916,8 @@ MUSE_ACCOUNT = "muse-method-account-v1"
 MUSE_KEY = "muse-method-key-v1"
 JUDGE_ON = "muse-approval-judge-enabled-v4"
 JUDGE_OFF = "muse-approval-judge-disabled-v4"
-TRAINING_OFF = "muse-contributor-mode-off-v2"
-TRAINING_ON = "muse-contributor-mode-on-v2"
+TRAINING_OFF = "muse-contributor-mode-off-v3"
+TRAINING_ON = "muse-contributor-mode-on-v3"
 PLAN = "claude-code-method-plan-v1"
 CONSOLE = "claude-code-method-console-v1"
 REMOVE = "Remove the current sign-in?"
@@ -1187,8 +1187,8 @@ CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
 # on the engines that setup acquires (issue #1752). Each is one digest over the
 # names and hashes of a language's files. A changed byte needs a new approval.
 APPROVED = {
-    "en": "b041556a76f6687d65ca860ea01e2e94faefa4b590db3d652fa62b9a0653be64",
-    "ja": "ae5b5a2ae7490165e532c02557199a4f87d3643f61a1035582f6becc77c86883",
+    "en": "b312346526184b819cc374e658647665ebbcbfb72d46aee87b6f3d52990e7fe0",
+    "ja": "1a9aed7b458bd9104d247f3b422d43d8e44bf613e2fb1a7b6cbc06a520964764",
 }
 # The line that setup records for a yes or an answer, and a digest over the
 # pages that the user then has read, in both languages. Change the name of the
@@ -1206,6 +1206,10 @@ BOUND = {
         "5feecbb774ad7a8e92d5374e4210f7b6437841810453a1adae2fa4d9c3b1546f",
     "antigravity-dn-consent-v2":
         "45a90d68db2a91e629717eb304f1e5d029db679881f6fdf74ea39711cf7d32ce",
+    "antigravity-personal-sign-in-v2":
+        "0902922e641c2593ffe4cd39373488bd01df1d1637c3cb79214becf2b1642b86",
+    "antigravity-gemini-api-key-v2":
+        "0902922e641c2593ffe4cd39373488bd01df1d1637c3cb79214becf2b1642b86",
     "claude-code-method-plan-v1":
         "927fb19e9a2d2b6ac693b4b98b3a1b661c70f35308e3794306aa418b049110a5",
     "claude-code-method-console-v1":
@@ -1222,10 +1226,10 @@ BOUND = {
         "df7d4547bb785dffa711804d956b7b2e318d77ca0ba7901a2ccf70616c3110a7",
     "muse-method-key-v1":
         "df7d4547bb785dffa711804d956b7b2e318d77ca0ba7901a2ccf70616c3110a7",
-    "muse-contributor-mode-off-v2":
-        "d067aab98072f8a8eb673b6d9f767b415afa2aadfabe56f5192044f45d7d984f",
-    "muse-contributor-mode-on-v2":
-        "d067aab98072f8a8eb673b6d9f767b415afa2aadfabe56f5192044f45d7d984f",
+    "muse-contributor-mode-off-v3":
+        "03a5ef6130553f08d87beee49e0d00421a1b1e02933e0004d0905a179b9b2959",
+    "muse-contributor-mode-on-v3":
+        "03a5ef6130553f08d87beee49e0d00421a1b1e02933e0004d0905a179b9b2959",
     "muse-approval-judge-enabled-v4":
         "ebd3ba0f8cfa350249c94bba7837a0451d4c9be0ce5ec454511e6cf6e8d8269b",
     "muse-approval-judge-disabled-v4":
@@ -1274,15 +1278,18 @@ class PageTest(Setup):
 
     def test_each_record_is_bound_to_the_pages_it_stands_for(self):
         lines = node_json(
-            "const { choices, choiceLine, engines } ="
+            "const { antigravityMethods, choices, choiceLine, engines } ="
             "  await import(process.argv[1]);"
             "process.stdout.write(JSON.stringify(["
             "  ...engines.map(({ id, record }) => [record, [id]]),"
             "  ...engines.filter(e => e.judge).map(e => [e.judge, [e.id]]),"
             "  ...choices.flatMap(c => c.words.map(w =>"
-            "    [choiceLine(c, w), [c.engine, c.text]]))]));",
+            "    [choiceLine(c, w), [c.engine, c.text]])),"
+            "  ...Object.values(antigravityMethods).map(line =>"
+            "    [line, ['antigravity', 'antigravityMethod']])]));",
             (RUNNER / "engines.mjs").as_uri())
-        question = {"claudeMethod": "claude-code-method",
+        question = {"antigravityMethod": "antigravity-method",
+                    "claudeMethod": "claude-code-method",
                     "codexMethod": "codex-method",
                     "grokMethod": "grok-method", "museMethod": "muse-method",
                     "museTraining": "muse-training",
@@ -2461,8 +2468,8 @@ KEEP_KEY = "Keep using the saved key?"
 REPLACE_KEY = "Replace it with a new key?"
 REMOVE_KEY = "Remove the saved key?"
 KEY_NAME = "antigravity-gemini-api-key"
-KEY_RECORD = "antigravity-gemini-api-key"
-ACCOUNT_RECORD = "antigravity-personal-sign-in"
+KEY_RECORD = "antigravity-gemini-api-key-v2"
+ACCOUNT_RECORD = "antigravity-personal-sign-in-v2"
 # Synthetic values only. No real key is ever used here.
 KEY = b"fake-gemini-key-0123456789abcdef"
 NEW_KEY = b"fake-gemini-key-fedcba9876543210"
@@ -2815,6 +2822,57 @@ class AntigravityKeyTest(Antigravity):
             "^" + KEY_HEADING + "$", screen, re.MULTILINE)), 1, screen)
         self.assertEqual(self.key.read_bytes(), NEW_KEY)
 
+    def replaces_only_the_file(self):
+        """A key change that saves EARLY_KEY and completes nothing."""
+        config = self.config.read_text()
+        status, screen = self.wizard(
+            (REPLACE_KEY, "y\r"), (KEY_PROMPT, EARLY_KEY + b"\ry\r"),
+            args=("antigravity-key",))
+        self.assertEqual(status, 0, screen)
+        self.assertIn("The new key is saved.", screen)
+        self.assertEqual(self.key.read_bytes(), EARLY_KEY)
+        self.assertEqual(self.config.read_text(), config)
+        self.assertEqual(self.command("check"), 78)
+        return screen
+
+    def test_a_key_change_never_answers_the_changed_question(self):
+        """The key is configured, but the line has its earlier name or is
+        missing (issue #2153). The user can still replace or remove the key,
+        and the next start asks for setup."""
+        self.setup_key()
+        config = self.config.read_text()
+        old = f"antigravity-v2\n{DN}\nantigravity-gemini-api-key\n"
+        for name, record in (("earlier line", old), ("no record", None)):
+            with self.subTest(name=name):
+                self.save_key()
+                self.choice.unlink(missing_ok=True)
+                if record:
+                    self.choice.write_text(record)
+                    self.choice.chmod(0o600)
+                screen = self.replaces_only_the_file()
+                self.assertNotIn("It is not used", screen)
+                self.assertEqual(self.choice.exists(), bool(record))
+                if record:
+                    self.assertEqual(self.choice.read_text(), record)
+        self.choice.write_text(old)
+        # A record that is not a private file stops it before any change.
+        self.choice.chmod(0o644)
+        status, screen = self.wizard(args=("antigravity-key",))
+        self.assertEqual(status, 1, screen)
+        self.assertIn("cannot use the setup answers", screen)
+        self.assertEqual(self.key.read_bytes(), EARLY_KEY)
+        self.assertEqual(self.config.read_text(), config)
+        self.assertEqual(self.choice.read_text(), old)
+        self.choice.chmod(0o600)
+        status, screen = self.wizard(
+            (REPLACE_KEY, "\r"), (REMOVE_KEY, "y\r"),
+            args=("antigravity-key",))
+        self.assertEqual(status, 0, screen)
+        self.assertIn("Start kaoiro again to set\nup Antigravity.", screen)
+        self.assertFalse(self.key.exists())
+        self.assertIsNone(self.config_antigravity())
+        self.assertEqual(self.command("check"), 78)
+
     def test_a_key_change_keeps_every_other_record(self):
         self.setup_key()
         # Records of other engines and their trust, which a key change keeps.
@@ -2867,6 +2925,14 @@ class AntigravityKeyTest(Antigravity):
                 # No method is complete, so the next start asks for setup.
                 self.assertEqual(self.command("check"), 78)
                 self.assertIn(self.key.read_bytes(), (KEY, NEW_KEY))
+                # The same change again saves the key, and only setup, which
+                # asks the question, completes key mode.
+                screen = self.replaces_only_the_file()
+                self.assertEqual("It is not used" in screen,
+                                 hook in ("after:key-clear", "before:key-set"))
+                self.assertEqual(self.records(), kept)
+                self.completes(*self.by_key, (KEEP_KEY, "\r"))
+                self.assertEqual(self.key.read_bytes(), EARLY_KEY)
                 self.choice.write_text("\n".join([*kept, KEY_RECORD]) + "\n")
                 self.config.write_text(json.dumps(config))
         # Remove keeps every other record and setting.
@@ -3043,6 +3109,58 @@ class AntigravityKeyTest(Antigravity):
         self.assertEqual([step[0] for step in self.steps()[before:]],
                          ["begin", "check"])
         self.assertEqual(self.key.read_bytes(), KEY)
+
+
+class AskedAgainTest(Setup):
+    """A question whose text changed is asked again (issue #2153)."""
+
+    engines = ["antigravity", "muse"]
+    shim = True
+
+    def test_the_same_answers_keep_what_is_saved(self):
+        login = self.home / "agy-login"
+        muse = self.home / ONE["muse"]["file"]
+        login.write_bytes(b"account")
+        self.key.write_bytes(KEY)
+        self.key.chmod(0o600)
+        for id, numbers, keep, saved, line, earlier in (
+                ("antigravity", ["2"], KEEP_KEY, self.key, KEY_RECORD,
+                 "antigravity-gemini-api-key"),
+                ("antigravity", ["1"], KEEP, login, ACCOUNT_RECORD,
+                 "antigravity-personal-sign-in"),
+                ("muse", ["1", "2", ""], KEEP, muse, TRAINING_ON,
+                 "muse-contributor-mode-on-v2"),
+                ("muse", ["2", ""], KEEP_KEY, muse, TRAINING_OFF,
+                 "muse-contributor-mode-off-v2")):
+            with self.subTest(line=line, numbers=numbers):
+                if id == "muse":
+                    self.put(id, "key" if keep == KEEP_KEY else "account")
+                before = saved.read_bytes()
+                again = [*self.begin(id, numbers={id: numbers}), (keep, "\r")]
+                self.completes(*again)
+                complete = self.records()
+                self.assertIn(line, complete)
+                self.choice.write_text("".join(
+                    (earlier if one == line else one) + "\n"
+                    for one in complete))
+                self.assertEqual(self.command("check"), 78)
+                # Stopped just before the new record, then once more.
+                status, screen = self.wizard(
+                    *again, env=self.env | {"STEP_HOOK": "before:manual"})
+                self.assertEqual(status, -signal.SIGKILL, screen)
+                self.assertEqual(self.command("check"), 78)
+                self.assertEqual(saved.read_bytes(), before)
+                self.completes(*again)
+                self.assertEqual(self.records(), complete)
+                self.assertEqual(saved.read_bytes(), before)
+                self.assertEqual(self.logouts(), [])
+        # The same search finds the removal that another method needs.
+        self.completes(*self.begin("muse", numbers={"muse": ["1", "", ""]}),
+                       (CHANGE, "y\r"), (START, "\r"), (KEEP, "\r"))
+        self.assertEqual(self.logouts(), [ONE["muse"]["clear"]])
+
+    def logouts(self):
+        return [line for line in self.called() if "logout" in line]
 
 
 class AntigravityAccountTest(Antigravity):

@@ -463,13 +463,14 @@ async function oneMethod(engine, answers, login) {
   });
 }
 
-// What the saved key is for now: "key", "account" or "none".
+// What the saved key is for now: "key", "setup", "account" or "none".
 function keyUse() {
   requireLock();
   const child = spawnSync(process.execPath, [state, "key-use"],
     { stdio: ["ignore", "pipe", "inherit"], encoding: "utf8" });
   const use = child.stdout?.trim();
-  if (child.status !== 0 || !["key", "account", "none"].includes(use)) {
+  if (child.status !== 0 ||
+      !["key", "setup", "account", "none"].includes(use)) {
     process.exit(1);
   }
   return use;
@@ -477,7 +478,8 @@ function keyUse() {
 
 // Replace or remove the saved key without the rest of setup. Every other
 // record and setting stays as it is. Unless the start uses the key, only the
-// key file changes.
+// key file changes. With "setup" a new key changes only the file too, so the
+// next start still asks for setup.
 async function keyOperation() {
   const use = keyUse();
   reportLeftovers();
@@ -497,10 +499,10 @@ async function keyOperation() {
     } else {
       publishKey(bytes);
       say("\n" + t(use === "account" ? "keyReplacedAccount"
-        : "keyReplacedUnused"));
+        : use === "setup" ? "keyReplaced" : "keyReplacedUnused"));
     }
   } else if (await confirm(t("keyRemove"), false)) {
-    if (use === "key") {
+    if (use === "key" || use === "setup") {
       update("key-remove");
       say("\n" + t("keyRemoved"));
     } else {
