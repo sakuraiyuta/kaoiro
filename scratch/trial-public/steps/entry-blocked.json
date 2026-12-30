@@ -56,7 +56,7 @@
    "name": "key",
    "wait": "OpenAIAPIキー:",
    "limit": 600,
-   "run": "wsl.exe -u root -e iptables -I DOCKER-USER -m conntrack --ctstate NEW -i br+ ! -o br+ -j REJECT",
+   "run": "wsl.exe -u root -e /usr/sbin/iptables -I DOCKER-USER -m conntrack --ctstate NEW -i br+ ! -o br+ -j REJECT",
    "type": "made-up-0123456789abcdef\r"
   },
   {

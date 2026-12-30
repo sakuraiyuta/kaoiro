@@ -126,7 +126,7 @@ if ($Part -eq 'blocked') {
     Need "the link works from Windows ($answer)" ($answer -like '200 *')
     [IO.File]::WriteAllText("$flags\started", '')
   }
-  Close-Window 'shell' $shell 900
+  Close-Window 'shell' $shell 420
   Close-Window 'entry-key' $entry 120
   $env:WSL_UTF8 = '1'
   Invoke-Wsl @('-e', 'sh', '-c',

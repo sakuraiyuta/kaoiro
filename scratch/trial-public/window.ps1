@@ -105,7 +105,10 @@ $script:top = 0; $script:left = 0
 function Set-Mark {
   $script:top = $ui.CursorPosition.Y; $script:left = $ui.CursorPosition.X }
 function Test-Shown($step, $rows, $flat) {
-  if ($step.waitline) { return $rows -ccontains $step.waitline }
+  # After an empty answer the word follows the question on the same row.
+  if ($step.waitline) {
+    return @($rows | Where-Object { $_ -ceq $step.waitline -or
+      $_.EndsWith(": $($step.waitline)") }).Count -gt 0 }
   return $flat.Contains($step.wait)
 }
 $list = @($plan.steps)
