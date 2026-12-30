@@ -127,6 +127,7 @@ and unresolved questions.
 | [0092](adr/0092-state-sheets.md) | Private state sheets per matter and between matters | accepted |
 | [0093](adr/0093-read-only-panels.md) | Read-only panels on state sheets | accepted |
 | [0094](adr/0094-session-tool-approvals.md) | Session-scoped tool approvals in Claude Code | accepted |
+| [0095](adr/0095-assignment-panels.md) | Assignment tables in read-only panels | accepted |
 <!-- adr-index:end -->
 
 Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh docs` (the script lives in the skill, not in this repository). Do not edit inside the markers manually.
@@ -231,6 +232,7 @@ Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh do
 - Agent status line: [writing, reading, change log, and failure model](reference/inter-agent/status-line.md).
 - [Operator questions and answers](reference/inter-agent/operator-questions.md).
 - [State sheet reports and panels](reference/inter-agent/state-sheets.md).
+- [Assignment panel catalog](reference/protocol/panels-v2.md).
 - [Room matters, operating limits and recovery](reference/inter-agent/matters.md).
 - Rooms: [membership, the same-room rule, management, and failure model](reference/inter-agent/rooms.md).
 - Permission recovery: [approval flow](reference/security/inter-agent-tool-authorization.md#approval-flow-permission_broker-integration).

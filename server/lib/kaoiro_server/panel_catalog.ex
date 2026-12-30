@@ -1,26 +1,125 @@
 defmodule KaoiroServer.PanelCatalog do
   @moduledoc """
-  The v1 panel catalog. Validate compact content before storage and on
-  load. Only project validated content, never caller-supplied components.
+  Compact panel catalogs. The default validator accepts only v1.
+  Only project validated content, never caller-supplied components.
   """
+
+  alias KaoiroServer.AssignmentTimes
 
   @id "https://github.com/sakuraiyuta/kaoiro/catalogs/panels/v1"
   @forbidden ~r/[\x00-\x1f\x7f-\x9f\x{061c}\x{200e}\x{200f}\x{2028}-\x{202e}\x{2066}-\x{2069}]/u
 
   def id, do: @id
 
-  def validate(%{"title" => title, "blocks" => blocks} = panel)
-      when map_size(panel) == 2 do
-    with :ok <- line(title, "title", 96),
-         :ok <- count(blocks, "blocks", 1, 4),
-         :ok <- each(blocks, "blocks", &block/2),
-         :ok <- unique(blocks) do
-      # Encode only after bounding depth, collection sizes and strings.
-      limit("panel_content", byte_size(Jason.encode!(panel)), 3072, :bytes)
+  def v2_id, do: "https://github.com/sakuraiyuta/kaoiro/catalogs/panels/v2"
+
+  def validate(panel) do
+    with :ok <- shape(panel, :v1), do: budget(panel, 3072)
+  end
+
+  @doc """
+  Resolve one v2 replacement against the same author's previous validated
+  content on this target (nil if absent). The caller supplies the write time.
+  """
+  def prepare_v2(panel, previous, %DateTime{} = now) do
+    with :ok <- shape(panel, :input),
+         :ok <- budget(panel, 10_240),
+         :ok <- visible(panel) do
+      AssignmentTimes.resolve(panel, previous, now)
     end
   end
 
-  def validate(_), do: invalid("panel_content", "{title,blocks}")
+  def validate_stored_v2(panel), do: shape(panel, :stored)
+
+  defp visible(panel) do
+    case KaoiroServer.VisibleText.empty_blanks(panel) do
+      ^panel -> :ok
+      normalized -> shape(normalized, :input)
+    end
+  end
+
+  defp budget(panel, max),
+    do: limit("panel_content", byte_size(Jason.encode!(panel)), max, :bytes)
+
+  defp shape(%{"title" => title, "blocks" => blocks} = panel, mode) when map_size(panel) == 2 do
+    with :ok <- line(title, "title", 96),
+         :ok <- count(blocks, "blocks", 1, 4),
+         :ok <- each(blocks, "blocks", &check_block(&1, &2, mode)),
+         :ok <- unique(blocks) do
+      if mode == :v1 or assignments?(blocks), do: :ok, else: invalid("blocks", "one Assignments")
+    end
+  end
+
+  defp shape(_, _), do: invalid("panel_content", "{title,blocks}")
+  defp assignments?(blocks), do: Enum.any?(blocks, &Map.has_key?(&1, "stages"))
+
+  defp check_block(%{"stages" => stages, "rows" => rows} = b, path, mode)
+       when mode != :v1 and map_size(b) == 2 do
+    with :ok <- count(stages, path <> ".stages", 1, 6),
+         :ok <- count(rows, path <> ".rows", 1, 20),
+         :ok <- each(stages, path <> ".stages", &stage/2),
+         :ok <- distinct(stages, path <> ".stages", "key"),
+         :ok <- distinct(stages, path <> ".stages", "name"),
+         :ok <- each(rows, path <> ".rows", &row(&1, &2, length(stages), mode)) do
+      distinct(rows, path <> ".rows", "key")
+    end
+  end
+
+  defp check_block(block, path, _), do: block(block, path)
+
+  defp distinct(items, path, field) do
+    if length(Enum.uniq_by(items, & &1[field])) == length(items),
+      do: :ok,
+      else: invalid(path, "unique #{field} values")
+  end
+
+  defp stage(%{"key" => key, "name" => name} = s, path) when map_size(s) == 2 do
+    with :ok <- key(key, path), do: line(name, path <> ".name", 48)
+  end
+
+  defp stage(_, path), do: invalid(path, "{key,name}")
+
+  defp key(value, path) do
+    with :ok <- line(value, path <> ".key", 32) do
+      if Regex.match?(~r/\A[A-Za-z0-9_-]+\z/, value),
+        do: :ok,
+        else: invalid(path <> ".key", "ASCII letters, digits, _ or -")
+    end
+  end
+
+  defp row(
+         %{"key" => key, "title" => title, "agent_id" => id, "cells" => cells} = r,
+         path,
+         width,
+         mode
+       )
+       when map_size(r) == 4 do
+    with :ok <- key(key, path),
+         :ok <- line(title, path <> ".title", 96),
+         :ok <- agent(id, path <> ".agent_id"),
+         :ok <- count(cells, path <> ".cells", width, width) do
+      each(cells, path <> ".cells", &assignment(&1, &2, mode))
+    end
+  end
+
+  defp row(_, path, _, _), do: invalid(path, "{key,title,agent_id,cells}")
+  defp agent(nil, _), do: :ok
+
+  defp agent(id, path) do
+    with :ok <- line(id, path, 256) do
+      if Regex.match?(~r/\A[A-Za-z0-9._-]+\z/, id),
+        do: :ok,
+        else: invalid(path, "agent ID or null")
+    end
+  end
+
+  defp assignment(nil, _, _), do: :ok
+
+  defp assignment(%{"state" => state, "reason" => reason} = c, path, _)
+       when map_size(c) == 2 and state in ~w(stopped skipped),
+       do: line(reason, path <> ".reason", 96)
+
+  defp assignment(cell, path, mode), do: AssignmentTimes.check(cell, path, mode)
 
   defp unique(blocks) do
     Enum.reduce_while(Enum.with_index(blocks), :ok, fn {block, i}, :ok ->
@@ -121,6 +220,7 @@ defmodule KaoiroServer.PanelCatalog do
   defp invalid(path, expected),
     do: {:error, :invalid_payload, %{field: path, expected: expected}}
 
+  defp component(%{"stages" => _}), do: "Assignments"
   defp component(%{"text" => _}), do: "Text"
   defp component(%{"items" => _}), do: "Steps"
   defp component(%{"columns" => _}), do: "Table"
@@ -142,7 +242,7 @@ defmodule KaoiroServer.PanelCatalog do
       "version" => "1.0",
       "createSurface" => %{
         "surfaceId" => "panel",
-        "catalogId" => @id,
+        "catalogId" => if(assignments?(blocks), do: v2_id(), else: @id),
         "components" => [root | children]
       }
     }
@@ -168,6 +268,34 @@ defmodule KaoiroServer.PanelCatalog do
       values = if item["note"], do: [item["text"], item["note"]], else: [item["text"]]
       "Step #{i}: [#{item["state"]}] " <> cells(values)
     end)
+  end
+
+  defp lines(%{"stages" => stages, "rows" => rows}) do
+    header = "Assignments: Work | Agent | " <> cells(Enum.map(stages, & &1["name"]))
+
+    body =
+      Enum.with_index(rows, 1)
+      |> Enum.map(fn {row, i} ->
+        id = if row["agent_id"], do: Jason.encode!(row["agent_id"]), else: "Unassigned"
+        values = Enum.map_join(row["cells"], " | ", &assignment_text/1)
+        "Row #{i}: " <> Jason.encode!(row["title"]) <> " | " <> id <> " | " <> values
+      end)
+
+    [header | body]
+  end
+
+  defp assignment_text(nil), do: "Not started"
+
+  defp assignment_text(%{"state" => state, "reason" => reason}) do
+    label = if state == "stopped", do: "Stopped", else: "Left out"
+    label <> " " <> Jason.encode!(reason)
+  end
+
+  defp assignment_text(%{"state" => state, "at" => at, "source" => source}) do
+    label = if state == "done", do: "Done", else: "In progress"
+    <<date::binary-size(10), "T", time::binary-size(5), _::binary>> = at
+    suffix = if source == "author", do: " (author)", else: ""
+    "#{label} #{date} #{time} UTC#{suffix}"
   end
 
   defp cells(row) do

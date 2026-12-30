@@ -1,0 +1,44 @@
+{
+  "agent_id": "desk.lead",
+  "revision": 1,
+  "reported_at": "2026-12-30T03:00:59.987654Z",
+  "title": "Release",
+  "surface": {
+    "version": "1.0",
+    "createSurface": {
+      "surfaceId": "panel",
+      "catalogId": "https://github.com/sakuraiyuta/kaoiro/catalogs/panels/v2",
+      "components": [
+        {"id": "root", "component": "Column", "children": ["b1"]},
+        {
+          "id": "b1",
+          "component": "Assignments",
+          "stages": [
+            {"key": "plan", "name": "Design"},
+            {"key": "build", "name": "Build"},
+            {"key": "check", "name": "Check"}
+          ],
+          "rows": [
+            {
+              "key": "app", "title": "App", "agent_id": "desk.writer",
+              "cells": [
+                {"state": "done", "at": "2026-12-28T01:00:00Z", "source": "author"},
+                {"state": "active", "at": "2026-12-30T03:00:59Z", "source": "server"},
+                null
+              ]
+            },
+            {
+              "key": "docs", "title": "Guide", "agent_id": null,
+              "cells": [
+                {"state": "skipped", "reason": "No change"},
+                {"state": "stopped", "reason": "Waiting for \"App\""},
+                null
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "text": "Title: \"Release\"\nAssignments: Work | Agent | \"Design\" | \"Build\" | \"Check\"\nRow 1: \"App\" | \"desk.writer\" | Done 2026-12-28 01:00 UTC (author) | In progress 2026-12-30 03:00 UTC | Not started\nRow 2: \"Guide\" | Unassigned | Left out \"No change\" | Stopped \"Waiting for \\\"App\\\"\" | Not started"
+}

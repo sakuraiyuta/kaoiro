@@ -2,8 +2,8 @@
 title: Read-only panels on state sheets
 status: accepted
 date: 2026-12-29
-last_updated: 2026-12-29
-related_adrs: [88, 91, 92]
+last_updated: 2026-12-30
+related_adrs: [88, 91, 92, 95]
 ---
 
 # ADR-0093 — Read-only panels on state sheets

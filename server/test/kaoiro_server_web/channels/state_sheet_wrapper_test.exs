@@ -92,6 +92,18 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
   @panel %{"title" => "Title", "blocks" => [%{"text" => @secret}]}
   @put %{"target" => @gap, "panel_revision" => 0, "panel_content" => @panel}
 
+  test "a valid v2 replacement cannot overwrite the v1 panel" do
+    s = join_sheet(@id, "v1", true, "v1")
+    assert %{"panel_revision" => 1} = ok(s, "put_panel", @put)
+    stage = %{"key" => "s", "name" => "Build"}
+    row = %{"key" => "r", "title" => "App", "agent_id" => nil, "cells" => ["done"]}
+    panel = %{@panel | "blocks" => [%{"stages" => [stage], "rows" => [row]}]}
+    assert {:ok, _} = KaoiroServer.PanelCatalog.prepare_v2(panel, nil, ~U[2026-12-30 00:00:00Z])
+    put = %{@put | "panel_content" => panel, "panel_revision" => 1}
+    assert %{field: "blocks[0]"} = error(s, "put_panel", put, "invalid_payload")
+    assert %{"panel" => @panel, "panel_revision" => 1} = ok(s, @read, %{"include_panel" => true})
+  end
+
   test "panels need both capabilities, and never accept caller routing or display hints" do
     for version <- [nil, "v2"] do
       s = join_sheet(@id, "v1", true, version)
