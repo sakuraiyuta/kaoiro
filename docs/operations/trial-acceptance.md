@@ -15,19 +15,14 @@ the rest with this page alone. To build and publish a candidate, see
 Write real values, such as host names, addresses, paths and account names, only
 outside the repository. This page uses `<placeholders>` for them.
 
-**Not checked yet.** On 2026-12-23 the two blocks of
-[the attendant's tools](#the-attendants-tools) ran from start to removal on
-Linux, over SSH to the same computer and into a disposable Docker, with
-`trial-v2026.12.18.1` and Claude Code. The sign-in was faked, a stand-in answered
-for the model, and the change of version was simulated by changing the recorded
-version. These points have not been checked. Try each one first on its next use,
-and correct this page:
-
-- a Mac or a Windows computer, driven over SSH;
-- an attendant that sends messages with real sign-ins, and any engine other
-  than Claude Code driven this way;
-- signing out from the attendant's side with a real account;
-- the steps for Windows as a whole.
+**Not checked yet.** On 2026-12-30 the two blocks of
+[the attendant's tools](#the-attendants-tools) ran on Linux and on a Mac over
+SSH, with real sign-ins, API keys and all five engines, from the change of
+version to the removal. Since then `page` stops at a turn that ended with an
+error, `trial` closes older tabs of the dashboard, and Codex is answered from a
+second terminal. These three were tried with a stand-in for the server only.
+The steps for Windows as a whole have not been checked. Try each one first on
+its next use, and correct this page.
 
 ## Who does what
 
@@ -45,7 +40,10 @@ Rules for the attendant:
   questions, must stop before the first sign-in, and removes everything at once.
 - **Send only the messages on this page.** The usual limit is two for each
   engine on each computer, three for Claude Code when its approvals are checked,
-  and one with a Gemini API key. If the chosen checks need more, ask for the
+  and one with a Gemini API key. When Claude Code asks Codex, count one more for
+  Codex, which may ask in its text before it answers
+  ([issue #1837](https://github.com/sakuraiyuta/kaoiro/issues/1837)). If the
+  chosen checks need more, ask for the
   extra messages in the one question that starts the test
   ([Before the day](#before-the-day)). Ask the operator before sending more than
   that.
@@ -181,8 +179,29 @@ browser_stop() { # After a STOP the profile and the PID stay: look, then decide.
 # Chrome writes the port into its own profile, so this is never another Chrome.
 cdp() { echo "http://127.0.0.1:$(head -n 1 "$W/profile/DevToolsActivePort")"; }
 
+open_tab() { # The link comes on standard input, so that no argument shows it.
+  # The older tabs of the dashboard are closed, so that page cannot take one.
+  # Returns 2 if one is left, and 1 if the new tab was not opened.
+  node --input-type=module -e '
+    import { text } from "node:stream/consumers";
+    const cdp = process.argv[1], link = (await text(process.stdin)).trim();
+    // An error is not printed: it could name the link.
+    const made = await fetch(cdp + "/json/new?" + link, { method: "PUT" })
+      .catch(() => null);
+    if (!made?.ok) process.exit(1);
+    const { id } = await made.json();
+    try {
+      for (const tab of await (await fetch(cdp + "/json/list")).json()) {
+        if (tab.type === "page" && tab.id !== id &&
+          tab.url.startsWith("http://127.0.0.1:4000/") &&
+          !(await fetch(cdp + "/json/close/" + tab.id)).ok) process.exit(2);
+      }
+    } catch { process.exit(2); }
+  ' "$(cdp)"
+}
 trial() { # trial <answers> [stop|remove]. Never use it for setup.
-  # Returns the launcher's exit status, or 90 if only the link failed.
+  # Returns the launcher's exit status, 90 if only the link failed, or 91 if an
+  # older tab of the dashboard is left.
   answers=$1; shift
   out=$(umask 077; mktemp) || return
   # After the answers comes an end of input, so that another question stops it.
@@ -190,17 +209,20 @@ trial() { # trial <answers> [stop|remove]. Never use it for setup.
     HOST=$HOST CMD="$SETUP; KAOIRO_LANG=en sh $LAUNCHER $*" \
     timeout 300 script -qefc 'if [ -n "$HOST" ]; then
       exec ssh -tt "$HOST" "$CMD"; else exec sh -c "$CMD"; fi' "$out" >/dev/null
-  code=$?; given=
+  code=$?; given= old=
   link=$(grep -aoE \
     'http://127\.0\.0\.1:4000/\?launch_ticket=[A-Za-z0-9_-]{43}' "$out" |
     tail -n 1)
-  # Through standard input, so that the arguments of curl do not show the link.
-  [ -z "$link" ] || printf 'url = "%s/json/new?%s"\n' "$(cdp)" "$link" |
-    curl -gfsX PUT -o /dev/null -K - && given=${link:+yes}; unset link
+  if [ -n "$link" ]; then
+    printf '%s\n' "$link" | open_tab
+    case $? in 0) given=yes ;; 2) given=yes old=yes ;; esac
+  fi
+  unset link
   sed -E 's/(launch_ticket=)[A-Za-z0-9_-]+/\1<hidden>/g' "$out"
   rm -f "$out"
   echo "launcher exit $code, link given to the test browser: ${given:-no}"
   [ "$code" = 0 ] || return "$code"
+  [ -z "$old" ] || { echo 'STOP: an older tab of the dashboard is left'; return 91; }
   [ $# -gt 0 ] || [ -n "$given" ] || return 90
 }
 page() { node "$W/page.mjs" "$(cdp)" "$REPO" "$@"; }
@@ -208,7 +230,16 @@ page() { node "$W/page.mjs" "$(cdp)" "$REPO" "$@"; }
 
 `page.mjs`. It finds everything by the English names on the screen. If a name
 has changed, `page show` prints what is there. It ends with exit 0 when it is
-done, 3 when a request waits, and 1 when something is wrong.
+done, 3 when a request waits, and 1 when something is wrong. A turn that ended
+with an error is wrong, and so is a message whose turn has no end on the page.
+`page` reads both from the mark of the end of the turn, not from words, which a
+reply can hold:
+
+| The end of the turn on the page | `page send`, `page answer <name> Allow` | `page answer <name> Deny` |
+| --- | --- | --- |
+| `Reply complete`, which Grok and Muse Code also show after an interrupt | 0 | 0 |
+| `The reply ended because permission was denied`, which Grok shows | 0 | 0 |
+| `Ended with an error`, with or without a detail, for example a refusal by the provider (`402`), or an interrupt of Claude Code, Codex or Antigravity | 1 | 0, because a refusal can end a turn this way |
 
 ```js
 import { createHash } from "node:crypto";
@@ -266,7 +297,7 @@ const open = async () => {
 };
 // Wait for the end of the turn or for a request. Then print what came after
 // the message, so that an earlier reply is not taken for the new one.
-const settle = async (sent = "") => {
+const settle = async (sent = "", judge = true) => {
   const busy = () => button("Interrupt").count();
   const asks = () => button("Allow").count();
   for (let n = 0; n < 20 && !await busy() && !await asks(); n++) {
@@ -285,7 +316,18 @@ const settle = async (sent = "") => {
   console.log(all.slice(Math.max(0, from)));
   if (await busy()) stop("still working");
   if (from < 0) stop("the message is not on the page");
+  const why = judge && await wrongEnd(sent);
+  if (why) stop(why);
 };
+// Judged from the mark of the page, not from words, which a reply can hold.
+const wrongEnd = sent => page.locator("main").evaluate((main, sent) => {
+  const last = s => [...main.querySelectorAll(s)].at(-1);
+  const end = last("p.turn-end"), asked = last("div.msg.user");
+  // The turn of a message that was just sent must have ended after it.
+  if (sent && !(end && asked && asked.compareDocumentPosition(end) &
+    Node.DOCUMENT_POSITION_FOLLOWING)) return "the turn has no end on the page";
+  return end?.classList.contains("error") ? "the turn ended with an error" : "";
+}, sent);
 const steps = {
   async show() {
     if (name) await open();
@@ -335,6 +377,11 @@ const steps = {
     if (a === "Allow" && (!now.full || now.id !== b)) {
       stop("not the request that you read\n" + now.print);
     }
+    // The dashboard keeps Allow disabled for a second after a request appears.
+    for (let n = 0; n < 40 && !await button(a).isEnabled(); n++) {
+      await page.waitForTimeout(100);
+    }
+    if (!await button(a).isEnabled()) stop("the button stays disabled");
     // Compare and press in one step, so that no other request slips in.
     const pressed = await button(a).evaluate((e, body) => {
       if (e.closest(".permission-scroll").textContent !== body) return false;
@@ -342,7 +389,12 @@ const steps = {
       return true;
     }, now.body);
     if (!pressed) stop("the request changed");
-    await settle();
+    // The answered request leaves the page a moment later.
+    const still = async () => await button("Allow").count() === 1 &&
+      await button("Allow").locator(frame).evaluate(e => e.textContent)
+        .catch(() => "") === now.body;
+    for (let n = 0; n < 30 && await still(); n++) await page.waitForTimeout(100);
+    await settle("", a !== "Deny");
   },
 };
 await steps[step]().catch(error => stop(error.message));
@@ -393,6 +445,8 @@ Place the trial in `~/kaoiro-trial` on the computer under test, and create an
 empty shared folder there:
 
 - **Published trial**: follow [Get the trial](standalone-trial.md#get-the-trial).
+  `trial-v2026.12.18.1` and earlier have versioned file names, so the fixed
+  address gives 404 for them: download the two files from the release page.
 - **Candidate**: check the archive against the SHA-256 from the summary of the
   run, and provide the images as in
   [Publish a standalone trial](trial-publication.md#publish-a-standalone-trial).
@@ -419,7 +473,9 @@ browser_start && trial '' && page reload
 
 `trial` prints the launcher's exit status, which must be 0, and whether the link
 was given. If only the link failed, it returns 90: the tools were not used, or
-the browser is gone. A question without an answer ends the launcher with exit 78.
+the browser is gone. It returns 91 if an older tab of the dashboard is left: run
+`browser_stop` and start the browser again. A question without an answer ends
+the launcher with exit 78.
 If it hangs, it ends after five minutes with exit 124. In both cases, look at the
 question and tell the operator.
 
@@ -448,9 +504,34 @@ screen by then, it is shown instead of being allowed.
 page answer <name> Allow <request>
 ```
 
-Open the other agent with `page show <name>` to see whether it asks too. Its
-request has no name there; `page answer <name> Allow none` prints the request
-with its name and allows nothing.
+Claude Code stops waiting for Codex after about three minutes, so do not wait
+for its `page` command to end before you look at Codex. Two `page` commands in
+one browser take the screen from each other. Use a second terminal with its own
+folder and browser, which gets its own link:
+
+```sh
+mkdir -p ~/trial-acceptance/second &&
+cp ~/trial-acceptance/page.mjs ~/trial-acceptance/second/
+. ~/trial-acceptance/lib.sh && W=$HOME/trial-acceptance/second &&
+browser_start && trial '' && page reload
+```
+
+There, `page show <codex-name>` shows what Codex does. A request of Codex has no
+name in it; `page answer <codex-name> Allow none` prints the request with its
+name and allows nothing. Codex may also ask in its text, instead of sending a
+request, whether it may answer
+([issue #1837](https://github.com/sakuraiyuta/kaoiro/issues/1837)). If it asks
+only that, send it one message:
+
+```sh
+page send <codex-name> 'Yes, you may answer Claude Code.'
+```
+
+When Codex has answered, end the second terminal:
+
+```sh
+browser_stop && rm -r ~/trial-acceptance/second
+```
 
 ### 4. Approvals
 
@@ -520,7 +601,10 @@ test.
 5. The operator reads the usage pages again and tells the attendant which use
    went up. The use of the key or of the Console account must go up, and that of
    the plan must not. Where a company shows use late, the check stays open until
-   it does.
+   it does. In one run a plan's share went up after the messages that used a
+   key. We guess that it showed use of earlier messages late; we found no
+   official description of this. Check the number of requests and the amount on
+   the company's API page.
 6. To remove a key, the operator runs setup again and chooses the account. The
    question must name the key. Send one message. The use of the key must not go
    up again.
@@ -609,7 +693,7 @@ diff "$W/before.txt" "$W/after.txt" && rm "$W/before.txt" "$W/after.txt"
 Remind the operator of what removal does not reach:
 
 - the permission of Antigravity in the Google account, which the operator's
-  normal Antigravity may also use;
+  normal Antigravity may also use: taking it away can stop that one too;
 - each API key, which the operator revokes at its company;
 - the amount spent, which is visible the next day.
 
