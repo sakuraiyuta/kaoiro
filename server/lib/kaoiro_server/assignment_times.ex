@@ -20,7 +20,10 @@ defmodule KaoiroServer.AssignmentTimes do
       else: invalid(path <> ".at", "UTC seconds with Z")
   end
 
-  def check(_, path, _), do: invalid(path, "an assignment cell")
+  def check(_, path, :input),
+    do: invalid(path, "null, done, active, {state,since} or {state:stopped|skipped,reason}")
+
+  def check(_, path, :stored), do: invalid(path, "an assignment cell")
 
   defp invalid(field, expected),
     do: {:error, :invalid_payload, %{field: field, expected: expected}}

@@ -2,6 +2,7 @@
 title: Assignment panels (panels/v2)
 status: accepted
 last_updated: 2026-12-30
+description: How to read, display and write assignment panels with stage times.
 ---
 
 # Assignment panels
@@ -12,6 +13,11 @@ are available for client development. The live write path still accepts
 only v1. The rules below specify the v2 contract.
 
 ## Reading a panel
+
+Keep `panels.v1` in `client_declaration.features` and add `panels.v2` once
+the client can render every component and state here. The server starts
+recognizing `panels.v2` in step C (capability negotiation). The `drawn`
+hint still checks `panels.v1`.
 
 Use the same [state sheet events](channels.md#read-only-panels) for
 operator and admin clients. Viewers receive no panel. Each entry in
@@ -29,13 +35,17 @@ on each revision. Clear old views on reset or loss of access.
 
 `https://github.com/sakuraiyuta/kaoiro/catalogs/panels/v2`
 
+For this ID, use the checks below in place of the v1 catalog check in
+[Read-only panels](channels.md#read-only-panels).
+
 The first component is exactly `{id:"root",component:"Column",children}`.
 Its children are the strings `b1` through `bN` in order, one per following
 leaf (1–4). Each leaf has that `id`, its case-sensitive `component` and
 the fields below. Require exact keys throughout. Render the complete
 surface or fall back to the entire text on any mismatch or unknown ID.
-Show a fixed notice if the text is unsafe. Never execute markup, follow
-links, resolve references elsewhere or reuse components across panels.
+Show a fixed notice if the text is empty or contains any character
+forbidden below except LF. Never execute markup, follow links, resolve
+references elsewhere or reuse components across panels.
 
 ## Blocks and cells
 
@@ -66,8 +76,9 @@ Exactly one leaf is `Assignments`, with two ordered arrays.
 
 `at` is an actual UTC date and time in `YYYY-MM-DDTHH:MM:SSZ`.
 `source` is `server` or `author`. Mark author times visibly and in speech.
-Show the zone. The dashboard displays UTC to the minute. Keep seconds in
-the data. A time can exceed the latest panel update after a clock change.
+Show the zone. The built-in dashboard displays UTC and drops the seconds
+without rounding. Keep seconds in the data. A time can exceed the latest
+panel update after a clock change.
 
 Other leaves follow the same rules as v1.
 
@@ -86,14 +97,16 @@ title, then the assignee and the named stages. Use the directory name and
 picture when available, the literal ID for unknown or deleted agents, and
 "Unassigned" for null. Never infer activity or animate the row. In a narrow
 layout, group by job with two columns of labelled stages below its owner.
-The dashboard uses names without pictures and its scrollable table frame.
+Only the built-in dashboard uses a scrollable table with names and no
+pictures in place of this layout.
 
-Show words beside marks, a legend below, and enough contrast in both themes.
-Localize labels. Give the dash an accessible name. Provide table headers or
-the text alternative without reading both. Text uses quoted JSON strings,
-spaced pipes, the words above and UTC minutes. Only author times have
-a space and `(author)` after UTC. Use the supplied text verbatim,
-including reasons.
+Show words beside marks except for null, which shows only a dash.
+Include a legend below and enough contrast in both themes. Localize labels.
+Give the dash an accessible name. Provide table headers or the text
+alternative without reading both. Text uses quoted JSON strings, spaced
+pipes, the words above and UTC times with seconds dropped. Only author
+times have a space and `(author)` after UTC. Use the supplied text
+verbatim, including reasons.
 
 ## Authoring and storage
 

@@ -115,6 +115,7 @@ defmodule KaoiroServer.AssignmentPanelTest do
           nil,
           @stop,
           @active,
+          %{@done | "source" => "server"},
           %{@active | "state" => "done"},
           %{@done | "at" => @active["at"]}
         ] do
@@ -148,6 +149,23 @@ defmodule KaoiroServer.AssignmentPanelTest do
             Enum.map(~w(.1Z -00:00 +09:60 +24:00), &("2026-12-28T01:00:00" <> &1)) do
       refuse(bad, nil, "YYYY-MM-DDTHH:MM:SS with Z or an offset")
     end
+  end
+
+  test "shape errors list only the input forms for the requested catalog" do
+    bad = %{"title" => "Release", "blocks" => [%{"stages" => [@plan]}]}
+
+    assert {:error, :invalid_payload,
+            %{field: "blocks[0]", expected: "{text}, {columns,rows} or {items}"}} = validate(bad)
+
+    assert {:error, :invalid_payload,
+            %{field: "blocks[0]", expected: "{text}, {columns,rows}, {items} or {stages,rows}"}} =
+             prepare_v2(bad, nil, @now)
+
+    assert {:error, :invalid_payload,
+            %{
+              field: "blocks[0].rows[0].cells[0]",
+              expected: "null, done, active, {state,since} or {state:stopped|skipped,reason}"
+            }} = prepare_v2(one(%{"state" => "done"}), nil, @now)
   end
 
   test "input and stored forms are distinct and use exact keys" do

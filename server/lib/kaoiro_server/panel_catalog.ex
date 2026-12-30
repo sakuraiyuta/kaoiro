@@ -65,7 +65,7 @@ defmodule KaoiroServer.PanelCatalog do
     end
   end
 
-  defp check_block(block, path, _), do: block(block, path)
+  defp check_block(block, path, mode), do: block(block, path, mode)
 
   defp distinct(items, path, field) do
     if length(Enum.uniq_by(items, & &1[field])) == length(items),
@@ -131,15 +131,15 @@ defmodule KaoiroServer.PanelCatalog do
     end)
   end
 
-  defp block(%{"text" => text} = b, path) when map_size(b) == 1,
+  defp block(%{"text" => text} = b, path, _) when map_size(b) == 1,
     do: line(text, path <> ".text", 384)
 
-  defp block(%{"items" => items} = b, path) when map_size(b) == 1 do
+  defp block(%{"items" => items} = b, path, _) when map_size(b) == 1 do
     with :ok <- count(items, path <> ".items", 1, 12),
          do: each(items, path <> ".items", &item/2)
   end
 
-  defp block(%{"columns" => cols, "rows" => rows} = b, path)
+  defp block(%{"columns" => cols, "rows" => rows} = b, path, _)
        when map_size(b) == 2 do
     with :ok <- count(cols, path <> ".columns", 2, 6),
          :ok <- count(rows, path <> ".rows", 1, 10),
@@ -159,7 +159,10 @@ defmodule KaoiroServer.PanelCatalog do
     end
   end
 
-  defp block(_, path), do: invalid(path, "{text}, {columns,rows} or {items}")
+  defp block(_, path, :input),
+    do: invalid(path, "{text}, {columns,rows}, {items} or {stages,rows}")
+
+  defp block(_, path, _), do: invalid(path, "{text}, {columns,rows} or {items}")
 
   defp cell(%{"mark" => mark, "text" => text} = cell, path)
        when map_size(cell) == 2 do
