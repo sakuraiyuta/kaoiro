@@ -474,10 +474,13 @@ sh ./kaoiro-trial remove
 ```
 
 It lists the containers, volumes, network and images of the trial. Type
-`remove` to delete them, including your saved sign-ins and conversations. Any
-other answer removes nothing and shows no error. An extra Enter that you press
-before the question appears is such an answer. The removal does not sign you out
-of your accounts at the engines' providers.
+`remove` to delete them, including your saved sign-ins and conversations. When
+that is done, it says `The removal of the trial is complete.` Any other answer
+removes nothing, and it says `Nothing was removed.` An extra Enter that you
+press before the question appears is such an answer. Without a terminal it asks
+nothing and removes nothing. Up to version `2026.12.30.2`, it ends in each of
+these cases without a message. The removal does not sign you out of your
+accounts at the engines' providers.
 
 These stay behind:
 

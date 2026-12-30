@@ -56,6 +56,12 @@ msg_en() {
     foreign_network) printf '%s' 'An existing network is outside this trial.' ;;
     remove_warning) printf '%s' 'Removing these resources also deletes saved sign-ins.' ;;
     remove_confirm) printf '%s' 'Type "remove" to continue:' ;;
+    remove_cancelled) printf '%s' 'Nothing was removed. To remove the trial, run the same command
+and type "remove" after the question appears.' ;;
+    remove_terminal) printf '%s' 'Nothing was removed. Run this command in a terminal, because it
+asks a question first.' ;;
+    remove_done) printf '%s' 'The removal of the trial is complete.
+Your shared folder was not deleted.' ;;
     leftovers) printf '%s' 'Some trial resources remain. Review the list and retry remove.' ;;
     private_path_unresolved) printf '%s' 'Cannot resolve a private path for the shared folder check.' ;;
     saved_folder_unopenable) printf '%s' 'Cannot open the saved shared folder. Run setup to choose it again.' ;;
@@ -166,6 +172,11 @@ msg_ja() {
     foreign_network) printf '%s' 'このお試し版のものではない network が、既にあります。' ;;
     remove_warning) printf '%s' 'これらを削除すると、保存したログインも消えます。' ;;
     remove_confirm) printf '%s' '続けるには remove と入力してください:' ;;
+    remove_cancelled) printf '%s' '何も消していません。お試し版を消すときは、同じコマンドを
+もう一度動かし、質問が出てから remove と入力してください。' ;;
+    remove_terminal) printf '%s' '何も消していません。先に質問をするので、このコマンドは端末で
+動かしてください。' ;;
+    remove_done) printf '%s' 'お試し版の削除が終わりました。共有フォルダは消していません。' ;;
     leftovers) printf '%s' 'お試し版の資源が一部残っています。一覧を確かめて、
 もう一度 remove を実行してください。' ;;
     private_path_unresolved) printf '%s' '共有フォルダの確認で、非公開のパスを解決できません。' ;;
@@ -302,6 +313,9 @@ retry() {
   printf '%s\n' "$(msg lock_busy)" >&2
   fail 75 "$(msgf lock_persist "$lock")"
 }
+# How the launcher ends is already decided when it shows one of these. Not
+# being able to show it, even on a closed pipe, must not change that.
+notice() { (printf '%s\n' "$1" >&2) || :; }
 confirm() {
   question "$1" >&2
   IFS= read -r answer <&3 && [ "$answer" = "$2" ]
@@ -549,9 +563,15 @@ case $action in
   stop) compose --profile setup stop || docker_failed; exit 0 ;;
   remove)
     remaining || docker_failed
-    [ -t 3 ] || exit 78
+    [ -t 3 ] || { notice "$(msg remove_terminal)"; exit 78; }
     printf '%s\n' "$(msg remove_warning)" >&2
-    confirm "$(msg remove_confirm)" remove || exit 78
+    # An Enter typed early shows before the question and an end of input shows
+    # nothing, so the message starts with a new line.
+    confirm "$(msg remove_confirm)" remove || {
+      notice "
+$(msg remove_cancelled)"
+      exit 78
+    }
     down -v --rmi all || docker_failed
     refs=$(images) || docker_failed
     for ref in $refs; do docker image rm --no-prune "$ref" </dev/null || :; done
@@ -563,6 +583,7 @@ case $action in
     for file in workspace release; do
       [ ! -f "$state/$file" ] || unlink "$state/$file"
     done
+    notice "$(msg remove_done)"
     exit 0 ;;
 esac
 

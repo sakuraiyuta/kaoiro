@@ -53,7 +53,8 @@ It lists what it will delete.
 
 When you see `Type "remove" to continue:` (1 in the picture), type `remove` and
 press Enter. To
-keep the trial, type something else or press only Enter. No error is shown then.
+keep the trial, type something else or press only Enter. It then says
+`Nothing was removed.` (up to version `2026.12.30.2`, it says nothing).
 
 After you start the command, do not press a key until this question appears. An
 extra Enter counts as your answer, and nothing is removed.
@@ -62,9 +63,13 @@ extra Enter counts as your answer, and nothing is removed.
 
 ## Check that it worked
 
-It is done when you have typed `remove`, you can type the next command and no
-error is shown. If you could type the next command before you had typed `remove`,
-nothing is removed yet. Run the same command again.
+It is done when you see `The removal of the trial is complete.` If you see
+`Nothing was removed.`, run the same command again.
+
+Up to version `2026.12.30.2`, neither text is shown. There it is done when you
+have typed `remove`, you can type the next command and no error is shown. If you
+could type the next command before you had typed `remove`, nothing is removed
+yet. Run the same command again.
 
 Delete the things that stay yourself if you do not need them. Before you delete
 the shared folder, check whether the agents made files that you want to keep.

@@ -186,6 +186,8 @@ def fake_docker():
         if args[0] == "pull":
             return 1 if scenario == "pull-error" else 0
         if args[0] == "down":
+            if scenario == "down-error":
+                return 1
             (fixture / "cleaned").touch()
         if args[0] == "port":
             mapping_missing = not (fixture / "cleaned").exists()
@@ -1634,6 +1636,118 @@ class WindowsEntryTests(unittest.TestCase):
         # in the middle of the new one.
         self.assertIn('"%~dp0." -e sh ./kaoiro-trial window || pause & '
                       "exit /b 0\n", ENTRY.read_text())
+
+
+class RemoveMessageTests(unittest.TestCase):
+    """`remove` says that it removed nothing, or that it is done (issue
+    #2169). Each message is the only one of the three, on standard error."""
+
+    calls = LauncherTests.calls
+    terminal_launcher = LauncherTests.terminal_launcher
+
+    def setUp(self):
+        LauncherTests.setUp(self)
+        self.keep_records()
+
+    def keep_records(self):
+        for name in ("workspace", "release"):
+            (self.state / name).write_text("fixture\n")
+
+    def records(self):
+        return {path.name for path in self.state.iterdir()}
+
+    def assert_says(self, expected, output, errors, language="en"):
+        texts = catalog(language)
+        for key in ("remove_cancelled", "remove_terminal", "remove_done"):
+            self.assertEqual(
+                errors.count(texts[key]), int(key == expected), (key, errors))
+            self.assertNotIn(texts[key], output)
+
+    def assert_nothing_removed(self):
+        self.assertEqual(self.records(), {"workspace", "release"})
+        self.assertFalse(any("down" in row or row[:2] == ["image", "rm"]
+                             for row in self.calls()))
+
+    def answer(self, answers, scenario="", language="en"):
+        self.env["KAOIRO_LANG"] = language
+        status, _ = self.terminal_launcher(
+            scenario, "remove", answers=answers, streams=True)
+        return status, *((self.root / name).read_text()
+                         for name in ("stdout", "stderr"))
+
+    def without_terminal(self, errors=subprocess.PIPE):
+        return subprocess.run(
+            ["/bin/sh", str(self.entry), "remove"], env=self.env,
+            cwd=self.root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=errors, text=True, timeout=12)
+
+    def test_any_other_answer(self):
+        for language in ("en", "ja"):
+            texts = catalog(language)
+            for answers in (b"no\n", b"\n", b"\x04"):
+                with self.subTest(language=language, answers=answers):
+                    status, output, errors = self.answer(
+                        answers, language=language)
+                    self.assertEqual(status, 78, errors)
+                    self.assert_says(
+                        "remove_cancelled", output, errors, language)
+                    # What the terminal echoes is not in the file, so this
+                    # line break is the launcher's own.
+                    self.assertTrue(errors.endswith(
+                        f"{texts['remove_confirm']} \n"
+                        f"{texts['remove_cancelled']}\n"), errors)
+                    self.assert_nothing_removed()
+
+    def test_without_a_terminal(self):
+        for language in ("en", "ja"):
+            with self.subTest(language=language):
+                self.env["KAOIRO_LANG"] = language
+                run = self.without_terminal()
+                self.assertEqual(run.returncode, 78, run)
+                self.assert_says(
+                    "remove_terminal", run.stdout, run.stderr, language)
+                self.assert_nothing_removed()
+
+    def test_a_message_that_cannot_be_shown_does_not_change_the_end(self):
+        reader, writer = os.pipe()
+        os.close(reader)
+        with open("/dev/full", "wb") as full, os.fdopen(writer, "wb") as pipe:
+            for name, errors in (("full", full), ("closed pipe", pipe)):
+                with self.subTest(errors=name):
+                    run = self.without_terminal(errors)
+                    self.assertEqual(run.returncode, 78, run)
+                    # Also no lock, which is a link to no file.
+                    self.assert_nothing_removed()
+
+    def test_a_complete_removal(self):
+        for language in ("en", "ja"):
+            with self.subTest(language=language):
+                self.keep_records()
+                status, output, errors = self.answer(
+                    b"remove\n", language=language)
+                self.assertEqual(status, 0, errors)
+                self.assert_says("remove_done", output, errors, language)
+                self.assertEqual(self.records(), set())
+
+    def test_an_incomplete_removal_says_none_of_them(self):
+        unlink = self.root / "unlink"
+        unlink.write_text(
+            "#!/bin/sh\n"
+            '[ "$TRIAL_TEST_CASE:${1##*/}" != record-error:release ] ||'
+            " exit 42\n"
+            f'exec {shutil.which("unlink")} "$1"\n')
+        unlink.chmod(0o755)
+        for scenario, expected, left in (
+            ("retained", 69, {"workspace", "release"}),
+            ("down-error", 69, {"workspace", "release"}),
+            ("record-error", 42, {"release"}),
+        ):
+            with self.subTest(scenario=scenario):
+                self.keep_records()
+                status, output, errors = self.answer(b"remove\n", scenario)
+                self.assertEqual(status, expected, errors)
+                self.assert_says(None, output, errors)
+                self.assertEqual(self.records(), left)
 
 
 class CatalogTests(unittest.TestCase):
