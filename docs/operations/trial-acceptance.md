@@ -16,13 +16,16 @@ Write real values, such as host names, addresses, paths and account names, only
 outside the repository. This page uses `<placeholders>` for them.
 
 **Not checked yet.** On 2026-12-30 the two blocks of
-[the attendant's tools](#the-attendants-tools) ran on Linux and on a Mac over
-SSH, with real sign-ins, API keys and all five engines, from the change of
-version to the removal. Since then `page` stops at a turn that ended with an
-error, `trial` closes older tabs of the dashboard, and Codex is answered from a
-second terminal. These three were tried with a stand-in for the server only.
-The steps for Windows as a whole have not been checked. Try each one first on
-its next use, and correct this page.
+[the attendant's tools](#the-attendants-tools) ran on Linux and, driven over
+SSH, on a Mac. On Linux this covered the change of version, a reply from all
+five engines with accounts and with API keys or a Claude Console account, a
+refused request for each engine and a two-agent exchange to its end. On a Mac
+it covered a reply from all five engines with accounts, signing out and removal.
+Since then `page` fails on a turn that ended with an error or has no end,
+`trial` closes older tabs of the dashboard, and Codex is answered from a second
+terminal. These were tried with a stand-in for the server only. The steps for
+Windows as a whole have not been checked. Try each one first on its next use,
+and correct this page.
 
 ## Who does what
 
@@ -113,7 +116,9 @@ test, which `HOST` names. Everything else runs on the attendant's computer. Use
 `rm` would reach the attendant's own computer, and maybe another trial.
 
 `lib.sh`, for `sh` or `bash`. Set the first lines, and source the file in each
-command. `HOST` stays empty if the attendant's computer is the one under test.
+command. In the second terminal of [New installation](#3-new-installation),
+each command also sets `W` right after that. `HOST` stays empty if the
+attendant's computer is the one under test.
 
 ```sh
 HOST=
@@ -230,16 +235,17 @@ page() { node "$W/page.mjs" "$(cdp)" "$REPO" "$@"; }
 
 `page.mjs`. It finds everything by the English names on the screen. If a name
 has changed, `page show` prints what is there. It ends with exit 0 when it is
-done, 3 when a request waits, and 1 when something is wrong. A turn that ended
-with an error is wrong, and so is a message whose turn has no end on the page.
-`page` reads both from the mark of the end of the turn, not from words, which a
-reply can hold:
+done, 3 when a request waits, and 1 when something is wrong. These are wrong: a
+turn that ended with an error, a message whose turn has no end after it, and an
+allowed request after which no new end appears. `page` reads this from the mark
+of the end of the turn, not from words, which a reply can hold:
 
 | The end of the turn on the page | `page send`, `page answer <name> Allow` | `page answer <name> Deny` |
 | --- | --- | --- |
 | `Reply complete`, which Grok and Muse Code also show after an interrupt | 0 | 0 |
 | `The reply ended because permission was denied`, which Grok shows | 0 | 0 |
 | `Ended with an error`, with or without a detail, for example a refusal by the provider (`402`), or an interrupt of Claude Code, Codex or Antigravity | 1 | 0, because a refusal can end a turn this way |
+| No end after the message, or no new end after `Allow` | 1 | 0, as the end is not judged |
 
 ```js
 import { createHash } from "node:crypto";
@@ -297,7 +303,7 @@ const open = async () => {
 };
 // Wait for the end of the turn or for a request. Then print what came after
 // the message, so that an earlier reply is not taken for the new one.
-const settle = async (sent = "", judge = true) => {
+const settle = async (sent = "", judge = true, before = null) => {
   const busy = () => button("Interrupt").count();
   const asks = () => button("Allow").count();
   for (let n = 0; n < 20 && !await busy() && !await asks(); n++) {
@@ -316,18 +322,26 @@ const settle = async (sent = "", judge = true) => {
   console.log(all.slice(Math.max(0, from)));
   if (await busy()) stop("still working");
   if (from < 0) stop("the message is not on the page");
-  const why = judge && await wrongEnd(sent);
+  const why = judge && await wrongEnd(sent, before);
   if (why) stop(why);
 };
 // Judged from the mark of the page, not from words, which a reply can hold.
-const wrongEnd = sent => page.locator("main").evaluate((main, sent) => {
-  const last = s => [...main.querySelectorAll(s)].at(-1);
-  const end = last("p.turn-end"), asked = last("div.msg.user");
-  // The turn of a message that was just sent must have ended after it.
-  if (sent && !(end && asked && asked.compareDocumentPosition(end) &
-    Node.DOCUMENT_POSITION_FOLLOWING)) return "the turn has no end on the page";
-  return end?.classList.contains("error") ? "the turn ended with an error" : "";
-}, sent);
+const wrongEnd = (sent, before) => page.locator("main").evaluate(
+  (main, [sent, before]) => {
+    const last = s => [...main.querySelectorAll(s)].at(-1);
+    const end = last("p.turn-end"), asked = last("div.msg.user");
+    const none = "the turn has no end on the page";
+    // The turn of a message that was just sent must have ended after it.
+    if (sent && !(end && asked && asked.compareDocumentPosition(end) &
+      Node.DOCUMENT_POSITION_FOLLOWING)) return none;
+    // An allowed request must be followed by an end that was not there before.
+    if (before !== null && (!end ||
+      end.closest("[data-envelope-key]").dataset.envelopeKey === before)) {
+      return none;
+    }
+    return end?.classList.contains("error")
+      ? "the turn ended with an error" : "";
+  }, [sent, before]);
 const steps = {
   async show() {
     if (name) await open();
@@ -382,11 +396,14 @@ const steps = {
       await page.waitForTimeout(100);
     }
     if (!await button(a).isEnabled()) stop("the button stays disabled");
-    // Compare and press in one step, so that no other request slips in.
+    // Compare, note the last end of a turn and press in one step, so that no
+    // other request or end slips in.
     const pressed = await button(a).evaluate((e, body) => {
-      if (e.closest(".permission-scroll").textContent !== body) return false;
+      if (e.closest(".permission-scroll").textContent !== body) return null;
+      const end = [...document.querySelectorAll("main p.turn-end")].at(-1);
       e.click();
-      return true;
+      return { end: end
+        ? end.closest("[data-envelope-key]").dataset.envelopeKey : "" };
     }, now.body);
     if (!pressed) stop("the request changed");
     // The answered request leaves the page a moment later.
@@ -394,7 +411,7 @@ const steps = {
       await button("Allow").locator(frame).evaluate(e => e.textContent)
         .catch(() => "") === now.body;
     for (let n = 0; n < 30 && await still(); n++) await page.waitForTimeout(100);
-    await settle("", a !== "Deny");
+    await settle("", a !== "Deny", pressed.end);
   },
 };
 await steps[step]().catch(error => stop(error.message));
@@ -504,34 +521,57 @@ screen by then, it is shown instead of being allowed.
 page answer <name> Allow <request>
 ```
 
-Claude Code stops waiting for Codex after about three minutes, so do not wait
-for its `page` command to end before you look at Codex. Two `page` commands in
-one browser take the screen from each other. Use a second terminal with its own
-folder and browser, which gets its own link:
+In the run of 2026-12-30, Claude Code stopped waiting for Codex after about
+three minutes, so do not wait for its `page` command to end before you look at
+Codex. Two `page` commands in one browser take the screen from each other. Use a
+second terminal with its own folder and browser, which gets its own link. Every
+command there starts with the same first line, so that it never points to the
+first browser:
 
 ```sh
-mkdir -p ~/trial-acceptance/second &&
-cp ~/trial-acceptance/page.mjs ~/trial-acceptance/second/
 . ~/trial-acceptance/lib.sh && W=$HOME/trial-acceptance/second &&
+mkdir ~/trial-acceptance/second &&
+cp ~/trial-acceptance/page.mjs ~/trial-acceptance/second/ &&
 browser_start && trial '' && page reload
 ```
 
-There, `page show <codex-name>` shows what Codex does. A request of Codex has no
-name in it; `page answer <codex-name> Allow none` prints the request with its
-name and allows nothing. Codex may also ask in its text, instead of sending a
-request, whether it may answer
-([issue #1837](https://github.com/sakuraiyuta/kaoiro/issues/1837)). If it asks
-only that, send it one message:
+If `mkdir` fails, the folder is there already: stop, look what is in it and
+report it. In the second terminal, `page show <codex-name>` shows what Codex
+does. A request of Codex has no name in it; `page answer <codex-name> Allow none`
+prints the request with its name and allows nothing:
 
 ```sh
+. ~/trial-acceptance/lib.sh && W=$HOME/trial-acceptance/second &&
+page show <codex-name>
+page answer <codex-name> Allow none
+```
+
+Read the request, then allow it by its name:
+
+```sh
+. ~/trial-acceptance/lib.sh && W=$HOME/trial-acceptance/second &&
+page answer <codex-name> Allow <request>
+```
+
+Codex may also ask in its text, instead of sending a request, whether it may
+answer ([issue #1837](https://github.com/sakuraiyuta/kaoiro/issues/1837)). If
+it asks only that, send it one message:
+
+```sh
+. ~/trial-acceptance/lib.sh && W=$HOME/trial-acceptance/second &&
 page send <codex-name> 'Yes, you may answer Claude Code.'
 ```
 
 When Codex has answered, end the second terminal:
 
 ```sh
-browser_stop && rm -r ~/trial-acceptance/second
+. ~/trial-acceptance/lib.sh && W=$HOME/trial-acceptance/second &&
+browser_stop &&
+rm ~/trial-acceptance/second/page.mjs &&
+rmdir ~/trial-acceptance/second
 ```
+
+If `rmdir` fails, something else is in the folder: look what it is and report it.
 
 ### 4. Approvals
 
