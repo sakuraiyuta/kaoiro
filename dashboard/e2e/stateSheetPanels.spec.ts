@@ -95,7 +95,7 @@ for (const width of [390, 1440]) for (const locale of ["ja", "en"]) {
       .toHaveCount(0);
     await expect(drawer.getByText(ja ? /安全に表示できない/
       : /cannot be drawn safely/)).toBeVisible();
-    // Only the table scrolls sideways, by keyboard, inside its frame.
+    // Only a table may scroll sideways, by keyboard, inside its frame.
     expect(await drawer.evaluate(d => d.scrollWidth <= d.clientWidth))
       .toBe(true);
     for (const frame of await drawer.locator(".panel").all()) {
@@ -116,6 +116,12 @@ for (const width of [390, 1440]) for (const locale of ["ja", "en"]) {
     await drawer.getByRole("button", { name: ja ? "閉じる" : "Close" }).focus();
     await page.keyboard.press("Tab");
     await expect(table).toBeFocused();
+    // Six columns do not fit a phone; the wide sheet holds them all.
+    if (width > 390) {
+      expect(await table.evaluate(t => t.scrollWidth <= t.clientWidth))
+        .toBe(true);
+      return;
+    }
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => table.evaluate(t => t.scrollLeft))
       .toBeGreaterThan(0);
