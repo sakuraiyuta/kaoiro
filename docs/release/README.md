@@ -26,9 +26,11 @@ tag that was deployed: `docs/release/<tag>.md`.
 There is one exception. A release can be published only so that a
 [standalone trial](../operations/trial-publication.md) candidate can be built
 from it, without being deployed to production. It has its own tag, and its note
-is named after that tag and says so before anything else. A regular
-installation does not need to update to it. The note of the next production
-release still counts its changes from the last release that was deployed.
+is named after that tag and says so before anything else. The note says that a
+regular installation does not need to update only when a check of the changes
+since the last deployed release shows that such an installation behaves as
+before. The note of the next production release still counts its changes from
+the last release that was deployed.
 
 Release notes are historical by nature. Like ADRs, they are exempt from the
 rule that documentation describes only the current state: do not rewrite an

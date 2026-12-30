@@ -8,10 +8,11 @@ last_updated: 2026-12-30
 # Release note draft for the next standalone trial
 
 The trial has its own release on GitHub (`trial-vYYYY.MM.DD.N`), and
-[docs/release](../release/README.md) holds production releases only. So the
-text is kept here. It replaces the two lines that `publish-trial.yml` writes on
-the release page. Its links are absolute, because the page is outside the
-repository.
+[docs/release](../release/README.md) has no page for it: its pages are for
+production releases and for a release published only so that a trial candidate
+can be built. So the text is kept here. It replaces the two lines that
+`publish-trial.yml` writes on the release page. Its links are absolute, because
+the page is outside the repository.
 
 Delete this file once the text is in place.
 
