@@ -229,6 +229,15 @@ defmodule KaoiroServerWeb.EndpointTransportTest do
             refute log =~ "private_marker"
           end
 
+          send_event(client, topic, "unknown_probe")
+          assert_channel_error(client, "unknown_event")
+
+          if vsn == "2.0.0" do
+            send_frame(socket, 0x82, binary_push(topic, "2"))
+            reason = if path == "/client", do: "missing_agent_id", else: "unknown_event"
+            assert_channel_error(client, reason)
+          end
+
           if path == "/wrapper" do
             send_text(socket, message(vsn, topic, "sheet_target", %{version: "0"}))
             assert {"phx_reply", %{"status" => "ok"}} = read_reply(client)
@@ -482,6 +491,18 @@ defmodule KaoiroServerWeb.EndpointTransportTest do
     end
   end
 
+  defp assert_channel_error(client, reason) do
+    assert {"phx_reply", %{"status" => "error", "response" => %{"reason" => ^reason}}} =
+             read_reply(client)
+  end
+
+  defp binary_push(topic, ref) do
+    event = "unknown_probe"
+
+    <<0, 1, byte_size(ref), byte_size(topic), byte_size(event), "1", ref::binary, topic::binary,
+      event::binary, "private_marker", 255>>
+  end
+
   defp unreadable(vsn, topic) do
     bad =
       message(vsn, topic, "envelope", %{text: "private_marker"})
@@ -498,8 +519,14 @@ defmodule KaoiroServerWeb.EndpointTransportTest do
       {0x82, <<0, 255, 255, 255, "private_marker">>},
       {0x81, message(vsn, %{}, "phx_join", %{text: "private_marker"})},
       {0x81, message(vsn, topic, %{}, %{text: "private_marker"})}
-    ]
+    ] ++ unreadable_headers(vsn, topic)
   end
+
+  defp unreadable_headers("2.0.0", topic) do
+    [{0x82, binary_push(<<255>>, "2")}, {0x82, binary_push(topic, <<255>>)}]
+  end
+
+  defp unreadable_headers(_, _), do: []
 
   defp message("2.0.0", topic, event, body), do: Jason.encode!(["1", "1", topic, event, body])
 
