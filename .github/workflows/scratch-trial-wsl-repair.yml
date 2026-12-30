@@ -3,13 +3,13 @@ name: Scratch check in WSL
 
 on:
   push:
-    branches: [scratch-trial-wsl-repair]
+    branches: [scratch-trial-wsl-more]
 
 permissions:
   contents: read
 
 concurrency:
-  group: scratch-trial-wsl-public
+  group: scratch-trial-wsl-more
   cancel-in-progress: true
 
 jobs:
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [main]
+        part: [net]
     name: WSL ${{ matrix.part }}
     runs-on: windows-2025
     timeout-minutes: 45
@@ -28,13 +28,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Follow the guide
+      - name: Try it
         shell: powershell
         env:
           PART: ${{ matrix.part }}
         run: >
           powershell -NoProfile -ExecutionPolicy Bypass
-          -File scratch\trial-public\run.ps1 $env:PART
+          -File scratch\trial-more\run.ps1 $env:PART
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
