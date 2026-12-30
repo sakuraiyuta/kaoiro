@@ -1,5 +1,6 @@
 // Issue #2094: read-only panels below the reports of the state sheet.
 import { expect, test, type Page } from "@playwright/test";
+import { effectiveContrast } from "./contrast";
 
 const agentId = "host.panel";
 const catalogId = "https://github.com/sakuraiyuta/kaoiro/catalogs/panels/v1";
@@ -17,7 +18,9 @@ const panel = (
     ] } },
 });
 
-async function openSheet(page: Page, panels: object[]) {
+async function openSheet(
+  page: Page, panels: object[], rows: object[] = [],
+) {
   await page.route("**/session/**", route => route.fulfill({
     json: { ticket: "test", token: true, oauth: [] },
   }));
@@ -33,7 +36,7 @@ async function openSheet(page: Page, panels: object[]) {
       if (event === "read_state_sheet") {
         send("state_sheet_snapshot", { room_id: payload.room_id,
           request_id: payload.request_id, target: "none:room:lobby",
-          rows: [], panels });
+          rows, panels });
       }
       if (event !== "phx_join") return;
       send("snapshot", { agents: { [agentId]: {
@@ -127,3 +130,26 @@ for (const width of [390, 1440]) for (const locale of ["ja", "en"]) {
       .toBeGreaterThan(0);
   });
 }
+
+// Issue #2189: reports and panels share one quiet colour for small text.
+test("every text of the sheet reaches 4.5 to 1", async ({ page }) => {
+  await openSheet(page, [
+    panel(agentId, "t", "t", { component: "Steps",
+      items: [{ state: "planned", text: "step", note: "panel note" }] }),
+  ], [{ agent_id: agentId, display_name: "Panel peer", revision: 1,
+    reported_at: "2026-12-29T00:05:00Z", reached: "r", next: "n",
+    course: [{ name: "finished", state: "done", note: "report note" }] }]);
+  const drawer = page.locator(".sheet-drawer");
+  // The two frame texts, a note of each part, and the rest by the same rule.
+  for (const quiet of [drawer.locator(".panel .tag").first(),
+    drawer.locator(".panel time"), drawer.getByText("panel note"),
+    drawer.getByText("report note"), drawer.getByText("finished"),
+    drawer.locator("dt").first(), drawer.locator(".matter")]) {
+    await expect(quiet).toBeVisible();
+  }
+  for (const text of await drawer.locator(
+    ":is(h2, h3, h5, p, span, time, dt, dd, li, bdi, small, button)").all()) {
+    expect(await effectiveContrast(text), await text.innerText())
+      .toBeGreaterThanOrEqual(4.5);
+  }
+});

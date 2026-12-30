@@ -182,6 +182,9 @@
     max-height: 100dvh;
     overflow: auto;
     overscroll-behavior: contain;
+    /* Every quiet text of the sheet, panels included: lighter than --fg-dim,
+       which is too faint for small text. */
+    --sheet-quiet: color-mix(in srgb, var(--fg) 60%, var(--fg-dim));
   }
   @media (max-width: 939px) {
     :global(.sheet-drawer) {
@@ -209,7 +212,7 @@
   }
   button { min-height: 44px; }
   .matter, .tag, time, small {
-    color: var(--fg-dim);
+    color: var(--sheet-quiet);
     font-size: var(--fs-body-sm);
     font-weight: normal;
   }
@@ -218,10 +221,10 @@
   time { margin-inline-start: auto; }
   dl { margin: 0.3rem 0 0; display: grid; grid-template-columns: auto 1fr;
     gap: 0.2rem 0.7rem; }
-  dt { color: var(--fg-dim); font-size: var(--fs-body-sm); }
+  dt { color: var(--sheet-quiet); font-size: var(--fs-body-sm); }
   dd { margin: 0; }
   ol { margin: 0; padding-inline-start: 1.2rem; }
-  .done { color: var(--fg-dim); }
+  .done { color: var(--sheet-quiet); }
   .active { font-weight: 700; }
   .status-line { margin: 0.4rem 0 0; font-size: var(--fs-body-sm); }
   h3, p, dd, ol { overflow-wrap: anywhere; min-width: 0; }

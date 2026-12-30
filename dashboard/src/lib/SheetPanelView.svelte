@@ -120,7 +120,7 @@
     gap: 0.5rem;
     margin: 0;
   }
-  .tag, time, small { color: var(--fg-dim); font-size: var(--fs-body-sm); }
+  .tag, time, small { color: var(--sheet-quiet); font-size: var(--fs-body-sm); }
   /* Size and a rule, not only weight: a font without a bold face fakes one
      that barely differs from the text below. */
   h5 {

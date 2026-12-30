@@ -150,11 +150,7 @@
     align-items: center;
     gap: 0.25rem;
   }
-  /* Lighter than --fg-dim, which is too faint for small text. */
-  .detail {
-    display: block;
-    color: color-mix(in srgb, var(--fg) 60%, var(--fg-dim));
-  }
+  .detail { display: block; color: var(--sheet-quiet); }
   time > span, .by-author { display: inline-block; }
   .mark { width: 0.9rem; height: 0.9rem; flex: none; }
   .done circle { fill: #2f9e62; }
