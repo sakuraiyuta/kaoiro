@@ -606,8 +606,11 @@ change drops it, and reading a closed matter is not offered here
 ([protocol](../protocol/channels.md#state-sheets)). On a window of 940px or
 more it is a side sheet 48rem wide, or the whole window if that is narrower,
 whatever it shows. Below that it rises from the bottom at full width.
-Its labels, times and finished steps, also those of the panels, are drawn in
-60% `--fg` mixed with 40% `--fg-dim`, which alone is too faint for small text.
+Quiet text is 60% `--fg` mixed with 40% `--fg-dim`, which alone is too faint
+for small text. In the reports that is the matter, labels, times, field names,
+step notes and finished steps. In the panels it is the labels and time of the
+frame, the labels and notes of steps, and the details in an assignment table;
+the steps themselves, also finished ones, keep the normal colour.
 
 A server with `panels: "v1"` adds [read-only panels](../../adr/0093-read-only-panels.md)
 below the reports, also in a room without any, and this page declares
