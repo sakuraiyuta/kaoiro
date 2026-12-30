@@ -84,14 +84,15 @@ the answer, run setup again.
 
 **Before you answer yes**, read Meta's conditions. Its terms say that you "must
 not submit sensitive, confidential, or personal information" in this mode, and
-that this covers software code that you want or have to keep confidential
+name software code that you want or have to keep confidential as an example
 ([Meta Model API Terms, 6.2](https://dev.meta.ai/legal/terms-of-service),
-updated 2026-12-02). What you send includes code and files
-([Meta's help page](https://dev.meta.ai/help/subscriptions/muse-code-contributor-mode)).
-By 6.1 of the terms, something you sent after a no counts too, once a later
-request in this mode includes it. We read both pages on 2026-12-30. The
-question in setup up to version `2026.12.30.1` does not show these conditions,
-and the page of Meta that it links to did not name them either.
+updated 2026-12-02). Code, files and earlier conversations count when an agent
+includes them in a request. This also holds for what was sent after a no, once
+a later request in this mode includes it (6.1 of the terms, and
+[Meta's help page](https://dev.meta.ai/help/subscriptions/muse-code-contributor-mode)).
+We read both pages on 2026-12-30. The question in setup up to version
+`2026.12.30.1` does not show these conditions, and the page of Meta that it
+links to did not name them either.
 
 kaoiro passes the answer to Muse at every start as `MUSE_CONTRIBUTOR_MODE`. With
 Muse 1.5.0-R11039.1 and a stand-in for Meta, the requests of `muse acp` carried

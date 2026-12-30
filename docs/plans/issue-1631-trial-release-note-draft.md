@@ -116,14 +116,16 @@ can read the saved key. Use a separate key that you can revoke
 We read these terms on 2026-12-30.
 
 - A Gemini API key: Google's terms say that the Gemini API is for professional
-  or business purposes, not for consumer use. They allow only the paid services
-  when an API client is made available to users in the European Economic Area,
-  Switzerland or the United Kingdom, and with a key of the free tier you must
-  not send sensitive, confidential or personal information
-  ([Google's terms](https://aistudio.google.com/docs/terms#use-restrictions)).
+  or business purposes, not for consumer use. They tell you not to send
+  sensitive, confidential or personal information to the unpaid services, such
+  as the free tier. For users in the European Economic Area, Switzerland or the
+  United Kingdom, an app may use only the paid services. It counts as paid only
+  if the key is from a Google Cloud project with active billing
+  ([Google's terms](https://aistudio.google.com/docs/terms)).
 - Muse Code, if you let Meta train its AI on what you send: Meta's terms do not
-  allow you to send sensitive, confidential or personal information then.
-  Setup's default is no
+  allow you to send sensitive or personal information, or information or code
+  that needs to stay confidential. Files and earlier conversations count too
+  when an agent includes them in a request. Setup's default is no
   ([Meta's terms](https://dev.meta.ai/legal/terms-of-service)).
 
 **The checksum does not prove who published the download.** The `.sha256` file

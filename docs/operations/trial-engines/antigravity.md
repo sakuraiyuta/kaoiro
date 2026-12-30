@@ -39,14 +39,20 @@ every agent in the trial can read it.
 [Gemini API key for Antigravity](../../reference/deployment/standalone-trial.md#gemini-api-key-for-antigravity).
 
 **Google's conditions for a key.** Google's terms say that the Gemini API is
-"for professional or business purposes, not for consumer use". They also allow
-only its paid services when an API client is made available to users in the
-European Economic Area, Switzerland or the United Kingdom
-([use restrictions](https://aistudio.google.com/docs/terms#use-restrictions),
-effective 2026-03-23, read 2026-12-30). Read them before you choose a key; we
-cannot tell you whether your use meets them. With a key of the free tier, the
-same terms say not to send sensitive, confidential or personal information.
-Setup up to version `2026.12.30.1` does not show these conditions.
+"for professional or business purposes, not for consumer use". They allow only
+the paid services when an API client is made available to users in the European
+Economic Area, Switzerland or the United Kingdom, and they tell you not to
+submit sensitive, confidential or personal information to the unpaid services.
+Use of the API counts as paid only through a Google Cloud project with an
+active billing account; the free tier is unpaid
+([Gemini API Additional Terms](https://aistudio.google.com/docs/terms),
+effective 2026-03-23, read 2026-12-30).
+
+For people in those three places, the same terms apply the data rules of the
+paid services to the unpaid ones as well. We do not say what this changes for
+such information, nor whether your use meets the conditions, so read the terms
+before you choose a key. Setup up to version `2026.12.30.1` does not show these
+conditions.
 
 With a key of the free tier, choose a model when you launch an agent: the
 model that Antigravity calls by default is not in the free tier

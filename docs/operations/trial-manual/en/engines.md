@@ -88,13 +88,14 @@ For more detail, read the [Codex page](../../trial-engines/codex.md).
   e-mail address. They are saved only inside the trial, but they stay after you
   sign out. They go when you [remove the trial](10-remove.md).
 - Google's terms say that the Gemini API is for professional or business
-  purposes, not for consumer use. They also allow only the paid services when
-  an app that uses it is offered to users in the European Economic Area,
-  Switzerland or the United Kingdom. With a key of the free tier, do not send
-  sensitive, confidential or personal information. The setup up to version
-  `2026.12.30.1` does not show this, so read
-  [Google's terms](https://aistudio.google.com/docs/terms#use-restrictions)
-  before you choose a key (read on 2026-12-30).
+  purposes, not for consumer use. They tell you not to send sensitive,
+  confidential or personal information to its unpaid services, such as the free
+  tier. For users in the European Economic Area, Switzerland or the United
+  Kingdom, an app may use only the paid services. It counts as paid only if the
+  key is from a Google Cloud project with active billing. The setup up to
+  version `2026.12.30.1` does not show this. Read
+  [Google's terms](https://aistudio.google.com/docs/terms), with the rules by
+  region, before you choose a key (read on 2026-12-30).
 - To get an API key, follow [Google's page](https://aistudio.google.com/docs/api-key).
   The owner of the key may have to pay for what is used.
 - With an API key of the free tier, choose Gemini 3.8 Flash under "Model" when you
@@ -139,9 +140,10 @@ For more detail, read the [Grok page](../../trial-engines/grok.md).
   press only Enter, the answer is no. If you say yes, you get a higher usage limit.
   kaoiro passes your answer to Muse Code at every start. We have not checked what
   the provider then does with it.
-- If you say yes, Meta's terms do not allow you to send sensitive, confidential
-  or personal information. What you send includes code and files. The setup up
-  to version `2026.12.30.1` does not show this, so read
+- If you say yes, Meta's terms do not allow you to send sensitive or personal
+  information, or information or code that needs to stay confidential. Files
+  and earlier conversations count too when an agent includes them in a request.
+  The setup up to version `2026.12.30.1` does not show this, so read
   [Meta's page](https://dev.meta.ai/help/subscriptions/muse-code-contributor-mode)
   before you say yes (read on 2026-12-30).
 - In our tests, Muse could not run shell commands here, even when allowed.

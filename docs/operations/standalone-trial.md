@@ -487,13 +487,17 @@ and in sh), and in WSL 2 with Docker Engine inside the distribution. We did not
 run them with the WSL integration of Docker Desktop.
 
 **On Windows**, use a terminal of your WSL distribution. PowerShell cannot run
-these lines. If you got the trial in PowerShell, its folder is in your Windows
-user folder. In PowerShell, run `cd ~\kaoiro-trial` and then `wsl`. In the
-terminal that opens, run `pwd` and `ls`. Go on only if the path ends in
-`/kaoiro-trial` and the list has `kaoiro-trial` and `compose.yaml`. Otherwise
-go to that folder first, for example with
-`cd "/mnt/c/Users/<your Windows user name>/kaoiro-trial"`. There, run the lines
-as they are written, also `sh ./kaoiro-trial`.
+these lines. If you start the trial with `.\kaoiro-trial-windows.cmd`, use the
+folder that holds this file, and not another `~/kaoiro-trial` inside the
+distribution. Open it like this:
+
+- In PowerShell, go to that folder, normally with `cd ~\kaoiro-trial`, and run
+  `wsl -e pwd`. This prints its path in WSL, which usually starts with `/mnt/`.
+- Then run `wsl -e bash -li`. In the shell that opens, run `pwd`. Go on only if
+  it prints the same path. Otherwise run `cd "<that path>"` with the path from
+  PowerShell, and check again.
+
+There, run the lines as they are written, also `sh ./kaoiro-trial`.
 
 1. Stop the trial and prepare the terminal.
 
