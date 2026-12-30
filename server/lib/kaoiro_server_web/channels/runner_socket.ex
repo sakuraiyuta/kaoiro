@@ -9,6 +9,7 @@ defmodule KaoiroServerWeb.RunnerSocket do
   """
 
   use Phoenix.Socket
+  use KaoiroServerWeb.Undecodable
 
   channel "runner:*", KaoiroServerWeb.RunnerChannel
 

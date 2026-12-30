@@ -4,7 +4,7 @@ defmodule KaoiroServerWeb.ClientSerializer do
   require Logger
 
   defdelegate encode!(message), to: Phoenix.Socket.V2.JSONSerializer
-  defdelegate decode!(data, options), to: Phoenix.Socket.V2.JSONSerializer
+  defdelegate decode!(data, options), to: KaoiroServerWeb.AgentSerializer
 
   # Fastlane bypasses handle_out. Raising here would stop every channel
   # using this serializer. Empty text fits the callback contract but cannot

@@ -161,6 +161,82 @@ defmodule KaoiroServerWeb.EndpointTransportTest do
       {:ok, token: token}
     end
 
+    for {path, handler, prefix} <- [
+          {"/wrapper", WrapperSocket, "wrapper:"},
+          {"/runner", RunnerSocket, "runner:"},
+          {"/client", KaoiroServerWeb.ClientSocket, "agents:"}
+        ],
+        vsn <- ["1.0.0", "2.0.0"] do
+      @tag :frame_decode
+      test "#{path} #{vsn} keeps its join across decoder errors", %{port: port, token: token} do
+        path = unquote(path)
+        vsn = unquote(vsn)
+        prefix = unquote(prefix)
+        topic = prefix <> if(path == "/client", do: "lobby", else: "decode-#{vsn}")
+
+        with_socket(port, fn socket ->
+          send_upgrade(socket, path, token, nil, vsn)
+          assert {:ok, {:http_response, _, 101, _}} = :gen_tcp.recv(socket, 0, @timeout)
+          recv_headers(socket)
+          :ok = :inet.setopts(socket, packet: :raw)
+          client = {socket, vsn}
+
+          join =
+            if path == "/wrapper" do
+              %{
+                persona_id: "default",
+                inter_agent_delivery_ack: "dispatch-v1",
+                delivery_resync: "skip-v1",
+                delivery_generation: "test",
+                state_sheet: "v1"
+              }
+            else
+              %{}
+            end
+
+          send_text(socket, message(vsn, topic, "phx_join", join))
+          assert {"phx_reply", %{"status" => "ok"}} = read_event(client)
+          if path == "/client", do: drain_join(client)
+
+          control =
+            ExUnit.CaptureLog.capture_log([format: "$message\n"], fn ->
+              send_event(client, "private_marker", "phx_join")
+              assert {"phx_reply", %{"status" => "error"}} = read_reply(client)
+            end)
+
+          assert control =~ "private_marker"
+
+          for {opcode, raw} <- unreadable(vsn, topic) do
+            log =
+              ExUnit.CaptureLog.capture_log([format: "$message\n"], fn ->
+                send_frame(socket, opcode, raw)
+                send_event(client, "phoenix", "heartbeat")
+                assert {"phx_reply", %{"status" => "ok"}} = read_reply(client)
+              end)
+
+            expected =
+              "Dropped an undecodable frame on #{inspect(unquote(handler))}: " <>
+                "#{byte_size(raw)} bytes, position "
+
+            position =
+              case Jason.decode(raw) do
+                {:error, error} when opcode == 0x81 or vsn == "1.0.0" -> error.position
+                _ -> nil
+              end
+
+            assert log == expected <> "#{inspect(position)}, joined #{inspect(topic)}\n"
+
+            refute log =~ "private_marker"
+          end
+
+          if path == "/wrapper" do
+            send_text(socket, message(vsn, topic, "sheet_target", %{version: "0"}))
+            assert {"phx_reply", %{"status" => "ok"}} = read_reply(client)
+          end
+        end)
+      end
+    end
+
     test "unintercepted broadcasts never reach a client or stop delivery", %{
       port: port,
       token: token
@@ -398,13 +474,40 @@ defmodule KaoiroServerWeb.EndpointTransportTest do
     end
   end
 
-  defp send_event({socket, vsn}, topic, event) do
-    message =
-      if vsn == "2.0.0",
-        do: ["1", "1", topic, event, %{}],
-        else: %{topic: topic, event: event, ref: "1", payload: %{}}
+  # Wrapper startup pushes can arrive between the join and the next reply.
+  defp read_reply(client) do
+    case read_event(client) do
+      {"phx_reply", _} = reply -> reply
+      _ -> read_reply(client)
+    end
+  end
 
-    send_text(socket, Jason.encode!(message))
+  defp unreadable(vsn, topic) do
+    bad =
+      message(vsn, topic, "envelope", %{text: "private_marker"})
+      |> String.replace("private_marker", ~S(private_marker\ud83d))
+
+    [
+      {0x81, bad},
+      {0x81, String.duplicate(" ", 300_000) <> bad},
+      {0x81, ~S({"private_marker":)},
+      {0x81, ~S("private_marker")},
+      {0x81,
+       if(vsn == "2.0.0", do: ~S(["private_marker"]), else: ~S({"topic":"private_marker"}))},
+      {0x82, <<7, "private_marker">>},
+      {0x82, <<0, 255, 255, 255, "private_marker">>},
+      {0x81, message(vsn, %{}, "phx_join", %{text: "private_marker"})},
+      {0x81, message(vsn, topic, %{}, %{text: "private_marker"})}
+    ]
+  end
+
+  defp message("2.0.0", topic, event, body), do: Jason.encode!(["1", "1", topic, event, body])
+
+  defp message(_, topic, event, body),
+    do: Jason.encode!(%{topic: topic, event: event, ref: "1", payload: body})
+
+  defp send_event({socket, vsn}, topic, event) do
+    send_text(socket, message(vsn, topic, event, %{}))
   end
 
   defp read_event({socket, vsn}) do
@@ -429,7 +532,9 @@ defmodule KaoiroServerWeb.EndpointTransportTest do
     bytes
   end
 
-  defp send_text(socket, payload) do
+  defp send_text(socket, payload), do: send_frame(socket, 0x81, payload)
+
+  defp send_frame(socket, opcode, payload) do
     mask = :crypto.strong_rand_bytes(4)
 
     masked =
@@ -437,7 +542,14 @@ defmodule KaoiroServerWeb.EndpointTransportTest do
         <<Bitwise.bxor(byte, :binary.at(mask, rem(index, 4)))>>
       end
 
-    :ok = :gen_tcp.send(socket, [<<0x81, 0x80 + byte_size(payload)>>, mask, masked])
+    header =
+      case byte_size(payload) do
+        n when n < 126 -> <<opcode, 1::1, n::7>>
+        n when n < 65_536 -> <<opcode, 1::1, 126::7, n::16>>
+        n -> <<opcode, 1::1, 127::7, n::64>>
+      end
+
+    :ok = :gen_tcp.send(socket, [header, mask, masked])
   end
 
   defp send_upgrade(socket, path, token, extensions, vsn \\ "2.0.0") do

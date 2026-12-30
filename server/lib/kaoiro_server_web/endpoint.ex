@@ -20,6 +20,14 @@ defmodule KaoiroServerWeb.Endpoint do
     secure: Application.compile_env(:kaoiro_server, :session_secure, false)
   ]
 
+  @agent_websocket [
+    max_frame_size: TransportLimits.max_frame_bytes(),
+    serializer: [
+      {KaoiroServerWeb.AgentSerializerV1, "~> 1.0.0"},
+      {KaoiroServerWeb.AgentSerializer, "~> 2.0.0"}
+    ]
+  ]
+
   # Wrapper ingest and client fan-out ride separate sockets so their
   # auth paths can diverge in Phase 3 (wrapper token vs user stub).
   # max_frame_size caps the per-frame DoS surface for the file-upload wire
@@ -28,7 +36,7 @@ defmodule KaoiroServerWeb.Endpoint do
   # transport safety valve so a misbehaving relay/operator cannot wedge a
   # wrapper/runner receive process with one oversize binary frame.
   socket "/wrapper", KaoiroServerWeb.WrapperSocket,
-    websocket: [max_frame_size: TransportLimits.max_frame_bytes()],
+    websocket: @agent_websocket,
     longpoll: false
 
   # Resident-runner control channel (ADR-0023): separate system from the
@@ -38,7 +46,7 @@ defmodule KaoiroServerWeb.Endpoint do
   # an unauthenticated peer could park a multi-GB frame in the receive
   # buffer and OOM the node.
   socket "/runner", KaoiroServerWeb.RunnerSocket,
-    websocket: [max_frame_size: TransportLimits.max_frame_bytes()],
+    websocket: @agent_websocket,
     longpoll: false
 
   socket "/client", KaoiroServerWeb.ClientSocket,
