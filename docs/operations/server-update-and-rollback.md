@@ -1148,13 +1148,31 @@ history before resuming writes. No automatic repair runs.
 
 ##### Rolling back after an assignment panel was saved
 
+| Downgrade to a v1 server | Result |
+|---|---|
+| `rollback --confirm-restore` (4.4, step 3) | Restores the old image and its pre-update backup together. The live volume loses all panel and report changes since that backup. Skip steps 1–4 below. |
+| Keep the current volume and change only the server version | Files containing v2 panels stay unchanged but unavailable. Follow steps 1–4 below. |
+
 Before a binary rollback, check which catalogs the destination can read.
 A server that supports only v1 panels can start with
 [v2 assignments](../reference/protocol/panels-v2.md) on disk. It still
 reads and updates reports, which have separate files. Report-only builds
 ignore panel files. Shipping a v2 reader one release before enabling
-writes would keep panels readable one release back. This rollout ships
-both together.
+writes would keep panels readable one release back. The release that added
+v2 added its reader and writer together, so the release before it cannot
+read these panels.
+
+If you keep the current volume, first identify files with at least one
+v2 row. Run this in a private copy of the current state sheet directory.
+It prints only filenames. Stop if it exits with a nonzero status.
+
+```sh
+find . -type f \( -name 'p-m-*.json' -o -name 'p-g-*.json' \) -exec jq -r '
+  select(any(.rows[]; .catalog_id ==
+    "https://github.com/sakuraiyuta/kaoiro/catalogs/panels/v2"))
+  | input_filename
+' {} + 2>/dev/null
+```
 
 1. Keep all panel files and the backup. For each affected `p-m-` or
    `p-g-` file, record its target and checksum before switching versions.
