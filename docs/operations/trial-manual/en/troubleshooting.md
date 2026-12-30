@@ -33,7 +33,7 @@ Look for the message or for what is happening in this table.
 | The answer from Antigravity says `Error 503` | This appears when Google is busy. Send your message again later |
 | `Antigravity's program has changed since setup downloaded it.` | This also appears after Antigravity updates itself to a newer version. The trial uses the program as it is now |
 | `antigravity_hooks_refused:timeout` | The sign-in with your Google account may have ended. [Repeat the setup](09-stop-and-start.md#choose-the-folder-or-engines-again) and sign in again |
-| `muse turn failed`, with `API error 402: Billing verification failed` under **Details** | Register a payment method at Meta, then send your message again ([Muse Code's key](../../trial-engines/muse.md#sign-in-or-api-key)) |
+| `muse turn failed`, with `API error 402: Billing verification failed` under **Details** | Register a payment method at Meta, then send your message again. In our test this fixed it ([Muse Code's key](../../trial-engines/muse.md#sign-in-or-api-key)) |
 
 ## If it is not in the table
 

@@ -24,18 +24,20 @@ to. There are two ways.
 
 With a key you pay the company for what the agents use, and one message can cause many
 requests. Every agent in the trial can read the saved key. So create a separate key, set a
-limit if the company offers one, and revoke the key when you no longer use it. The
-[trial guide](../../standalone-trial.md#api-keys) has the pages for keys and prices and
-explains how to replace or remove a key.
+limit if the company offers one, and revoke the key when you no longer use it.
 
 Before you create a key for Meta or xAI:
 
 - **Meta:** register a payment method first, and create a new key. Do not paste
   the key that Meta makes for Muse Code by itself: it uses your subscription.
-  Without a payment method, the first message fails with `API error 402` under
-  **Details** ([about Muse Code's key](../../trial-engines/muse.md#sign-in-or-api-key)).
+  In our test without a payment method, the first message failed with
+  `API error 402` under **Details**
+  ([about Muse Code's key](../../trial-engines/muse.md#sign-in-or-api-key)).
 - **xAI:** if you can choose the kind of key, take `Grok API`. We have not tried
   a `Grok Build` key.
+
+The [trial guide](../../standalone-trial.md#api-keys) has the pages for keys and
+prices and explains how to replace or remove a key.
 
 ## The engines
 

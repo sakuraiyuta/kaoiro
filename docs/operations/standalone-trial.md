@@ -328,6 +328,11 @@ trial.
 Codex, Antigravity, Grok and Muse Code can use an API key instead of a plan or
 an account.
 
+- **Before you create a Meta or xAI key.** For Meta, register a payment method
+  and create your own key ([Muse Code in the
+  trial](trial-engines/muse.md#sign-in-or-api-key)). If xAI offers more than one
+  kind of key, take a `Grok API` key; we have not tried a `Grok Build` key
+  ([Grok in the trial](trial-engines/grok.md#sign-in-or-api-key)).
 - **Cost.** The company bills the owner of the key for what the agents use.
   kaoiro shows no amount and sets no limit; set one at the company if it offers
   that. One message to an agent can lead to many requests, because the agent
@@ -342,10 +347,6 @@ an account.
   | Muse Code | [Meta](https://dev.meta.ai/) | [Meta](https://dev.meta.ai/docs/pricing-rate-limits) |
   | Antigravity | [Google](https://aistudio.google.com/docs/api-key) | [Google](https://aistudio.google.com/docs/pricing), and see [its page](trial-engines/antigravity.md#sign-in-or-api-key) about Google's conditions and the free tier |
 
-- **Before you use a Meta or xAI key.** For Meta, register a payment method
-  and create your own key ([Muse Code in the
-  trial](trial-engines/muse.md#sign-in-or-api-key)). For xAI, take a `Grok API`
-  key ([Grok in the trial](trial-engines/grok.md#sign-in-or-api-key)).
 - **Who can read it.** The key is saved in the trial's private storage, where
   every agent in the trial can read it, whichever engine it runs on. Grok and
   Antigravity also pass it to the commands that their agents run. If an agent
