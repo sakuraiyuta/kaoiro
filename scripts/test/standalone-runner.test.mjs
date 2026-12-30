@@ -1810,10 +1810,13 @@ test("a start refuses the earlier line of one question whose text changed",
       const old = complete.replace(line + "\n", earlier + "\n");
       assert.notEqual(old, complete);
       writeFileSync(choice, old);
-      const { status, stderr } = exec(["run"], mount);
-      const name = [...lines, "with", earlier].join(" ");
-      assert.equal(status, 78, name);
-      assert.match(stderr, reason, name);
+      // Each of the two refuses it by itself.
+      for (const command of ["check", "run"]) {
+        const { status, stderr } = exec([command], mount);
+        const name = [command, ...lines, "with", earlier].join(" ");
+        assert.equal(status, 78, name);
+        assert.match(stderr, reason, name);
+      }
       writeFileSync(choice, complete);
       run(["run"], 0, mount);
     }
