@@ -62,10 +62,9 @@ collect its output, but the caller still receives it.
 - `antigravity-key` replaces or removes the saved Gemini API key for
   Antigravity, asking for y and Enter before saving. It changes only the key
   file and, when the key is configured, the two key fields and the key-mode
-  line of the completion record. Unless that line is the only current method
-  line of the record, a new key changes only the file, and the next start asks
-  for setup
-  ([Gemini API key](../../docs/reference/deployment/standalone-trial.md#gemini-api-key-for-antigravity)).
+  line of the completion record. The cases, the exit codes and when setup is
+  needed again are in
+  [Gemini API key](../../docs/reference/deployment/standalone-trial.md#gemini-api-key-for-antigravity).
 - `check` reports through its exit code whether setup is complete. It
   writes nothing.
 - `cli claude-code [arguments]` and `cli codex [arguments]` fetch the
