@@ -11,9 +11,11 @@ If you choose 2, Meta's terms do not allow you to send:
 Files and earlier conversations count too when an agent
 includes them in a request.
 If any such information may be sent, choose 1.
-
-Details (Meta's official pages):
-https://dev.meta.ai/docs/muse-code/subscriptions#contributor-mode
+For details, see the terms of use page on the official
+site (section 6.2).
 https://dev.meta.ai/legal/terms-of-service
+
+Details (Meta's official page):
+https://dev.meta.ai/docs/muse-code/subscriptions#contributor-mode
 
 Enter a number [1]:

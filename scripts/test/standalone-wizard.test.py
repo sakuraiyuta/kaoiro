@@ -1187,8 +1187,8 @@ CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
 # on the engines that setup acquires (issue #1752). Each is one digest over the
 # names and hashes of a language's files. A changed byte needs a new approval.
 APPROVED = {
-    "en": "b312346526184b819cc374e658647665ebbcbfb72d46aee87b6f3d52990e7fe0",
-    "ja": "1a9aed7b458bd9104d247f3b422d43d8e44bf613e2fb1a7b6cbc06a520964764",
+    "en": "60a944aabf60d78dd788d71a9a1f80a75bdd78683d1e1369fe0989f3b178a3c0",
+    "ja": "0f94669fb3bcdf6e694e653f42cef56665374aac6a28d8dc484255a737394c81",
 }
 # The line that setup records for a yes or an answer, and a digest over the
 # pages that the user then has read, in both languages. Change the name of the
@@ -1207,9 +1207,9 @@ BOUND = {
     "antigravity-dn-consent-v2":
         "45a90d68db2a91e629717eb304f1e5d029db679881f6fdf74ea39711cf7d32ce",
     "antigravity-personal-sign-in-v2":
-        "0902922e641c2593ffe4cd39373488bd01df1d1637c3cb79214becf2b1642b86",
+        "e2e2772ba1723bd24c1fceb2a01cbc0916761c6f1030d01bf6fdcdf99027b4cb",
     "antigravity-gemini-api-key-v2":
-        "0902922e641c2593ffe4cd39373488bd01df1d1637c3cb79214becf2b1642b86",
+        "e2e2772ba1723bd24c1fceb2a01cbc0916761c6f1030d01bf6fdcdf99027b4cb",
     "claude-code-method-plan-v1":
         "927fb19e9a2d2b6ac693b4b98b3a1b661c70f35308e3794306aa418b049110a5",
     "claude-code-method-console-v1":
@@ -1227,9 +1227,9 @@ BOUND = {
     "muse-method-key-v1":
         "df7d4547bb785dffa711804d956b7b2e318d77ca0ba7901a2ccf70616c3110a7",
     "muse-contributor-mode-off-v3":
-        "03a5ef6130553f08d87beee49e0d00421a1b1e02933e0004d0905a179b9b2959",
+        "c5acd0640af4761996ba21ab4e51adaa2c6ed89abfd04cecca69e721fe7b17c4",
     "muse-contributor-mode-on-v3":
-        "03a5ef6130553f08d87beee49e0d00421a1b1e02933e0004d0905a179b9b2959",
+        "c5acd0640af4761996ba21ab4e51adaa2c6ed89abfd04cecca69e721fe7b17c4",
     "muse-approval-judge-enabled-v4":
         "ebd3ba0f8cfa350249c94bba7837a0451d4c9be0ce5ec454511e6cf6e8d8269b",
     "muse-approval-judge-disabled-v4":

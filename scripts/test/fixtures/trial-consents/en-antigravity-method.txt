@@ -13,8 +13,10 @@ Google's terms for 2:
     European Economic Area, Switzerland or the United
     Kingdom, you must use Paid Services.
 Use is paid only if the key's Google Cloud project has
-active billing. Google's official page:
-https://aistudio.google.com/docs/terms
+active billing.
+For details, see the terms of use page on the official site.
+https://aistudio.google.com/docs/terms#use-restrictions
+https://aistudio.google.com/docs/terms#unpaid-services
 
 If you choose 2, you enter the key after the download.
 
