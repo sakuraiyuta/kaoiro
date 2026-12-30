@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: scratch-trial-wsl-more
+  group: scratch-trial-wsl-more-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [wsl, drive, cache, update, old]
+        part: [update]
     name: WSL ${{ matrix.part }}
     runs-on: windows-2025
     timeout-minutes: 45

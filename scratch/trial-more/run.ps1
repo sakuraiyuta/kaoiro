@@ -81,6 +81,8 @@ function Invoke-Script([string[]]$arguments) {
 function Invoke-Cache([string[]]$arguments) {
   Invoke-Script (@('cache.sh', $trial) + $arguments) }
 function Invoke-Get {
+  # curl.exe shows its progress on the standard error.
+  $ErrorActionPreference = 'Continue'
   & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (
     "$here\blocks\get.ps1") 2>&1 | ForEach-Object { Say "get: $_" } }
 # The driver and its child in a console of their own.
