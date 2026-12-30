@@ -1638,9 +1638,32 @@ class WindowsEntryTests(unittest.TestCase):
                       "exit /b 0\n", ENTRY.read_text())
 
 
+# Written out here: with the launcher's own catalog as the expectation, a test
+# would not see two texts in each other's place or in the wrong language.
+REMOVE_TEXTS = {
+    ("en", "cancelled"):
+        "Nothing was removed. To remove the trial, run the same command\n"
+        'and type "remove" after the question appears.',
+    ("en", "terminal"):
+        "Nothing was removed. Run this command in a terminal, because it\n"
+        "asks a question first.",
+    ("en", "done"):
+        "The removal of the trial is complete.\n"
+        "Your shared folder was not deleted.",
+    ("ja", "cancelled"):
+        "何も消していません。お試し版を消すときは、同じコマンドを\n"
+        "もう一度動かし、質問が出てから remove と入力してください。",
+    ("ja", "terminal"):
+        "何も消していません。先に質問をするので、このコマンドは端末で\n"
+        "動かしてください。",
+    ("ja", "done"):
+        "お試し版の削除が終わりました。共有フォルダは消していません。",
+}
+
+
 class RemoveMessageTests(unittest.TestCase):
     """`remove` says that it removed nothing, or that it is done (issue
-    #2169). Each message is the only one of the three, on standard error."""
+    #2169). Each message is the only one of them, and ends standard error."""
 
     calls = LauncherTests.calls
     terminal_launcher = LauncherTests.terminal_launcher
@@ -1656,14 +1679,15 @@ class RemoveMessageTests(unittest.TestCase):
     def records(self):
         return {path.name for path in self.state.iterdir()}
 
-    def assert_says(self, expected, output, errors, language="en"):
-        texts = catalog(language)
-        other = catalog("en" if language == "ja" else "ja")
-        for key in ("remove_cancelled", "remove_terminal", "remove_done"):
+    def assert_says(self, expected, output, errors):
+        for case, text in REMOVE_TEXTS.items():
+            first = text.split("\n")[0]
             self.assertEqual(
-                errors.count(texts[key]), int(key == expected), (key, errors))
-            self.assertNotIn(other[key], errors)
-            self.assertNotIn(texts[key], output)
+                errors.count(first), int(case == expected), (case, errors))
+            self.assertNotIn(first, output)
+        if expected:
+            self.assertTrue(
+                errors.endswith(REMOVE_TEXTS[expected] + "\n"), errors)
 
     def assert_nothing_removed(self):
         self.assertEqual(self.records(), {"workspace", "release"})
@@ -1685,19 +1709,18 @@ class RemoveMessageTests(unittest.TestCase):
 
     def test_any_other_answer(self):
         for language in ("en", "ja"):
-            texts = catalog(language)
+            case = (language, "cancelled")
+            question = catalog(language)["remove_confirm"]
             for answers in (b"no\n", b"\n", b"\x04"):
                 with self.subTest(language=language, answers=answers):
                     status, output, errors = self.answer(
                         answers, language=language)
                     self.assertEqual(status, 78, errors)
-                    self.assert_says(
-                        "remove_cancelled", output, errors, language)
+                    self.assert_says(case, output, errors)
                     # What the terminal echoes is not in the file, so this
                     # line break is the launcher's own.
-                    self.assertTrue(errors.endswith(
-                        f"{texts['remove_confirm']} \n"
-                        f"{texts['remove_cancelled']}\n"), errors)
+                    self.assertIn(
+                        f"{question} \n{REMOVE_TEXTS[case]}", errors)
                     self.assert_nothing_removed()
 
     def test_without_a_terminal(self):
@@ -1707,7 +1730,7 @@ class RemoveMessageTests(unittest.TestCase):
                 run = self.without_terminal()
                 self.assertEqual(run.returncode, 78, run)
                 self.assert_says(
-                    "remove_terminal", run.stdout, run.stderr, language)
+                    (language, "terminal"), run.stdout, run.stderr)
                 self.assert_nothing_removed()
 
     def test_a_message_that_cannot_be_shown_does_not_change_the_end(self):
@@ -1728,7 +1751,7 @@ class RemoveMessageTests(unittest.TestCase):
                 status, output, errors = self.answer(
                     b"remove\n", language=language)
                 self.assertEqual(status, 0, errors)
-                self.assert_says("remove_done", output, errors, language)
+                self.assert_says((language, "done"), output, errors)
                 self.assertEqual(self.records(), set())
 
     def test_an_incomplete_removal_says_none_of_them(self):
