@@ -459,10 +459,10 @@ It downloads the new images, stops the old trial, and downloads the engines
 again. Your sign-ins and saved data are kept. If the pages of setup changed
 after your version, it asks its questions again. A later start also downloads
 an engine again, without asking you again, when its files are missing: after a
-download that failed part way, or after the engine cache was removed. This
-concerns Grok, Muse and Antigravity, where this version offers them. The
-download is about 0.33 GB for Grok, 0.50 GB for Muse and 0.13 GB for
-Antigravity on x64, and a little less on arm64. To add an engine to an earlier
+download that failed part way, or after the engine cache was removed. The
+screen names the engines before the download starts. The download is about
+0.33 GB for Grok, 0.50 GB for Muse and 0.13 GB for Antigravity on x64, and a
+little less on arm64. To add an engine to an earlier
 trial, run `sh ./kaoiro-trial setup` after the change. An older version may not
 open data that a newer one wrote, and going back does not restore your data.
 Old images stay on disk until you remove the trial.

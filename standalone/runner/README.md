@@ -37,10 +37,11 @@ collect its output, but the caller still receives it.
   directory in the engine cache, which is what a version change leaves. Only
   when it finds one, it first runs the same check as a start and stops with
   that check's message if setup would refuse the record, before the
-  installation or any fetch. It then says in the user's language
-  (`KAOIRO_LANG`) which engines it fetches, and fetches them as `acquire`
-  does. A directory that is there, whatever it holds, is never touched,
-  checked or fetched over.
+  installation or any fetch. Before the installation it names, in the user's
+  language (`KAOIRO_LANG`), every selected engine that is not in the engine
+  cache, Claude Code and Codex included. After it, it fetches the missing
+  ones of the three as `acquire` does. A directory of the three that is
+  there, whatever it holds, is never touched, checked or fetched over.
 - `acquire` runs the same installation, then fetches and verifies each
   selected Grok, Muse or Antigravity build with the acquisition entry point,
   one at a time. The first failure stops it with exit code 1 and names the

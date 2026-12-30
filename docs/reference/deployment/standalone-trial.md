@@ -715,9 +715,12 @@ engine cache, as a version change leaves it. It takes the trial lock first and
 keeps it to the end (exit code 75 if another setup, key change or runner holds
 it). Only when it finds such an engine, it runs the check of a start before the
 installation or any fetch: a record that setup would refuse fetches and
-installs nothing, and the message says to repeat setup. It then says which
-engines it fetches, in the language that the launcher passes in `KAOIRO_LANG`,
-and fetches them with the same acquisition as `acquire`. The first failure
+installs nothing, and the message says to repeat setup. Before the
+installation, which can take minutes and prints nothing, it names every
+selected engine that is not in the engine cache, Claude Code and Codex
+included, in the language that the launcher passes in `KAOIRO_LANG`. The names
+are for display only. After the installation it fetches the missing ones of the
+three with the same acquisition as `acquire`. The first failure
 stops it with exit code 1, and the launcher does not start the runner. The
 engines placed before it stay, so the next start fetches only what is missing.
 An engine that has any entry of the name the runtime looks for is left alone,

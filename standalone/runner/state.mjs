@@ -361,12 +361,12 @@ if (command === "provision") {
     if (acquire && usable.includes(id)) process.stdout.write(id + "\n");
   }
 } else if (command === "missing" || command === "fetching") {
-  // `fetching` adds the two engines of the common installer, for the notice of
-  // a start only. That installer decides by itself what it fetches.
-  // The `acquired` engines that have no directory in the store yet. The name
-  // is the one the runtime looks for: runner/src/engines.ts
+  // The `acquired` engines that have no directory in the store yet. It writes
+  // nothing. The name is the one the runtime looks for: runner/src/engines.ts
   // `acquiredEngineExecutable`. Any entry counts, whatever it is or holds, so
   // an empty, old or broken one is never fetched over.
+  // `fetching` adds the two engines of the common installer, for the notice of
+  // a start only. That installer decides by itself what it fetches.
   const { usable } = readSelection();
   const wanted = engines.filter(e => usable.includes(e.id) &&
     (e.acquire || command === "fetching"));
