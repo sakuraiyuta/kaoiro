@@ -659,9 +659,11 @@ h2 { scroll-margin-top: 5rem; }
 /* Firefox does not scroll while one line of a link is visible, so the margins
    of a link also hold the other lines of the tallest one. */
 main a, footer a { scroll-margin: 10rem 0 4.5rem; }
-/* The page ends right below these links. Make room for the focus ring only while
-   one has the focus, so that the page height and the jump targets stay put. */
-footer:focus-within { padding-bottom: 1rem; }
+/* The page ends right below these links. The ring takes 4px (1px gap, 3px line),
+   so keep that much room for any font. Do not add it on focus: the page would
+   then move under the pointer when the focus leaves the footer. */
+footer.wrap { padding-bottom: 4px; }
+footer a:focus-visible { outline-offset: 1px; }
 
 @media (min-width: 48rem) {
   .wrap { width: min(100% - 6rem, 76rem); margin-left: max(1.5rem, calc((100% - 76rem) / 2)); }
