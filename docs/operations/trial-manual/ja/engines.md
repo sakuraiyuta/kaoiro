@@ -167,8 +167,8 @@ kaoiro は、どの提供元とも提携しておらず、公認も受けてい�
 
 Claude Code のほかのエンジンについては、次のことをまだ確かめていません。
 
-- Windows で Docker Desktop を使ったときの、ログインと返事。Claude Code でも、まだ
-  確かめていません。Ubuntu の中の Docker Engine では、5 つのエンジンすべてから返事が
+- Windows で Docker Desktop を使ったときの、ログインとエージェントからの返事。
+  Claude Code でも、まだ確かめていません。Ubuntu の中の Docker Engine では、5 つのエンジンすべてから返事が
   来ました ([確かめたこと](02-docker.md#windows-の場合))。
 - これらのエンジンの、Mac と Windows での API キー。
 - Antigravity の、Google AI Pro 以外のプランと、ログインの途中でプランを選ぶ画面。
