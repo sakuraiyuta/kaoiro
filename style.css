@@ -1003,14 +1003,18 @@ h2 { scroll-margin-top: 5rem; }
   }
 }
 
-/* Entry to the standalone trial (hero, Get started, Getting started page). */
+/* Standalone trial: entries on the home and Getting started pages, and its own page. */
 .trial-jump { display: flex; flex-wrap: wrap; gap: 0.4rem 0.9rem; align-items: center; margin: 1rem 0; color: var(--muted); font-size: 0.9rem; }
-.trial-jump .badge, .trial-first .badge { border-color: var(--c-thinking); font-weight: 600; }
-.trial-jump .badge:hover, .trial-first .badge:hover { background: var(--line); }
+.trial-jump .badge, .trial-first .badge, .trial-page .badge { border-color: var(--c-thinking); font-weight: 600; }
+.trial-jump .badge:hover, .trial-first .badge:hover, .trial-page .badge:hover { background: var(--line); }
 .trial-cards { margin-bottom: 2rem; }
 .trial-cards p + p { margin-top: 0.75rem; }
 /* Keep a focused link and its ring clear of the sticky top bar and the edge. */
-.trial-cards a, .trial-first a { scroll-margin: 8rem 0 1rem; }
+.trial-cards a, .trial-first a, .trial-page a, .trial-page .table-wrap { scroll-margin: 8rem 0 1rem; }
 .trial-first { margin-top: 2.5rem; }
 .trial-first h2 { margin: 0; font-size: 1.5rem; }
 .trial-first p, .trial-first .actions { max-width: 46rem; margin: 0; }
+.trial-page .badge { padding: 0.5rem 1.1rem; font-size: 1rem; }
+.trial-page .page-head .actions, .trial-page .path + .actions { margin-top: 1.75rem; }
+.trial-page section > h3 { margin: 2.75rem 0 1rem; font-size: 1.3rem; }
+.trial-page section > h3 + .intro { margin-bottom: 1.25rem; }

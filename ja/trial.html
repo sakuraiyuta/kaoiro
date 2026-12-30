@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14141d">
+  <title>kaoiro お試し版のダウンロード</title>
+  <meta name="description" content="kaoiro のお試し版に必要なもの、手に入れて始める流れ、始める前に知っておくこと、消し方。">
+  <meta property="og:title" content="kaoiro お試し版のダウンロード">
+  <meta property="og:description" content="kaoiro のお試し版に必要なもの、手に入れて始める流れ、始める前に知っておくこと、消し方。">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/ja/trial.html">
+  <meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/assets/kaoiro-intro-ja-poster.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="alternate" hreflang="en" href="../trial.html">
+  <link rel="stylesheet" href="../style.css">
+  <script src="../site.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#about">本文へ</a>
+  <nav class="wrap topbar" aria-label="サイト">
+    <a href="./">ホーム</a>
+    <a href="features.html">機能</a>
+    <a href="how-it-works.html">仕組み</a>
+    <a href="deployments.html">構築事例</a>
+    <a href="getting-started.html">はじめかた</a>
+    <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">ドキュメント</a>
+    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート</a>
+    <a href="../trial.html" hreflang="en" lang="en">English</a>
+  </nav>
+  <nav class="toc" aria-label="目次">
+    <ol>
+      <li><a href="#about"><span>お試し版とは</span></a></li>
+      <li><a href="#needs"><span>必要なもの</span></a></li>
+      <li><a href="#get"><span>手に入れて始める</span></a></li>
+      <li><a href="#know"><span>始める前に</span></a></li>
+      <li><a href="#remove"><span>消し方</span></a></li>
+      <li><a href="#feedback"><span>ご意見</span></a></li>
+    </ol>
+  </nav>
+  <main class="trial-page">
+    <header class="wrap page-head">
+      <p class="eyebrow"><a href="./">kaoiro</a> / お試し版のダウンロード</p>
+      <h1>お試し版のダウンロード</h1>
+      <p class="lead">導入・削除が簡単なお試しパッケージ版。必要なものと、始めるまでの流れ。</p>
+      <ul class="actions">
+        <li><a class="badge" href="#get">手に入れて始める <span aria-hidden="true">↓</span></a></li>
+      </ul>
+    </header>
+
+    <section class="wrap block" aria-labelledby="about">
+      <p class="eyebrow"><span>01</span> / お試し版とは</p>
+      <h2 id="about">1 台の中で、まとめて動く版</h2>
+      <p class="intro">お試し版は、kaoiro を自分のパソコン 1 台の中でまとめて動かします。1 人で試すための版です。毎日の作業に使う<a href="getting-started.html">通常版</a>は、いくつかのソフトを手順に沿って入れ、複数のパソコンやサーバーでも使えます。</p>
+      <p class="notice">まだ開発途中の版で、これから変わります。</p>
+    </section>
+
+    <section class="wrap block" aria-labelledby="needs">
+      <p class="eyebrow"><span>02</span> / 必要なもの</p>
+      <h2 id="needs">必要なもの</h2>
+      <h3>パソコン</h3>
+      <div class="table-wrap" role="region" aria-label="使えるパソコン" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">パソコン</th><th scope="col">使えるか</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Windows (x64)</th><td>使えます。Windows の中で Linux を動かす仕組み <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/02-docker.md#windows-の場合">WSL 2</a> を先に入れます</td></tr>
+            <tr><th scope="row">Mac (Apple シリコン)</th><td>使えます</td></tr>
+            <tr><th scope="row">Mac (Intel)</th><td>使えません</td></tr>
+            <tr><th scope="row">Linux (x64)</th><td>使えます</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">x64 は、Intel か AMD の CPU (計算をする部品) を使う、一般的なパソコンの種類です。Mac の種類の見分け方は、<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/README.md#使えるコンピューター">手引き</a>にあります。</p>
+      <h3>ソフトと空き容量</h3>
+      <ul class="cards">
+        <li><h3><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/02-docker.md">Docker</a></h3><p>お試し版を動かす土台のソフトです。入れ方は手引きにあります。</p></li>
+        <li><h3>空き容量</h3><p>エンジン 1 つなら 3 GB、5 つ全部なら 6 GB あれば始められます。</p></li>
+      </ul>
+      <h3>使うエンジンのアカウントか API キー</h3>
+      <p class="intro">エンジンは、エージェントを動かす、もとのソフトです。次の 5 つから選びます。1 つだけでも始められます。API キーは、ソフトから AI を使うための専用の鍵のような文字列です。分からないときは、真ん中の列の方を選んでください。</p>
+      <div class="table-wrap" role="region" aria-label="エンジンごとに必要なもの" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">エンジン</th><th scope="col">プランやアカウントで使う</th><th scope="col">使った分だけ払う</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Claude Code</th><td>Claude の有料プラン</td><td>Claude Console のアカウント</td></tr>
+            <tr><th scope="row">Codex</th><td>Codex の CLI (文字の画面で使う形) を含む ChatGPT のプラン</td><td>OpenAI API キー</td></tr>
+            <tr><th scope="row">Antigravity</th><td>個人の Google アカウント</td><td>Gemini API キー</td></tr>
+            <tr><th scope="row">Grok</th><td>Grok のアカウント</td><td>xAI API キー</td></tr>
+            <tr><th scope="row">Muse Code</th><td>Meta アカウントと Muse Code の契約</td><td>Meta API キー</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">プランの種類は<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/01-account.md">アカウントを用意する</a>に、料金や使う条件は<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/engines.md">エンジンと認証</a>にあります。</p>
+    </section>
+
+    <section class="wrap block" aria-labelledby="get">
+      <p class="eyebrow"><span>03</span> / 手に入れて始める</p>
+      <h2 id="get">手に入れて始める</h2>
+      <p class="intro">図と画面写真つきの手引きを見ながら、順に進めます。</p>
+      <ol class="path">
+        <li>使うエンジンのアカウントと、Docker を用意する</li>
+        <li>手引きのコマンドをコピーして、ターミナル (文字でパソコンに命令する画面) に貼り付け、ダウンロードする</li>
+        <li>お試し版を起動して、質問に答え、エンジンにログインするか API キーを入れる</li>
+        <li>ブラウザーで画面を開き、エージェントに話しかける</li>
+      </ol>
+      <ul class="actions">
+        <li><a class="badge" href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/README.md">手引きを開く <span aria-hidden="true">→</span></a></li>
+        <li><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/03-download.md">ダウンロードのコマンドを見る</a></li>
+        <li><a href="https://github.com/sakuraiyuta/kaoiro/releases/latest">公開中の版と変更点 (英語)</a></li>
+      </ul>
+    </section>
+
+    <section class="wrap block" aria-labelledby="know">
+      <p class="eyebrow"><span>04</span> / 始める前に</p>
+      <h2 id="know">始める前に知っておくこと</h2>
+      <ul class="cards">
+        <li><h3>外部へ送られるもの</h3><p>エージェントは、使う AI の会社など、外部のサービスとやり取りします。指示や、読んだファイルの内容が送られることがあります。</p></li>
+        <li><h3>共有フォルダ</h3><p>始めるときに、エージェントに使わせるフォルダを 1 つ選びます。エージェントは、中のファイルを読んだり、書き換えたり、消したりできます。新しい空のフォルダを選び、大事なファイルは入れないでください。</p></li>
+        <li><h3>料金</h3><p>API キーや Claude Console のアカウントで使うと、使った分を各社から請求されることがあります。kaoiro は、使う量に上限を設けません。</p></li>
+        <li><h3><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/cautions.md">注意点</a></h3><p>エージェントの手が届く範囲、許可の確認などを、始める前に読んでください。</p></li>
+      </ul>
+    </section>
+
+    <section class="wrap block" aria-labelledby="remove">
+      <p class="eyebrow"><span>05</span> / 消し方</p>
+      <h2 id="remove">消し方</h2>
+      <p class="intro">コマンドを 1 つ動かし、確認に答えると消せます。お試し版の中のログイン、設定、会話も消えます。共有フォルダと、ダウンロードしたフォルダは残ります。エンジンの会社のアカウントと契約は、そのままです。</p>
+      <ul class="actions">
+        <li><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/10-remove.md">お試し版を消す</a></li>
+      </ul>
+    </section>
+
+    <section class="wrap block" aria-labelledby="feedback">
+      <p class="eyebrow"><span>06</span> / ご意見</p>
+      <h2 id="feedback">ご意見の送り先</h2>
+      <p class="intro">寄せられた意見をもとに、改善を続ける予定です。GitHub の issue (だれでも読める掲示板) に書いてください。GitHub のアカウントが必要です。パスワードや個人情報は書かないでください。</p>
+      <ul class="actions">
+        <li><a href="https://github.com/sakuraiyuta/kaoiro/issues/new">意見を書く</a></li>
+        <li><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/troubleshooting.md">困ったとき</a></li>
+      </ul>
+    </section>
+
+    <nav class="wrap block next" aria-label="次に読む">
+      <h2 class="next-title">次に読む</h2>
+      <ul class="actions">
+        <li><a href="how-it-works.html">仕組み</a></li>
+        <li><a href="getting-started.html">はじめかた</a></li>
+        <li><a href="./">kaoiro のトップへ戻る</a></li>
+      </ul>
+    </nav>
+  </main>
+  <footer class="wrap">
+    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">セキュリティ方針</a> · <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/LICENSE">MIT License</a>
+    · <a href="../assets/jams2026-poster.pdf">学会発表のポスター (PDF)</a>
+  </footer>
+</body>
+</html>

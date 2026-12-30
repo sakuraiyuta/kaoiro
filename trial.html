@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14141d">
+  <title>Download the kaoiro trial</title>
+  <meta name="description" content="What the kaoiro trial needs, how to get it and start, what to know first, and how to remove it.">
+  <meta property="og:title" content="Download the kaoiro trial">
+  <meta property="og:description" content="What the kaoiro trial needs, how to get it and start, what to know first, and how to remove it.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/trial.html">
+  <meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/assets/kaoiro-intro-en-poster.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="alternate" hreflang="ja" href="ja/trial.html">
+  <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#about">Skip to content</a>
+  <nav class="wrap topbar" aria-label="Site">
+    <a href="./">Home</a>
+    <a href="features.html">Features</a>
+    <a href="how-it-works.html">How it works</a>
+    <a href="deployments.html">Deployments</a>
+    <a href="getting-started.html">Getting started</a>
+    <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">Docs</a>
+    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">Release notes</a>
+    <a href="ja/trial.html" hreflang="ja" lang="ja">日本語</a>
+  </nav>
+  <nav class="toc" aria-label="Sections">
+    <ol>
+      <li><a href="#about"><span>About the trial</span></a></li>
+      <li><a href="#needs"><span>What you need</span></a></li>
+      <li><a href="#get"><span>Get it and start</span></a></li>
+      <li><a href="#know"><span>Before you start</span></a></li>
+      <li><a href="#remove"><span>Remove it</span></a></li>
+      <li><a href="#feedback"><span>Feedback</span></a></li>
+    </ol>
+  </nav>
+  <main class="trial-page">
+    <header class="wrap page-head">
+      <p class="eyebrow"><a href="./">kaoiro</a> / Download the trial</p>
+      <h1>Download the trial</h1>
+      <p class="lead">A trial package that is easy to set up and to remove: what you need, and how to start.</p>
+      <ul class="actions">
+        <li><a class="badge" href="#get">Get it and start <span aria-hidden="true">↓</span></a></li>
+      </ul>
+    </header>
+
+    <section class="wrap block" aria-labelledby="about">
+      <p class="eyebrow"><span>01</span> / About the trial</p>
+      <h2 id="about">All of kaoiro on one computer</h2>
+      <p class="intro">The trial runs all of kaoiro inside one computer, yours. It is made for one person who wants to try it. The <a href="getting-started.html">regular version</a> is for daily work: you install several programs step by step, and it can use more than one machine.</p>
+      <p class="notice">The trial is an early version, and it will change.</p>
+    </section>
+
+    <section class="wrap block" aria-labelledby="needs">
+      <p class="eyebrow"><span>02</span> / What you need</p>
+      <h2 id="needs">What you need</h2>
+      <h3>Computer</h3>
+      <div class="table-wrap" role="region" aria-label="Computers that can run the trial" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Computer</th><th scope="col">Can it run the trial?</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Windows (x64)</th><td>Yes. You first install <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/02-docker.md#on-windows">WSL 2</a>, which runs Linux inside Windows</td></tr>
+            <tr><th scope="row">Mac (Apple silicon)</th><td>Yes</td></tr>
+            <tr><th scope="row">Mac (Intel)</th><td>No</td></tr>
+            <tr><th scope="row">Linux (x64)</th><td>Yes</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">x64 is the common kind of computer with an Intel or AMD processor. The <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/README.md#computers-that-can-run-the-trial">manual</a> shows how to tell which Mac you have.</p>
+      <h3>Software and disk space</h3>
+      <ul class="cards">
+        <li><h3><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/02-docker.md">Docker</a></h3><p>The software that the trial runs in. The manual shows how to install it.</p></li>
+        <li><h3>Free disk space</h3><p>3 GB is enough to begin with one engine, and 6 GB with all five.</p></li>
+      </ul>
+      <h3>An account or an API key for your engine</h3>
+      <p class="intro">The engine is the program that an agent runs on. Choose from these five. One is enough to begin. An API key is a string that works like a key and lets a program use the AI. If you do not know what it is, choose from the middle column.</p>
+      <div class="table-wrap" role="region" aria-label="What each engine needs" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Engine</th><th scope="col">With a plan or an account</th><th scope="col">Pay as you go</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Claude Code</th><td>A paid Claude plan</td><td>A Claude Console account</td></tr>
+            <tr><th scope="row">Codex</th><td>A ChatGPT plan that includes the Codex CLI, the form used in a text window</td><td>An OpenAI API key</td></tr>
+            <tr><th scope="row">Antigravity</th><td>A personal Google account</td><td>A Gemini API key</td></tr>
+            <tr><th scope="row">Grok</th><td>A Grok account</td><td>An xAI API key</td></tr>
+            <tr><th scope="row">Muse Code</th><td>A Meta account and a Muse Code subscription</td><td>A Meta API key</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note"><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/01-account.md">Get an account</a> lists the plans, and <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/engines.md">Engines and sign-in</a> explains the costs and terms.</p>
+    </section>
+
+    <section class="wrap block" aria-labelledby="get">
+      <p class="eyebrow"><span>03</span> / Get it and start</p>
+      <h2 id="get">Get it and start</h2>
+      <p class="intro">Follow the manual step by step. It has pictures.</p>
+      <ol class="path">
+        <li>Prepare Docker and an account for your engine</li>
+        <li>Copy the commands from the manual into a terminal, the window where you type commands, to download the trial</li>
+        <li>Start the trial, answer its questions, and sign in to the engine or enter an API key</li>
+        <li>Open the dashboard in your browser and talk to an agent</li>
+      </ol>
+      <ul class="actions">
+        <li><a class="badge" href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/README.md">Open the manual <span aria-hidden="true">→</span></a></li>
+        <li><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/03-download.md">See the download commands</a></li>
+        <li><a href="https://github.com/sakuraiyuta/kaoiro/releases/latest">Current version and changes</a></li>
+      </ul>
+    </section>
+
+    <section class="wrap block" aria-labelledby="know">
+      <p class="eyebrow"><span>04</span> / Before you start</p>
+      <h2 id="know">What to know before you start</h2>
+      <ul class="cards">
+        <li><h3>What can be sent outside</h3><p>The agents connect to outside services, such as the company of the engine you use. What you ask, and the contents of files that they read, can be sent there.</p></li>
+        <li><h3>The shared folder</h3><p>You choose one folder for the agents to use. They can read, change and delete the files in it. Choose a new, empty folder and leave important files out.</p></li>
+        <li><h3>Costs</h3><p>With an API key or a Claude Console account, the company can bill you for what you use. kaoiro sets no limit.</p></li>
+        <li><h3><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/cautions.md">Points to note</a></h3><p>Read what the agents can reach and how they ask for permission before you start.</p></li>
+      </ul>
+    </section>
+
+    <section class="wrap block" aria-labelledby="remove">
+      <p class="eyebrow"><span>05</span> / Remove it</p>
+      <h2 id="remove">Remove it</h2>
+      <p class="intro">Run one command and answer its question. The sign-ins, settings and conversations inside the trial are removed too. The shared folder and the folder you downloaded the trial into stay. Your accounts and plans at the providers do not change.</p>
+      <ul class="actions">
+        <li><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/10-remove.md">Remove the trial</a></li>
+      </ul>
+    </section>
+
+    <section class="wrap block" aria-labelledby="feedback">
+      <p class="eyebrow"><span>06</span> / Feedback</p>
+      <h2 id="feedback">Send feedback</h2>
+      <p class="intro">We plan to keep improving the trial based on your feedback. Please write it in a GitHub issue. You need a GitHub account, and anyone can read the issue. Leave out passwords and personal information.</p>
+      <ul class="actions">
+        <li><a href="https://github.com/sakuraiyuta/kaoiro/issues/new">Write feedback</a></li>
+        <li><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/troubleshooting.md">If something goes wrong</a></li>
+      </ul>
+    </section>
+
+    <nav class="wrap block next" aria-label="Read next">
+      <h2 class="next-title">Read next</h2>
+      <ul class="actions">
+        <li><a href="how-it-works.html">How it works</a></li>
+        <li><a href="getting-started.html">Getting started</a></li>
+        <li><a href="./">Back to the kaoiro home page</a></li>
+      </ul>
+    </nav>
+  </main>
+  <footer class="wrap">
+    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">Security policy</a> · <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/LICENSE">MIT License</a>
+    · <a href="assets/jams2026-poster.pdf">JAMS 2026 poster (PDF)</a>
+  </footer>
+</body>
+</html>
