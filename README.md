@@ -118,6 +118,28 @@ screenshots show the Japanese interface.
   The layout adapts to phones
   ([responsive-layout.md](docs/reference/ui/responsive-layout.md)).
 
+## Try it on one computer
+
+The trial runs kaoiro inside one computer, yours. If you do not like it, one
+command removes it. You need:
+
+- a Mac with Apple silicon, a Linux x64 computer, or a Windows x64 computer
+  with WSL 2
+- Docker
+- an account or an API key for at least one of Claude Code, Codex, Antigravity,
+  Grok and Muse Code. With an API key, the company bills you for what you use
+
+Read [Points to note](docs/operations/trial-manual/en/cautions.md), then follow
+the [trial manual](docs/operations/trial-manual/en/README.md)
+([日本語](docs/operations/trial-manual/ja/README.md)) from its first page.
+
+The trial is an early version, and it will change. Please send feedback in a
+[new GitHub issue](https://github.com/sakuraiyuta/kaoiro/issues/new). You need a
+GitHub account, and anyone can read the issue.
+
+For daily work, see [Production deployment](#production-deployment). The next
+section is for developing kaoiro.
+
 ## Install & Quick start
 
 Requirements: Node.js 22 or later, [pnpm](https://pnpm.io/) (`10.20.0` is
