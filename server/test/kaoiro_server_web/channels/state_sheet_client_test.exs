@@ -240,9 +240,9 @@ defmodule KaoiroServerWeb.StateSheetClientTest do
     assert_reply closed(s, target), :ok, %{"panels" => "unavailable", "rows" => []}
   end
 
-  defp assignment(target, revision \\ 0, rows \\ 1, width \\ 1) do
+  defp assignment(target, revision \\ 0, rows \\ 1, width \\ 1, state \\ "done") do
     stages = for i <- 1..width, do: %{"key" => "s#{i}", "name" => "Stage #{i}"}
-    since = %{"state" => "done", "since" => "2025-01-02T03:04:05Z"}
+    since = %{"state" => state, "since" => "2025-01-02T03:04:05Z"}
 
     items =
       for i <- 1..rows do
@@ -438,55 +438,59 @@ defmodule KaoiroServerWeb.StateSheetClientTest do
     refute log =~ @private
   end
 
-  defp escaped(bytes), do: String.duplicate("\"\\", div(bytes, 2))
+  defp quotes(bytes), do: String.duplicate("\"", bytes)
 
-  # Preserve all 120 author timestamps while filling the replacement input.
+  # Preserve all 120 author timestamps. Quotes expand again in the text fallback.
   defp full_panel({:panel, {:v2, params}}) do
     [block] = params["panel_content"]["blocks"]
 
     rows =
       for row <- block["rows"] do
-        %{
-          row
-          | "title" => row["title"] <> escaped(20),
-            "agent_id" => String.duplicate("a", 256),
-            "cells" => List.duplicate("done", 6)
-        }
+        %{row | "title" => quotes(96), "agent_id" => nil, "cells" => List.duplicate("active", 6)}
       end
 
-    blocks = [%{block | "rows" => rows}, %{"text" => escaped(384)}, %{"text" => escaped(384)}]
-    panel = %{"title" => @private, "blocks" => blocks ++ [%{"text" => ""}]}
+    table = %{"columns" => ["a", "b"], "rows" => List.duplicate([quotes(64), quotes(64)], 10)}
+    blocks = [%{block | "rows" => rows}, table, %{"text" => quotes(384)}]
+    panel = %{"title" => quotes(96), "blocks" => blocks ++ [%{"text" => ""}]}
     gap = 10_240 - byte_size(Jason.encode!(panel))
-    padding = String.duplicate("\"", div(gap, 2)) <> String.duplicate("x", rem(gap, 2))
+    padding = quotes(div(gap, 2)) <> String.duplicate("x", rem(gap, 2))
     full = %{panel | "blocks" => blocks ++ [%{"text" => padding}]}
     assert byte_size(Jason.encode!(full)) == 10_240
     {:panel, {:v2, %{params | "panel_revision" => 1, "panel_content" => full}}}
   end
 
-  # The fixture makes 384 durable writes through the owner.
-  @tag timeout: 90_000
   test "128 full reports and assignment panels fit the live and closed frames" do
     target = open("lobby")
-    first = assignment(target, 0, 20, 6)
+    first = assignment(target, 0, 20, 6, "active")
     replacement = full_panel(first)
-    step = %{"name" => escaped(96), "note" => escaped(96), "state" => "planned"}
+    step = %{"name" => quotes(96), "note" => quotes(96), "state" => "planned"}
 
     fields = %{
-      "reached" => escaped(768),
-      "next" => escaped(384),
+      "reached" => quotes(768),
+      "next" => quotes(384),
       "course" => List.duplicate(step, 7)
     }
 
     report = {:report, %{"target" => target, "revision" => 0, "sheet_content" => fields}}
     ids = for i <- 1..128, do: String.pad_leading("#{i}", 256, "a")
 
-    for id <- ids do
-      AgentDirectory.record(id, "example", escaped(256))
-      {_, token} = DeliveryStates.bind_resync(id, "gen", self())
-      b = {id, "gen", {self(), token}, DeliveryStates.incarnation(id)}
-      assert {:ok, %{revision: 1}} = StateSheets.agent(b, report)
-      assert {:ok, %{panel_revision: 1}} = StateSheets.agent(b, first)
-      assert {:ok, %{panel_revision: 2}} = StateSheets.agent(b, replacement)
+    id = hd(ids)
+    AgentDirectory.record(id, "example", quotes(256))
+    {_, token} = DeliveryStates.bind_resync(id, "gen", self())
+    b = {id, "gen", {self(), token}, DeliveryStates.incarnation(id)}
+    assert {:ok, %{revision: 1}} = StateSheets.agent(b, report)
+    assert {:ok, %{panel_revision: 1}} = StateSheets.agent(b, first)
+    assert {:ok, %{panel_revision: 2}} = StateSheets.agent(b, replacement)
+
+    # The other authors only need the same bytes on disk.
+    dir = Application.fetch_env!(:kaoiro_server, :state_sheets_path)
+
+    for name <- ["m-#{target}.json", "p-m-#{target}.json"] do
+      path = Path.join(dir, name)
+      doc = Jason.decode!(File.read!(path))
+      [row] = doc["rows"]
+      rows = for id <- ids, do: %{row | "agent_id" => id}
+      File.write!(path, Jason.encode!(%{doc | "rows" => rows}))
     end
 
     s = client("op")

@@ -79,9 +79,10 @@ secrets. There is no notification, history or delete command.
 
 1. Call `sheet_target` with `include_panel: true`. It returns your own
    `panel` and `panel_revision` (null and 0 when absent) and `drawn`.
-   If the panel file is unavailable or your saved panel uses v2 and
-   this join lacks v2, `panel_unavailable: true` replaces these three
-   fields. Report reads and saves still work.
+   If the panel file is unavailable or your saved panel uses
+   [v2](../protocol/panels-v2.md) and this join lacks v2,
+   `panel_unavailable: true` replaces these three fields. Report reads
+   and saves still work.
 2. Prefer Markdown for simple tables or if `drawn` is false. This hint
    describes the client of the last recorded instruction. A client without
    panel support sees nothing. Include the conclusion in chat either way.
@@ -95,18 +96,22 @@ secrets. There is no notification, history or delete command.
 
 The server can store panels for 128 authors on one matter. Each save
 rewrites the panel file, so a burst can exceed the nine-second reply
-deadline. Stagger large replacements. If a write is unconfirmed, let
-pending writes finish and read your panel again before deciding whether
-to send another replacement.
+deadline. One writer serves all rooms, so a burst can also delay reports,
+reads and dashboard updates in other rooms. Stagger large replacements.
+If a write is unconfirmed, let pending writes finish and read your panel
+again before deciding whether to send another replacement.
 
-In one test, 128 separate connections each replaced a panel on the same
+Timings depend on the host and storage. In tests with 20 simultaneous
+replacements, the last reply arrived after about 0.5 seconds on a matter
+with just those 20 panels and about 7 seconds on one with 128 full panels.
+
+In another test, 128 separate connections each replaced a panel on the same
 matter with a 10,240-byte [assignment panel](../protocol/panels-v2.md)
 with 20 rows and six stages. In sequence, all 128 received success in
 37.8 seconds total. In a single burst, 33 received success and 95 received
 `sheet_change_unconfirmed`. A live read during the burst was unavailable.
 After the queue drained, all 128 replacements were present in both runs,
-including every unconfirmed one. These timings depend on the host and
-storage. An unconfirmed write can also fail.
+including every unconfirmed one. An unconfirmed write can also fail.
 
 ## Wrapper behavior
 

@@ -158,6 +158,9 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
 
     s = join_sheet(@id, "v1", true, "v1", @v2)
     assert %{"panel_revision" => 1, "panel" => @table} = ok(s, @read, @include)
+    long = %{@panel | "blocks" => List.duplicate(%{"text" => String.duplicate("\"", 384)}, 4)}
+    params = %{@put | "panel_revision" => 1, "panel_content" => long}
+    assert %{limit: 3072} = error(s, "put_panel", params, "too_large")
     assert %{"panel_revision" => 2} = ok(s, "put_panel", %{@put | "panel_revision" => 1})
     assert %{"panel" => @panel} = ok(s, @read, @include)
   end
@@ -176,9 +179,8 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
     assert %{"drawn" => true, "panel" => @table} = ok(s, @read, @include)
   end
 
-  test "a misspelled stages field lists only the negotiated block choices" do
-    bad =
-      put_in(@assignments, ["panel_content", "blocks"], [%{"stage" => [@stage], "rows" => [@row]}])
+  test "incomplete assignment blocks list only the negotiated choices" do
+    blocks = [%{"stage" => [@stage], "rows" => [@row]}, %{"stages" => [@stage]}]
 
     for {extra, expected} <- [
           {%{}, "{text}, {columns,rows} or {items}"},
@@ -186,8 +188,12 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
         ] do
       s = join_sheet(@id, "v1", true, "v1", extra)
 
-      assert %{field: "blocks[0]", expected: ^expected} =
-               error(s, "put_panel", bad, "invalid_payload")
+      for block <- blocks do
+        bad = put_in(@assignments, ["panel_content", "blocks"], [block])
+
+        assert %{field: "blocks[0]", expected: ^expected} =
+                 error(s, "put_panel", bad, "invalid_payload")
+      end
 
       close(s)
     end

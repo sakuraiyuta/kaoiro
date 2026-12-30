@@ -87,7 +87,7 @@ defmodule KaoiroServer.PanelCatalog do
   end
 
   defp shape(_, _), do: invalid("panel_content", "{title,blocks}")
-  defp assignments?(blocks), do: Enum.any?(blocks, &match?(%{"stages" => _}, &1))
+  defp assignments?(blocks), do: Enum.any?(blocks, &match?(%{"stages" => _, "rows" => _}, &1))
 
   defp check_block(%{"stages" => stages, "rows" => rows} = b, path, mode)
        when mode in [:input, :stored] and map_size(b) == 2 do
