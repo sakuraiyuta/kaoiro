@@ -24,17 +24,7 @@
 }
 
 html {
-  /* Room for the sticky top bar and the focus ring when a focused element is
-     scrolled into view. Jump targets subtract it to choose where they land. */
-  --bar-room: 6.5rem;
-  scroll-padding: var(--bar-room) 0 1rem;
   background: var(--bg);
-}
-
-/* The bar sits inside that room: without this, moving the focus along its
-   links would scroll the page. */
-html:has(.topbar:focus-within) {
-  scroll-padding-top: 0;
 }
 
 body {
@@ -84,6 +74,7 @@ h3,
 }
 
 h2 {
+  scroll-margin-top: 1.5rem;
   margin: 0 0 1rem;
   font-size: clamp(1.9rem, 5vw, 3.25rem);
   letter-spacing: -0.02em;
@@ -602,7 +593,7 @@ footer {
   border-bottom: 1px solid var(--line);
   background: var(--bg);
 }
-h2 { scroll-margin-top: calc(5rem - var(--bar-room)); }
+h2 { scroll-margin-top: 5rem; }
 .wrap { max-width: 76rem; }
 .hero {
   display: grid;
@@ -661,8 +652,16 @@ h2 { scroll-margin-top: calc(5rem - var(--bar-room)); }
 .toc a { width: 2.75rem; height: 1.75rem; }
 .toc a::after { background: var(--muted); }
 .toc.off:focus-within { opacity: 1; visibility: visible; }
-/* The page ends 5px below these links: a ring at the usual 3px is cut there. */
-footer a:focus-visible { outline-offset: 1px; }
+
+/* Keep focused elements and their ring clear of the sticky top bar and the
+   window edge. Not scroll-padding on the page: that also shortens PageDown. */
+.skip, main video, .table-wrap, .plate.scroll { scroll-margin: 6.5rem 0 1rem; }
+/* Firefox does not scroll while one line of a link is visible, so the margins
+   of a link also hold the other lines of the tallest one. */
+main a, footer a { scroll-margin: 10rem 0 4.5rem; }
+/* The page ends right below these links. Make room for the focus ring only while
+   one has the focus, so that the page height and the jump targets stay put. */
+footer:focus-within { padding-bottom: 1rem; }
 
 @media (min-width: 48rem) {
   .wrap { width: min(100% - 6rem, 76rem); margin-left: max(1.5rem, calc((100% - 76rem) / 2)); }
@@ -697,7 +696,7 @@ footer a:focus-visible { outline-offset: 1px; }
   .step { min-height: 0; padding-block: 2rem; border-bottom: 1px solid var(--line); }
 }
 
-.intro-film { scroll-margin-top: calc(5rem - var(--bar-room)); }
+.intro-film { scroll-margin-top: 5rem; }
 .intro-film video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
 .intro-film figcaption { padding: 1rem 1.25rem; border-top: 1px solid var(--line); }
 .film-play, .film-play:visited { display: flex; align-items: center; gap: 1rem; color: var(--fg); text-decoration: none; }
@@ -761,7 +760,7 @@ footer a:focus-visible { outline-offset: 1px; }
   padding-top: clamp(4rem, 9vw, 7rem);
 }
 .features-page h2, .feature {
-  scroll-margin-top: calc(9rem - var(--bar-room));
+  scroll-margin-top: 9rem;
 }
 .feature-top {
   display: grid;
@@ -1026,7 +1025,7 @@ footer a:focus-visible { outline-offset: 1px; }
 .trial-first { margin-top: 2.5rem; }
 .trial-first h2 { margin: 0; font-size: 1.5rem; }
 .trial-first p, .trial-first .actions { max-width: 46rem; margin: 0; }
-.trial-page h2 { scroll-margin-top: calc(8rem - var(--bar-room)); }
+.trial-page h2 { scroll-margin-top: 8rem; }
 .trial-page .badge { padding: 0.5rem 1.1rem; font-size: 1rem; }
 .trial-page .page-head .actions, .trial-page .path + .actions { margin-top: 1.75rem; }
 .trial-page section > h3 { margin: 2.75rem 0 1rem; font-size: 1.3rem; }
