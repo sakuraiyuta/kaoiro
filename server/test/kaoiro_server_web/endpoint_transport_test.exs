@@ -523,7 +523,14 @@ defmodule KaoiroServerWeb.EndpointTransportTest do
   end
 
   defp unreadable_headers("2.0.0", topic) do
-    [{0x82, binary_push(<<255>>, "2")}, {0x82, binary_push(topic, <<255>>)}]
+    n = byte_size(topic)
+
+    [
+      {0x82, binary_push(<<255>>, "2")},
+      {0x82, binary_push(topic, <<255>>)},
+      {0x82, <<0, 1, 1, n, 8, 255, "2", topic::binary, "phx_join", "private_marker">>},
+      {0x82, <<0, 1, 1, n, 1, "1", "2", topic::binary, 255, "private_marker">>}
+    ]
   end
 
   defp unreadable_headers(_, _), do: []
