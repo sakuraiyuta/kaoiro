@@ -109,10 +109,10 @@ metrics_exporter = "none"
       expect(shown).toEqual(["codex:subagent:command_execution"]);
       expect(events.some(e => e.method === "serverRequest/resolved" && e.thread === childId)).toBe(true);
       expect(events.some(e => e.method === "turn/completed" && e.thread === childId)).toBe(true);
+      if (action === "interrupt") expect(events).toContainEqual(expect.objectContaining({ method: "turn/completed", thread: parent, status: "interrupted" }));
     }, { timeout: 60_000, interval: 50 });
     if (action === "accept") expect(commands).toContainEqual({ status: "completed", exitCode: 0 });
     if (action === "decline" || action === "complete") expect(commands).toContainEqual({ status: "declined", exitCode: null });
-    if (action === "interrupt") expect(events).toContainEqual(expect.objectContaining({ method: "turn/completed", thread: parent, status: "interrupted" }));
     await draining;
   } finally {
     await session?.close(); server.closeAllConnections();
