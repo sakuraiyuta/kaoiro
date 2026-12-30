@@ -118,14 +118,15 @@ We read these terms on 2026-12-30.
 - A Gemini API key: Google's terms say that the Gemini API is for professional
   or business purposes, not for consumer use. They tell you not to send
   sensitive, confidential or personal information to the unpaid services, such
-  as the free tier. For users in the European Economic Area, Switzerland or the
-  United Kingdom, an app may use only the paid services. It counts as paid only
-  if the key is from a Google Cloud project with active billing
+  as the free tier. If you offer an app using this API to users in the European
+  Economic Area, Switzerland or the United Kingdom, you must use the paid
+  services. Use counts as paid only if the key is from a Google Cloud project
+  with active billing
   ([Google's terms](https://aistudio.google.com/docs/terms)).
 - Muse Code, if you let Meta train its AI on what you send: Meta's terms do not
   allow you to send sensitive or personal information, or information or code
-  that needs to stay confidential. Files and earlier conversations count too
-  when an agent includes them in a request. Setup's default is no
+  that you want or have to keep confidential. Files and earlier conversations
+  count too when an agent includes them in a request. Setup's default is no
   ([Meta's terms](https://dev.meta.ai/legal/terms-of-service)).
 
 **The checksum does not prove who published the download.** The `.sha256` file

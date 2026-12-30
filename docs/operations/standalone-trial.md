@@ -494,8 +494,8 @@ distribution. Open it like this:
 - In PowerShell, go to that folder, normally with `cd ~\kaoiro-trial`, and run
   `wsl -e pwd`. This prints its path in WSL, which usually starts with `/mnt/`.
 - Then run `wsl -e bash -li`. In the shell that opens, run `pwd`. Go on only if
-  it prints the same path. Otherwise run `cd "<that path>"` with the path from
-  PowerShell, and check again.
+  it prints the same path. If it prints another one, stop here and
+  [tell us](https://github.com/sakuraiyuta/kaoiro/issues).
 
 There, run the lines as they are written, also `sh ./kaoiro-trial`.
 
