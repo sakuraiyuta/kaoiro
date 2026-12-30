@@ -38,6 +38,10 @@ $second = "$env:SystemDrive\$name\kaoiro-trial"
 # What a reader who uses the Windows entry gets when opening a terminal there.
 Invoke-Wsl @('--cd', $second, '-e', 'sh', '-c',
   'pwd; ls -d ~/kaoiro-trial 2>&1 || :')
+# The lines of the guide are for a shell of Linux.
+$line = 'export A=1'
+try { Invoke-Expression $line } catch {
+  Write-Host "PowerShell, ${line}: $($_.FullyQualifiedErrorId)" }
 Invoke-Wsl @('-e', 'python3', '-u', "$scripts/drive.py", $Part,
   ((To-Wsl $repo) + '/docs/operations/standalone-trial.md'),
   "$from/assets", ((To-Wsl $repo) + '/out'), (To-Wsl $second))

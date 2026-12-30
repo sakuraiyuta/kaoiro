@@ -109,6 +109,17 @@ class Terminal:
         code, _ = self.run('cd ' + place)
         assert code == 0, folder
 
+    def wait(self, patterns, timeout=-1):
+        """Which pattern came, and the text up to its end. A program of Windows
+        asks where the cursor is, and a real terminal answers by itself."""
+        text = ''
+        while True:
+            index = self.c.expect([*patterns, r'\x1b\[6n'], timeout=timeout)
+            text += self.c.before + self.c.after
+            if index < len(patterns):
+                return index, text
+            self.c.send('\x1b[1;1R')
+
     def end(self, line, out):
         self.c.sendline('echo "exit=$?"')
         self.c.expect(r'exit=(\d+)')
@@ -120,18 +131,20 @@ class Terminal:
             file.write('\n'.join(self.log))
         return code, out
 
-    def run(self, line, answers=()):
+    def run(self, line, question='', answer=''):
+        """Type a line, and `answer` as often as `question` comes."""
         self.c.sendline(line)
         self.c.expect('\n')
-        out = ''
-        for question, answer in answers:
-            index = self.c.expect([question, 'READY> '])
-            out += self.c.before + self.c.after
-            if index:
-                return self.end(line, out + '\n(it asked less than expected)')
+        out, self.asked = '', 0
+        while True:
+            index, text = self.wait(
+                ['READY> ', *([question] if question else [])])
+            out += text
+            if index == 0:
+                return self.end(line, out.removesuffix('READY> '))
+            self.asked += 1
+            assert self.asked < 10, line
             self.c.sendline(answer)
-        self.c.expect('READY> ')
-        return self.end(line, out + self.c.before)
 
     def setup(self, choice, answers, line=AGAIN, timeout=240):
         """Answer setup. `choice` has the numbers for each chosen engine, and
@@ -149,8 +162,8 @@ class Terminal:
             rules += [(words[name], ('left', answer))
                       for name, answer in left[:1]]
             rules += [('READY> ', 'end')]
-            index = self.c.expect([rule for rule, _ in rules], timeout=timeout)
-            out += self.c.before + self.c.after
+            index, text = self.wait([rule for rule, _ in rules], timeout)
+            out += text
             answer = rules[index][1]
             if answer == 'end':
                 break
@@ -199,8 +212,9 @@ def make(case, engine, form, lang='', folder=FIRST):
         inside(f"printf '{form}' > {path}; chmod 600 {path}; "
                f'chown 1000:1000 {path}')
     before = seen(path)
-    keep = [('keep', '')] if engine == 'grok' else []
-    code, out, used = terminal.setup(CHOICE[engine], keep)
+    # Muse Code fails only when setup saves the key.
+    answers = {'grok': [('keep', '')], 'muse': enter('muse')}.get(engine, [])
+    code, out, used = terminal.setup(CHOICE[engine], answers)
     unsafe = form in ('link', 'folder')
     check(f'{case}: setup stops', code == 78 and used, f'exit {code}')
     check(f'{case}: the line of step 2 is ' + ('there' if unsafe else 'absent'),
@@ -253,10 +267,10 @@ def by_file(case, terminal, engine, asks, user0=False):
     question = r'rm: [^\r\n]*\? '
     if user0:
         denied = 'Permission denied' in out
-        note('ls: ' + ' / '.join(out.strip().split('\n')[-2:]))
+        note('ls: ' + ' / '.join(l for l in out.split('\n') if 'ls: ' in l))
         check(f'{case}: ls is refused', code != 0 and denied, f'exit {code}')
-        code, out = terminal.run(LOOK[2], [(question, 'y')])
-        note('rm: ' + ' / '.join(out.strip().split('\n')[-2:]))
+        code, out = terminal.run(LOOK[2], question, 'y')
+        note('rm: ' + ' / '.join(l for l in out.split('\n') if 'rm: ' in l))
         check(f'{case}: rm says Permission denied',
               code != 0 and 'Permission denied' in out, f'exit {code}')
         last = LOOK[2].replace('--no-deps', '--no-deps --user 0')
@@ -264,15 +278,15 @@ def by_file(case, terminal, engine, asks, user0=False):
         note('ls: ' + out.strip().split('\n')[-1])
         check(f'{case}: ls shows it', code == 0 and path in out, f'exit {code}')
         before = seen(WHERE[engine])
-        code, out = terminal.run(LOOK[2], [(question, 'n')])
-        check(f'{case}: rm asks, and n keeps it',
-              code == 0 and seen(WHERE[engine]) == before, f'exit {code}')
+        code, out = terminal.run(LOOK[2], question, 'n')
+        check(f'{case}: rm asks, and n keeps it', code == 0
+              and terminal.asked == 1 and seen(WHERE[engine]) == before, f'exit {code}')
         last = LOOK[2]
-    code, out = terminal.run(last, [(question, 'y')] * asks)
-    note('rm: ' + ' / '.join(out.strip().split('\n')[-asks:]))
-    check(f'{case}: rm removes it', code == 0
-          and 'asked less' not in out and not seen(WHERE[engine]),
-          f'exit {code}')
+    code, out = terminal.run(last, question, 'y')
+    note('rm: ' + ' / '.join(l for l in out.split('\n') if 'rm: ' in l))
+    check(f'{case}: rm asks and removes it', code == 0
+          and terminal.asked == asks and not seen(WHERE[engine]),
+          f'exit {code}, asked {terminal.asked}')
 
 
 def again(case, terminal, engine, answers=()):
@@ -303,17 +317,20 @@ def controls(case, folder=FIRST):
         for line in lines:
             assert terminal.run(line)[0] == 0
         assert terminal.run(LOOK[0])[0] == 0
-        names = []
+        seen_names = []
         for line in [LOOK[1], LOOK[2], SIGN_OUT[0]] * 3:
             code, out = terminal.run(line)
-            found = re.search(where, out)
-            names.append((found and found[1], code))
-        kinds = sorted(set(names), key=str)
-        note(f'without {name}: {kinds}, {len(names)} runs')
-        wanted = {'both': {'KAOIRO_UID'}, 'the second': {'KAOIRO_UID'}}.get(
-            name, {'KAOIRO_SERVER_IMAGE', 'KAOIRO_RUNNER_IMAGE'})
-        check(f'{case}: without {name} it stops before anything runs',
-              all(name in wanted and code for name, code in names), str(kinds))
+            names = sorted(set(re.findall(where, out)))
+            seen_names.append((code, *names, 'Container' in out))
+        kinds = sorted(set(seen_names))
+        note(f'without {name}: {len(seen_names)} runs, exit, the variables '
+             f'named and whether a container was made: {kinds}')
+        images = ['KAOIRO_RUNNER_IMAGE', 'KAOIRO_SERVER_IMAGE']
+        others = ['KAOIRO_UID', 'KAOIRO_WORKSPACE']
+        wanted = {'both': images + others,
+                  'the first': images, 'the second': others}[name]
+        check(f'{case}: without {name} it stops and names what is missing',
+              kinds == [(1, *wanted, False)], str(kinds))
 
 
 def link_case(case, **options):
