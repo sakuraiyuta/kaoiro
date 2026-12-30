@@ -75,7 +75,9 @@ kernel release (`uname -r`). It then differs from Linux in three ways:
   ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)). The launcher then
   says so, shows the link on the terminal if there is one, opens no browser and
   exits with code 69. Any other outcome goes on as before. The request carries
-  no link. A real Windows has not run this check yet.
+  no link. It did not report "unreachable" on a real Windows computer with
+  mirrored networking and Docker Engine in the distribution. It did on a
+  disposable Windows machine with `localhostForwarding=false` in `.wslconfig`.
 - **Shared folder**: a folder that comes from Windows must not overlap the
   user's Windows profile either. The launcher refuses the profile, every
   folder above it, and its `.ssh` and `.docker`, also where these are links.

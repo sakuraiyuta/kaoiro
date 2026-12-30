@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-21
+last_updated: 2026-12-30
 ---
 
 # 3. Download the trial
@@ -66,7 +66,8 @@ again from step 1. The picture shows Linux.
 These commands do steps 1 and 2 together. They make a folder named
 `kaoiro-trial` in the folder with your user name, download the trial, and unpack
 it if it is not damaged. Copy the whole box, paste it into PowerShell at once
-and press Enter.
+and press Enter. If a warning says that you are about to paste several lines,
+check that they are the ones from the box and choose **Paste anyway**.
 
 ```powershell
 & {

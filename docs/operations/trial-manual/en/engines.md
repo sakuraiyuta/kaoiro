@@ -167,8 +167,9 @@ For more detail, read the [Muse page](../../trial-engines/muse.md).
 
 We have not checked these yet for the engines other than Claude Code.
 
-- Whether they answer on Windows (WSL). For Codex, Grok and Muse Code we have
-  only seen that the setup finishes there with a made-up API key.
+- Signing in and an answer on Windows with Docker Desktop. We have not checked
+  this for Claude Code either. With Docker Engine inside Ubuntu, all five engines
+  answered ([what we checked](02-docker.md#on-windows)).
 - API keys of these engines on a Mac or on Windows.
 - Antigravity with plans other than Google AI Pro, and the screen that asks for a
   plan while you sign in.

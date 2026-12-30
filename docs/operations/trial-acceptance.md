@@ -23,10 +23,13 @@ refused request for each engine and a two-agent exchange to its end. On a Mac
 it covered a reply from all five engines with accounts, signing out and removal.
 Since then `page` fails on a turn that ended with an error or has no end,
 `trial` closes older tabs of the dashboard, and Codex is answered from a second
-terminal. These were tried with a stand-in for the server only, and step 4 of
-[Paid methods](#5-paid-methods) with made-up keys only. The steps for
-Windows as a whole have not been checked. Try each one first on its next use,
-and correct this page.
+terminal. These were tried with a stand-in for the server only. Step 4 of
+[Paid methods](#5-paid-methods) ran on Linux with a real Claude Console sign-in
+and real keys of Codex, Grok and Muse Code. The steps for Windows have not been
+followed as they are written: on 2026-12-30 the attendant had no access to the
+computer. The operator pasted the commands, sent the lists from before and after
+the trial, and launched the agents. Try each one first on its next use, and
+correct this page.
 
 ## Who does what
 
@@ -122,7 +125,9 @@ test, which `HOST` names. Everything else runs on the attendant's computer. Use
 `lib.sh`, for `sh` or `bash`. Set the first lines, and source the file in each
 command. In the second terminal of [New installation](#3-new-installation),
 each command also sets `W` right after that. `HOST` stays empty if the
-attendant's computer is the one under test.
+attendant's computer is the one under test. Do not source it in a shell with
+`set -o pipefail`: `trial` can then report exit 141 although the launcher ended
+normally.
 
 ```sh
 HOST=
@@ -841,8 +846,9 @@ repeated.
 ## Windows
 
 This section tests the **published** trial, obtained as in the manual, on the
-operator's everyday computer with Docker Engine inside WSL. The operator's part
-takes about 15 minutes, which is an estimate.
+operator's everyday computer with Docker Engine inside WSL. On 2026-12-30 the
+operator's part took about 25 minutes for five engines, with one sign-in and the
+removal done twice.
 
 - **Do not create a Windows user for the test.** Deleting one on 2026-12-23
   also deleted 243 firewall rules of the everyday user's apps.
@@ -850,9 +856,10 @@ takes about 15 minutes, which is an estimate.
   `networkingMode=mirrored`
   ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)). The
   launcher is expected to report it and to open no browser, but this has not
-  been seen on a real Windows yet. Docker Engine inside WSL works with it.
-- The launcher's check that Windows can reach the dashboard has not run on a
-  real Windows ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)).
+  been seen with Docker Desktop yet. Docker Engine inside WSL works with it.
+- The launcher checks that Windows can reach the dashboard
+  ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)). On one real
+  computer with mirrored networking it reported nothing wrong, as it should.
   Steps 4 and 7 start through the Windows entry and so run it: the browser must
   open, and no message about Windows getting no answer may appear. Record
   whether the computer uses a proxy or a security product that limits

@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-22
+last_updated: 2026-12-30
 ---
 
 # 10. Remove the trial
@@ -53,13 +53,18 @@ It lists what it will delete.
 
 When you see `Type "remove" to continue:` (1 in the picture), type `remove` and
 press Enter. To
-keep the trial, type something else or press only Enter.
+keep the trial, type something else or press only Enter. No error is shown then.
+
+After you start the command, do not press a key until this question appears. An
+extra Enter counts as your answer, and nothing is removed.
 
 ![The terminal. Below the remove command is the list of what will be deleted. The last line, which asks you to type "remove", is marked 1, and remove has been typed.](../../../images/trial-manual/en/remove.png)
 
 ## Check that it worked
 
-It is done when you can type the next command and no error is shown.
+It is done when you have typed `remove`, you can type the next command and no
+error is shown. If you could type the next command before you had typed `remove`,
+nothing is removed yet. Run the same command again.
 
 Delete the things that stay yourself if you do not need them. Before you delete
 the shared folder, check whether the agents made files that you want to keep.

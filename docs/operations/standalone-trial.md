@@ -161,20 +161,26 @@ prefer a terminal of your WSL distribution, use the commands for Linux there.
      `networkingMode=mirrored` in `.wslconfig`, the trial started without an
      error, but the dashboard did not open in Windows. When Windows gets no
      answer from the dashboard, the launcher says so and does not open the
-     browser ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858));
-     this check has not been tried on a real Windows computer yet.
+     browser ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)).
+     We have seen that message on a disposable Windows machine whose WSL did not
+     forward its ports to Windows, but not yet with Docker Desktop.
      To use mirrored networking, choose Docker Engine inside the distribution.
 
    Starting, stopping and removing were checked in both ways, with the launcher,
    `compose.yaml` and Windows entry of version `2026.12.22.1` and the images of
    `trial-v2026.12.18.1`, which offer only Claude Code.
 
-   With version `2026.12.30.1` and Docker Engine in the distribution, we ran
-   setup to its end, started the trial and stopped it, on a disposable Windows
-   machine. We did this in a terminal of WSL, with made-up API keys for Codex,
-   Grok and Muse Code. On Windows, this version has not been checked with
-   Docker Desktop, and neither has removing it, signing in, a real key or
-   launching an agent.
+   With version `2026.12.30.2`, Docker Engine in the distribution and
+   `networkingMode=mirrored`, we went from the download to the removal on one
+   everyday Windows computer. All five engines signed in with accounts, and an
+   agent of each replied. With the default network of WSL, we started and removed
+   this version on a disposable Windows machine, with a made-up API key for Codex
+   and without launching an agent.
+
+   On Windows we have not signed in with Docker Desktop, or used a real API key
+   or a Claude Console account. We also have not checked there, with real
+   sign-ins, a new start after a stop, a change of version, or one agent that
+   asks another.
 3. Paste these commands into PowerShell. They get, check and unpack the newest
    trial, and also change an earlier one to it. The last line must be `OK`.
 
@@ -371,8 +377,10 @@ an account.
 With version `2026.12.30.2` on Linux x64, agents replied with real keys of
 Codex, Grok and Muse Code and with a Gemini API key. After we stopped and
 started the trial, the saved keys of the first three were still there and their
-agents replied. They also replied after we changed all three back to the
-account. We have not tried API keys on a Mac or on Windows.
+agents replied. The same was true after we removed the containers of the trial
+and its start created new ones, also for a saved Claude Console sign-in. Codex,
+Grok and Muse Code also replied after we changed them back to the account. We
+have not tried API keys on a Mac or on Windows.
 
 ## Language
 
@@ -466,8 +474,10 @@ sh ./kaoiro-trial remove
 ```
 
 It lists the containers, volumes, network and images of the trial. Type
-`remove` to delete them, including your saved sign-ins and conversations. It
-does not sign you out of your accounts at the engines' providers.
+`remove` to delete them, including your saved sign-ins and conversations. Any
+other answer removes nothing and shows no error. An extra Enter that you press
+before the question appears is such an answer. The removal does not sign you out
+of your accounts at the engines' providers.
 
 These stay behind:
 

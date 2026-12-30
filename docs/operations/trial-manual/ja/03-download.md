@@ -70,6 +70,9 @@ sha256sum -c kaoiro-trial.tar.gz.sha256 && tar -xzf kaoiro-trial.tar.gz
 中身を取り出します。枠の中を全部コピーして、PowerShell に一度に貼り付けます。
 貼り付けたら Enter キーを押してください。
 
+貼り付けたときに、「複数の行を含むテキストを貼り付けようとしています」という警告が
+出ることがあります。枠の中のコマンドであることを確かめて、**強制的に貼り付け** を選びます。
+
 ```powershell
 & {
   $ErrorActionPreference = 'Stop'

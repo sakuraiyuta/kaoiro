@@ -18,7 +18,7 @@ Look for the message or for what is happening in this table.
 | `Server start failed.` | Another program may be using port 4000, a numbered entrance for connections. Stop that program and try again. If you do not know which one it is, restart the computer and then try |
 | `Trial interrupted.` | Run the same command again |
 | A download does not finish, or the check on page 3 does not end in `OK` | Check your internet connection and run [step 1 of page 3](03-download.md#1-download-it) again |
-| You cannot sign in to Codex | Check that [signing in with a device code](01-account.md#3-only-if-you-use-codex) is turned on |
+| You cannot sign in to Codex | Check that [signing in with a device code](01-account.md#3-only-if-you-use-codex) is turned on. If it is, open the same address in another browser |
 | A sign-in page stays white | Load the page again (F5, or Command + R on a Mac) |
 | `Choose a sign-in method` | Move to `Sign in with Grok` with the arrow keys and press Enter ([sign in to Grok](06-sign-in.md#4-sign-in-to-grok)) |
 | You signed in with the wrong account or in the wrong way | Answer `n` to `Use this sign-in?` and do it again |

@@ -346,3 +346,7 @@ On 2026-12-23 the candidate for version 2026.12.22.1 ran with Docker Desktop on
 macOS with arm64. A signed-in account got a reply. We recorded only the sign-in
 and the reply there
 ([record](https://github.com/sakuraiyuta/kaoiro/issues/1637#issuecomment-7983664234)).
+
+On 2026-12-30 version 2026.12.30.2 ran on one everyday Windows computer, with
+Docker Engine inside WSL 2 and mirrored networking. A signed-in account got a
+reply. We recorded only the sign-in and the reply there ([issue #1638](https://github.com/sakuraiyuta/kaoiro/issues/1638)).

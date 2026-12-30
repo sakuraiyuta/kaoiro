@@ -108,18 +108,23 @@ Do not install both.
 - Leave the network setting of WSL as it was at first. With the setting
   `mirrored`, the trial started, but the dashboard did not open. When Windows
   gets no answer from the dashboard, the trial tells you so and does not open
-  the browser; we have not tried this check on a real Windows computer yet. If
-  you want that setting, choose Docker Engine.
+  the browser. We have seen that message on a Windows machine for tests, but not
+  yet with Docker Desktop. If you want that setting, choose Docker Engine.
 - The terms for free use are the same as in "On a Mac" above.
 
 On Windows, we have checked in both ways that the trial starts, stops and can be
 removed. We used the start-up files of version `2026.12.22.1` together with the
 programs of `trial-v2026.12.18.1` (Claude Code only).
 
-With version `2026.12.30.1` and Docker Engine, we finished the setup in the
-Ubuntu window with made-up API keys for Codex, Grok and Muse Code, and started
-and stopped the trial. We have not yet signed in, used a real key or launched
-an agent on Windows.
+With version `2026.12.30.2` and Docker Engine, we did everything from the
+download to the removal on one Windows computer in everyday use, where the network
+setting was `mirrored`. We signed in to all five engines with real accounts, and
+an agent of each engine answered. With the network setting as it was at first, we
+started and removed the trial on a Windows machine for tests, with a made-up API
+key.
+
+On Windows we have not yet signed in with Docker Desktop, or used a real API key
+or a Claude Console account.
 
 ## 3. Check that Docker works
 

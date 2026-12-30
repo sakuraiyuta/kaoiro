@@ -139,7 +139,8 @@ trial does not read or change those settings and sign-ins.
 - If a sign-in page stays white, load it again (F5, or Command + R on a Mac).
 - If you cannot sign in to Codex, check that
   [signing in with a device code](01-account.md#3-only-if-you-use-codex) is
-  turned on.
+  turned on. If it is, but the page in the browser does not go on or says that it
+  cannot approve the device, open the same address in another browser.
 - If you see `Setup could not check what is saved` or `The key could not be saved`,
   open the address below it. It leads to the
   [steps for the repair](../../standalone-trial.md#if-setup-cannot-check-what-is-saved).
