@@ -35,8 +35,8 @@ It explains each step in plain words.
   any engine that setup lists as available.
   - Claude Code needs a Claude plan that includes it, which the free plan does
     not ([Claude Code's setup page](https://code.claude.com/docs/en/setup)), or
-    a Claude Console account, which is billed by use. No real Console account
-    has been tried with this trial yet
+    a Claude Console account, which is billed by use. With version
+    `2026.12.30.2` on Linux, an agent replied with a real Console account
     ([issue #1869](https://github.com/sakuraiyuta/kaoiro/issues/1869)).
   - Codex needs a ChatGPT plan that
     [includes it](https://learn.chatgpt.com/docs/pricing). First turn on
@@ -342,6 +342,10 @@ an account.
   | Muse Code | [Meta](https://dev.meta.ai/) | [Meta](https://dev.meta.ai/docs/pricing-rate-limits) |
   | Antigravity | [Google](https://aistudio.google.com/docs/api-key) | [Google](https://aistudio.google.com/docs/pricing), and see [its page](trial-engines/antigravity.md#sign-in-or-api-key) about Google's conditions and the free tier |
 
+- **Before you use a Meta or xAI key.** For Meta, register a payment method
+  and create your own key ([Muse Code in the
+  trial](trial-engines/muse.md#sign-in-or-api-key)). For xAI, take a `Grok API`
+  key ([Grok in the trial](trial-engines/grok.md#sign-in-or-api-key)).
 - **Who can read it.** The key is saved in the trial's private storage, where
   every agent in the trial can read it, whichever engine it runs on. Grok and
   Antigravity also pass it to the commands that their agents run. If an agent
@@ -363,8 +367,11 @@ an account.
   prefer to the key. In our tests agents with a lost file got no reply, and no
   other way to pay was used.
 
-We tested Codex, Grok and Muse Code with stand-ins for the companies, not with
-real keys.
+With version `2026.12.30.2` on Linux x64, agents replied with real keys of
+Codex, Grok and Muse Code and with a Gemini API key. After we stopped and
+started the trial, the saved keys of the first three were still there and their
+agents replied. They also replied after we changed all three back to the
+account. We have not tried API keys on a Mac or on Windows.
 
 ## Language
 

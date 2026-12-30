@@ -28,6 +28,15 @@ limit if the company offers one, and revoke the key when you no longer use it. T
 [trial guide](../../standalone-trial.md#api-keys) has the pages for keys and prices and
 explains how to replace or remove a key.
 
+Before you create a key for Meta or xAI:
+
+- **Meta:** register a payment method first, and create a new key. Do not paste
+  the key that Meta makes for Muse Code by itself: it uses your subscription.
+  Without a payment method, the first message fails with `API error 402` under
+  **Details** ([about Muse Code's key](../../trial-engines/muse.md#sign-in-or-api-key)).
+- **xAI:** if you can choose the kind of key, take `Grok API`. We have not tried
+  a `Grok Build` key.
+
 ## The engines
 
 | Engine | How you get access | What you need | Disk space |
@@ -62,7 +71,8 @@ affiliated with or endorsed by any of these companies.
   - A Claude Console account: you pay for what you use.
 - You sign in with the official program, which opens during the setup. The
   setup has no place to enter an API key.
-- We have not tried it with a real Claude Console account yet.
+- With version `2026.12.30.2` on Linux, an agent replied with a real Claude
+  Console account.
 
 ## Codex
 
@@ -156,7 +166,7 @@ We have not checked these yet for the engines other than Claude Code.
 
 - Whether they answer on Windows (WSL). For Codex, Grok and Muse Code we have
   only seen that the setup finishes there with a made-up API key.
-- Codex, Grok and Muse Code with a real API key.
+- API keys of these engines on a Mac or on Windows.
 - Antigravity with plans other than Google AI Pro, and the screen that asks for a
   plan while you sign in.
 - An answer from Antigravity with an API key of the free tier. We tried, but got none

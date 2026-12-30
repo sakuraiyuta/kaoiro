@@ -63,6 +63,19 @@ The [trial guide](../standalone-trial.md#api-keys) explains what a key costs, wh
 can read it and how to change or remove it. With the automatic judge on, its
 requests use the same key.
 
+Before you use a key:
+
+- **Register a payment method at Meta first.** In our test, without one, the
+  first message failed with `API error 402: Billing verification failed`. The
+  dashboard showed only `muse turn failed`, and the reason was under
+  **Details**. After we registered a payment method, the same key worked.
+- **Create your own key.** Meta's
+  [subscriptions page](https://dev.meta.ai/docs/muse-code/subscriptions) says
+  that a subscription applies to the Muse Code API key that Meta connects
+  automatically when you set up Muse Code, and that any additional key that you
+  create is billed pay-as-you-go (read on 2026-12-30). Paste a key that you
+  created, not the automatic one.
+
 If Muse cannot get its list of models, a message with the default model ends with
 `not logged in`, also with a saved key. We saw this with a stand-in for Meta.
 
@@ -96,9 +109,10 @@ links to did not name them either.
 
 kaoiro passes the answer to Muse at every start as `MUSE_CONTRIBUTOR_MODE`. With
 Muse 1.5.0-R11039.1 and a stand-in for Meta, the requests of `muse acp` carried
-the mode that this variable named. We did not measure what Meta does with it, and
-no real subscription has been checked yet. If you open Muse yourself in the
-container, its own setting applies.
+the mode that this variable named. With version `2026.12.30.2`, an agent with a
+real subscription replied, and kaoiro passed `0` for no and `1` for yes. We did
+not measure what Meta does with it. If you open Muse yourself in the container,
+its own setting applies.
 
 With the automatic judge on, each request to the judge held the whole
 conversation: the system prompt, earlier messages, and tool calls with their

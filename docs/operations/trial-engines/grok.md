@@ -45,6 +45,9 @@ The [trial guide](../standalone-trial.md#api-keys) explains what a key costs, wh
 can read it and how to change or remove it. Grok takes a key only from its
 environment, so the commands that a Grok agent runs see it as `XAI_API_KEY`.
 
+If xAI offers more than one kind of key, take a `Grok API` key: it worked in our
+test. We have not tried a `Grok Build` key.
+
 With the account, setup shows the steps and opens Grok's own sign-in in your terminal.
 
 - Grok may ask `Choose a sign-in method` there. `Sign in with Cursor` is marked at

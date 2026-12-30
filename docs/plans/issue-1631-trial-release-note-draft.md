@@ -144,13 +144,16 @@ endorsed by any provider
 
 | Computer | What we checked |
 | --- | --- |
-| Linux (x64) | `<linux-checked>` |
-| Mac (Apple silicon) | `<mac-checked>` |
+| Linux (x64) | With version `2026.12.30.2`, each of the five engines replied with a plan or an account. Codex, Antigravity, Grok and Muse Code also replied with an API key, and Claude Code with a Console account. After we stopped and started the trial, the Console sign-in and the keys of Codex, Grok and Muse Code were still saved and these agents replied. Changed back to the account, Codex, Grok and Muse Code replied again. For each engine we refused one request, which had no effect, and allowed one. Claude Code asked Codex: Codex asked in its text whether it may answer, and after we said yes, the answer came through. We changed from `trial-v2026.12.18.1`: the conversation came back without signing in again. We signed out and removed the trial. Meta's page showed the use of its key. We have not yet checked on the other companies' pages how the use was billed. We have not checked a reply with a saved key after the containers were created again. The images came from a copy on the same computer, not from GitHub |
+| Mac (Apple silicon) | With version `2026.12.30.2`, each of the five engines replied with a plan or an account. Claude Code asked Codex, and Codex asked in its text whether it may answer. We did not answer it, so this exchange was not finished. We signed out and removed the trial. We did not check refusing a request, an API key or a Console account on a Mac |
 | Windows (WSL 2) | With version `2026.12.30.1` and Docker Engine inside WSL, we finished setup in a terminal of WSL with made-up API keys for Codex, Grok and Muse Code, and started and stopped the trial. We checked starting, stopping and removing with the start-up files of version `2026.12.22.1` and the programs of `trial-v2026.12.18.1` (Claude Code only), both with Docker Engine inside WSL and with Docker Desktop (with the default network of WSL). We have not signed in, used a real key or launched an agent on Windows |
 
 **Known limits**
 
 - In our tests, Muse Code could not run shell commands.
+- A Codex agent may ask in its text, before it answers another agent, whether it
+  may share something. Answer it to go on
+  ([issue #1837](https://github.com/sakuraiyuta/kaoiro/issues/1837)).
 - On Windows with Docker Desktop, the dashboard does not open if the network of
   WSL is set to `mirrored`. Keep the default network, or use Docker Engine
   inside WSL. When Windows gets no answer from the dashboard, the launcher says

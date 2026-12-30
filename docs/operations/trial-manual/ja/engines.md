@@ -28,6 +28,15 @@ last_updated: 2026-12-30
 なったら会社の画面で取り消してください。キーを作るページ、料金のページ、置き換え方と
 消し方は、[手引き (英語)](../../standalone-trial.md#api-keys) にあります。
 
+Meta か xAI のキーを作る前に、次を確かめてください。
+
+- **Meta:** 先に支払い方法を登録して、キーは新しく作ります。Meta が Muse Code 用に
+  自動で作るキーは貼らないでください。契約の枠を使うキーです。支払い方法が無いと、
+  最初の頼みごとが失敗して、**詳細** に `API error 402` と出ます
+  ([詳しい説明 (英語)](../../trial-engines/muse.md#sign-in-or-api-key))。
+- **xAI:** キーの種類を選べるときは、`Grok API` を選びます。`Grok Build` のキーは
+  試していません。
+
 ## エンジンの一覧
 
 | エンジン | 認証の方法 | 用意するもの | 使う容量 |
@@ -62,7 +71,8 @@ kaoiro は、どの提供元とも提携しておらず、公認も受けてい�
   - Claude Console のアカウント: 使った分だけ料金がかかります。
 - セットアップの途中で開く、公式のプログラムでログインします。
   API キーを入れるところはありません。
-- 本物の Claude Console のアカウントでは、まだ試していません。
+- 版 `2026.12.30.2` の Linux で、本物の Claude Console のアカウントで
+  返事が来ました。
 
 ## Codex
 
@@ -157,7 +167,7 @@ Claude Code のほかのエンジンについては、次のことをまだ確�
 
 - Windows (WSL) で返事が来るか。Codex、Grok、Muse Code で、作り物の API キーで
   セットアップが終わることだけは確かめました。
-- Codex、Grok、Muse Code の、本物の API キーでの返事。
+- これらのエンジンの、Mac と Windows での API キー。
 - Antigravity の、Google AI Pro 以外のプランと、ログインの途中でプランを選ぶ画面。
 - Antigravity の、無料枠の API キーでの返事。試しましたが、受け取れませんでした
   ([詳しい記録 (英語)](../../trial-engines/antigravity.md#sign-in-or-api-key))。

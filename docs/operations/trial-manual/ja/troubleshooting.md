@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-25
+last_updated: 2026-12-30
 ---
 
 # 困ったとき
@@ -29,6 +29,7 @@ last_updated: 2026-12-25
 | Antigravity の返事に `Error 503` と出た | Google が混み合っているときに出ます。時間を置いて、もう一度送る |
 | `Antigravity のプログラムが、setup でダウンロードしたものから変わっています。` | Antigravity が自分で新しい版に替わったときにも出ます。お試し版は、いまあるものをそのまま使います |
 | `antigravity_hooks_refused:timeout` | Google アカウントのログインが切れたのかもしれません。[setup をやり直して](09-stop-and-start.md#フォルダやエンジンを選び直す)、もう一度ログインする |
+| `muse turn failed` と出て、**詳細** に `API error 402: Billing verification failed` がある | Meta で支払い方法を登録してから、もう一度送る ([Muse Code のキー (英語)](../../trial-engines/muse.md#sign-in-or-api-key)) |
 | Windows で `The trial could not start in WSL.` (WSL でお試し版を始められませんでした) と出る | 上に出ている文を読み、[WSL と Docker の用意](02-docker.md#windows-の場合) を確かめる |
 | Windows で `Extract the whole downloaded archive first.` (先に、ダウンロードしたファイルをすべて展開してください) と出る | すべて展開してから、展開したフォルダの中の `kaoiro-trial-windows` を開く |
 | Windows で、しばらくするとダッシュボードがつながらなくなる | [始めた窓を開いたままにして](09-stop-and-start.md#windows-の場合)、もう一度始める |
