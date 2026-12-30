@@ -5,7 +5,8 @@ rem line ends: cmd.exe loses its place in a file with Japanese text.
 setlocal
 if not defined KAOIRO_LANG for /f "tokens=3" %%l in ('reg query "HKCU\Control Panel\International" /v LocaleName 2^>nul') do set "KAOIRO_LANG=%%l"
 if not exist "%~dp0kaoiro-trial" goto extract
-set "WSLENV=KAOIRO_LANG/u:%WSLENV%"
+set "KAOIRO_TRIAL_WINDOWS=1"
+set "WSLENV=KAOIRO_TRIAL_WINDOWS/u:KAOIRO_LANG/u:%WSLENV%"
 wsl.exe --cd "%~dp0." -e test -f kaoiro-trial
 set "code=%errorlevel%"
 if not "%code%"=="0" goto wsl

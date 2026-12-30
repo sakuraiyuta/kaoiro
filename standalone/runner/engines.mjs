@@ -69,9 +69,9 @@ export const antigravityMethods = {
 
 export const engines = [
   { id: "claude-code", name: "Claude Code", maker: "Anthropic",
-    text: "claude", record: "claude-code-v2" },
+    text: "claude", stored: "claude-agent-sdk", record: "claude-code-v2" },
   { id: "codex", name: "Codex", maker: "OpenAI", text: "codex",
-    record: "codex-v3" },
+    stored: "codex", record: "codex-v3" },
   { id: "antigravity", name: "Antigravity", maker: "Google",
     text: "antigravity", acquire: true, record: "antigravity-v2",
     judge: "antigravity-dn-consent-v2" },
