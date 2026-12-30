@@ -1658,9 +1658,11 @@ class RemoveMessageTests(unittest.TestCase):
 
     def assert_says(self, expected, output, errors, language="en"):
         texts = catalog(language)
+        other = catalog("en" if language == "ja" else "ja")
         for key in ("remove_cancelled", "remove_terminal", "remove_done"):
             self.assertEqual(
                 errors.count(texts[key]), int(key == expected), (key, errors))
+            self.assertNotIn(other[key], errors)
             self.assertNotIn(texts[key], output)
 
     def assert_nothing_removed(self):
