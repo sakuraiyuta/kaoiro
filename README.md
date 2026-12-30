@@ -121,27 +121,13 @@ screenshots show the Japanese interface.
 
 ## Try it on one computer
 
-In the trial, kaoiro itself runs inside one computer, yours. If you do not like
-it, one command removes it. The agents connect to outside services, such as the
-company of the engine you use. What you ask, and the contents of files that they
-read, can be sent there.
+The trial is a package that is easy to set up and to remove. It runs on Windows,
+Mac (Apple silicon) and Linux.
 
-You need:
-
-- a Mac with Apple silicon, a Linux x64 computer, or a Windows x64 computer
-  with WSL 2
-- Docker
-- an account or an API key that your engine accepts (at least one of Claude Code,
-  Codex, Antigravity, Grok and Muse Code). Some need a paid plan, and some bill
-  you for what you use. The manual lists what each engine accepts
-
-Read [Points to note](docs/operations/trial-manual/en/cautions.md), then follow
-the [trial manual](docs/operations/trial-manual/en/README.md)
-([日本語](docs/operations/trial-manual/ja/README.md)) from its first page.
-
-The trial is an early version, and it will change. Please send feedback in a
-[new GitHub issue](https://github.com/sakuraiyuta/kaoiro/issues/new). You need a
-GitHub account, and anyone can read the issue.
+[Download the trial](https://sakuraiyuta.github.io/kaoiro/trial.html)
+([日本語](https://sakuraiyuta.github.io/kaoiro/ja/trial.html)) lists what you need and how to start.
+The [trial manual](docs/operations/trial-manual/en/README.md)
+([日本語](docs/operations/trial-manual/ja/README.md)) leads you through each step.
 
 For daily work, see [Production deployment](#production-deployment). The next
 section is for developing kaoiro.
