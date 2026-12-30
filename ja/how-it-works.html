@@ -46,7 +46,7 @@
     <section class="wrap block" aria-labelledby="engines">
       <p class="eyebrow"><span>01</span> / 連携する</p>
       <h2 id="engines">5 つの内蔵エンジンが、一緒に働く</h2>
-      <p class="intro">起動時に、そのパソコンで使うように設定した内蔵エンジンを選びます。あるエンジンのエージェントから別のエンジンのエージェントへメッセージが届くので、同じ会話の中で依頼、レビュー、回答を交わせます。</p>
+      <p class="intro">起動時に、そのパソコンやサーバー (ホスト) の runner で使うように設定した内蔵エンジンを選びます。あるエンジンのエージェントから別のエンジンのエージェントへメッセージが届くので、同じ会話の中で依頼、レビュー、回答を交わせます。</p>
       <ul class="cards three">
         <li class="reveal"><h3>Claude Code</h3><p>Claude Agent SDK を通して動かします。</p></li>
         <li class="reveal"><h3>Codex</h3><p>Codex app-server を通して動かします。</p></li>
@@ -126,15 +126,15 @@
         <figcaption>メッセージは全て server を通り、2 体は別のエンジンで動かせます。</figcaption>
       </figure>
     </section>
-    <p class="wrap note">エンジンごとに使える機能は違います。モデルや推論の深さの切り替え、権限のモード、ファイルの添付は、それぞれのエンジンが対応を知らせた項目だけが使えます。作業の途中にメッセージが届くかどうかもエンジンごとに違います。ダッシュボードは、各エンジンが対応している機能に合わせて表示を変えます。</p>
+    <p class="wrap note">エンジンごとに使える機能は違います。モデルや推論の深さの切り替え、権限のモード、ファイルの添付は、それぞれのエンジンが対応を知らせた項目だけが使えます。エージェントが 1 つの入力を処理している途中に、新しいメッセージが届くかどうかもエンジンごとに違います。ダッシュボードは、各エンジンが対応している機能に合わせて表示を変えます。</p>
 
     <section class="wrap block" aria-labelledby="architecture">
       <p class="eyebrow"><span>02</span> / つなぐ</p>
-      <h2 id="architecture">独立した部品、柔軟な構成</h2>
-      <p class="intro">kaoiro は役割の分かれた 4 つの部品でできています。1 つの server に複数のパソコンのエージェントを集められ、パソコンごとの runner がそれぞれを管理します。</p>
+      <h2 id="architecture">役割を分けた部品、柔軟な構成</h2>
+      <p class="intro">kaoiro は役割の分かれた 4 つの部品でできています。1 つの server に複数のホストのエージェントを集められ、ホストごとの runner がそれぞれを管理します。</p>
       <ul class="cards four">
         <li class="reveal"><h3>Server</h3><p>wrapper を束ねて状態を持ち、client へリアルタイムに届けて、指示を該当のエージェントへ運びます。</p></li>
-        <li class="reveal"><h3>Runner</h3><p>パソコンごとに 1 つ置き、wrapper の起動、停止、再起動とパソコンの登録を担います。会話などのデータのやり取りには入りません。</p></li>
+        <li class="reveal"><h3>Runner</h3><p>ホストごとに 1 つ置き、wrapper の起動、停止、再起動とホストの登録を担います。会話などのデータのやり取りには入りません。</p></li>
         <li class="reveal"><h3>Wrapper</h3><p>エージェントを起動し、エンジンごとの知らせを共通の形式へ変換します。wrapper は server へ直接つながります。</p></li>
         <li class="reveal"><h3>Client</h3><p>各エージェントをキャラクターとして見せます。同梱の Web ダッシュボードは client の 1 つです。</p></li>
       </ul>
@@ -257,8 +257,8 @@
       <h2 id="extend">拡張の余地</h2>
       <p class="intro">部品が分かれているので、ほかの部品を書き直さずに 1 つを変えられます。</p>
       <ul class="uses two">
-        <li class="reveal"><h3>自分の client を作る</h3><p>server と client は<a href="https://github.com/sakuraiyuta/kaoiro/tree/develop/docs/reference/protocol">公開された通信の約束事 (protocol、英語)</a>でつながります。同梱のダッシュボードはこの仕組みの見本 (参照実装) なので、同じ約束事に沿って別の操作画面を作れます。</p></li>
-        <li class="reveal"><h3>エンジンを足す</h3><p>エンジンごとに専用の部品 (wrapper package) があり、共通の土台 (core) の上に載っています。プログラム本体に追加するには、runner と server のエンジンの一覧を変更します。Grok Build はこの形で追加しました。runner の設定に、信頼できる手元のコマンドを外部エンジンとして登録する方法もあります。</p></li>
+        <li class="reveal"><h3>自分の client を作る</h3><p>server と client は<a href="https://github.com/sakuraiyuta/kaoiro/tree/develop/docs/reference/protocol">公開された通信の約束事 (protocol、英語)</a>でつながります。同梱のダッシュボードはこの仕組みの見本 (参照実装) なので、同じ約束事に沿って別のクライアント (操作用のアプリなど) を作れます。</p></li>
+        <li class="reveal"><h3>エンジンを足す</h3><p>エンジンごとに専用の部品 (wrapper package) があり、共通の土台 (core) の上に載っています。プログラム本体に追加するには、runner と server のエンジンの一覧を変更します。Grok Build はこの形で追加しました。runner の設定に、信頼できるホスト上のコマンドを外部エンジンとして登録する方法もあります。</p></li>
       </ul>
     </section>
 

@@ -52,7 +52,7 @@
         <li><h3>server-host</h3><p>Linux の 1 台。kaoiro server を Docker Compose で動かし、HTTPS の中継サーバー (reverse proxy) の後ろに置いて、インターネットから届くようにしています。</p></li>
         <li><h3>agent-host</h3><p>Linux の 1 台。runner を systemd のユーザー単位サービス (user unit) で常駐させ、この 1 台で約 12 のエージェントを、下図の 4 つのエンジンに分けて動かしています。</p></li>
         <li><h3>test-host</h3><p>重い試験を隔離した箱 (container) で回す別の端末です。kaoiro とは別に用意した作者独自の環境です。</p></li>
-        <li><h3>操作画面とファイル共有</h3><p>運用者は PC とスマートフォンのブラウザ (PWA、アプリのように使える Web 画面) でダッシュボードを使います。各エージェントの成果物は、自前の Nextcloud クラウドストレージで受け渡しています。</p></li>
+        <li><h3>操作画面とファイル共有</h3><p>運用者は PC とスマートフォンのブラウザで、ダッシュボード (アプリのようにも使える Web 画面、PWA) を使います。各エージェントの成果物は、自前の Nextcloud クラウドストレージで受け渡しています。</p></li>
       </ul>
       <figure class="diagram stack">
         <svg viewBox="0 0 400 560" role="img" aria-label="例 A。PC とスマートフォンのブラウザが、インターネット越しに HTTPS で server-host に届く。server-host では HTTPS の reverse proxy が、Docker Compose で動く kaoiro server へ転送する。agent-host では systemd の user unit で動く runner が、Claude Code、Codex、Antigravity、Grok Build にまたがる約 12 のエージェントを見守る。エージェントはデータの経路で server につながり、runner は別に制御の経路でつながる。隔離した container を持つ test-host と Nextcloud の file 共有は作者独自環境。">
@@ -103,14 +103,14 @@
         </svg>
         <figcaption>例 A。実線はデータ、破線は runner の制御の経路です。下の破線の枠は作者独自環境です。</figcaption>
       </figure>
-      <p class="note">各エンジンの利用には、各社との契約が必要です (<a href="getting-started.html#accounts">はじめかた</a>)。運用者の認証情報を持つ人は agent-host でコマンドを実行できます。server をインターネットに公開する前に <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">SECURITY.md</a> (英語) を読んでください。</p>
+      <p class="note">各エンジンの利用には、各社との契約が必要です (<a href="getting-started.html#accounts">はじめかた</a>)。運用者の認証情報を持つ人は agent-host でコマンドを実行できます。導入の前に <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">SECURITY.md</a> (英語) を読んでください。</p>
     </section>
     <section class="wrap block" aria-labelledby="single-host">
       <p class="eyebrow"><span>02</span> / 例 B</p>
       <h2 id="single-host">1 台にすべてを載せる</h2>
       <p class="intro">個人で使うなら、server、runner、エージェントを 1 台に載せられます。手順は複数ホストのときと同じ手順書 (runbook) を、1 台の上でたどります。</p>
       <ul class="cards">
-        <li><h3>動くもの</h3><p>1 台で、Docker Compose の server、runner、起動したエージェントが動きます。server は既定で同じパソコン内 (127.0.0.1:4000) だけで待ち受け (bind) し、同じホストの中継サーバー (reverse proxy) からそこへつなぎます。</p></li>
+        <li><h3>動くもの</h3><p>1 台で、Docker Compose の server、runner、起動したエージェントが動きます。server は既定で同じホストの中 (127.0.0.1:4000) だけで待ち受け (bind) し、同じホストの中継サーバー (reverse proxy) からそこへつなぎます。</p></li>
         <li><h3>スマートフォンから応答するなら</h3><p><code>.env</code> を書く前に、server への届き方を決めます。HTTPS の中継サーバー (reverse proxy) か、仮想専用網 (VPN) の中の直接のアドレスです。VPN の方式は、公開のインターネットに決して出しません。どちらも <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/network-and-login.md">network and login runbook (英語)</a> にあります。</p></li>
         <li><h3>まず試すなら</h3><p>README の <a href="https://github.com/sakuraiyuta/kaoiro#install--quick-start">Quick start (英語)</a> は、<code>./scripts/dev.sh</code> で全ての仕組みを 1 台の上で、変更の自動反映 (hot reload) つきで起動します。日々使うなら <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md">production manual (英語)</a> に従ってください。</p></li>
         <li><h3>気をつけること</h3><p>runner を再起動すると、その下のエージェントは全部止まります。1 台の構成では、動かしているエージェントが全部その runner の下にいます。</p></li>
@@ -147,7 +147,7 @@
       <p class="eyebrow"><span>03</span> / 例 C</p>
       <h2 id="offline">イントラネットだけで動かす (将来構想)</h2>
       <p class="notice future">ここで紹介する完全オフライン環境は構想段階です。</p>
-      <p class="intro">runner はホストに登録した信頼できる外部エンジンを起動できます。すべての処理を社内ネットワーク (イントラネット) 内で完結させるには、そのエンジンとモデルが外部サービスに接続せずに動く必要があります。</p>
+      <p class="intro">runner はホストに登録した信頼できる外部エンジンを起動できます。すべての処理を内側だけのネットワーク (イントラネット) の中で完結させるには、そのエンジンとモデルが外部サービスに接続せずに動く必要があります。</p>
       <ul class="cards">
         <li><h3>何が変わる必要があるか</h3><p>手元の機材で推論でき、runner が <code>describe</code> を呼ぶと kaoiro の形式でエンジン宣言を返すものを用意します。その実行コマンドを <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/configuration/runner.md#external-engines">runner の設定 (英語)</a> に登録して、オフラインで動作することを確認します。</p></li>
         <li><h3>中に閉じられるもの</h3><p>server、runner、ダッシュボードは自分のマシンで動かせます。この構成では、エンジンとモデルもイントラネット内で動かします。</p></li>

@@ -50,16 +50,16 @@
     <section class="wrap block" aria-labelledby="before">
       <p class="eyebrow"><span>01</span> / 全体</p>
       <h2 id="before">使い始めるまでの順序</h2>
-      <p class="notice warn"><strong>セキュリティ。</strong>運用者の認証情報 (ログイン用の鍵やパスワードなど) を持つ人は、エージェントが動く全てのパソコン (マシン) でコマンドを実行できます。それらのパソコンへ遠隔接続する鍵 (SSH 鍵) と同じように大切に扱い、先に <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">SECURITY.md</a> (英語) を読んでください。</p>
+      <p class="notice warn"><strong>セキュリティ。</strong>運用者の認証情報 (kaoiro に運用者の権限で接続できるトークンやアカウント) を持つ人は、エージェントが動く全てのパソコンやサーバーでコマンドを実行できます。それらへ遠隔接続するときの秘密の鍵 (SSH 鍵) と同じように大切に扱い、先に <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">SECURITY.md</a> (英語) を読んでください。</p>
       <ol class="path">
         <li><a href="#accounts">使うエンジンごとに契約を用意する</a></li>
-        <li><a href="#hosts">動かすパソコン (ホスト) を用意する</a></li>
-        <li><a href="#server">管理側 (server) を入れる</a></li>
-        <li><a href="#runner">エージェントを動かすホストごとに起動役 (runner) を入れる</a></li>
+        <li><a href="#hosts">動かすパソコンやサーバー (ホスト) を用意する</a></li>
+        <li><a href="#server">中心になる server を入れる</a></li>
+        <li><a href="#runner">エージェントを動かすホストごとに、エージェントを管理する runner を入れる</a></li>
         <li><a href="#launch">最初のエージェントを起動する</a></li>
         <li><a href="#daily">日々の運用</a></li>
       </ol>
-      <p class="note">このページは全体の地図です。具体的なコマンドとその正確な順序はリポジトリ (プログラムの保管場所) の文書 (docs、英語) にあり、このページと内容が違うときは文書が正です。<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md">production manual</a> (運用マニュアル、英語) から始めてください。</p>
+      <p class="note">このページは全体の地図です。具体的なコマンドとその正確な順序はリポジトリ (コードや文書の保管場所) の文書 (docs、英語) にあり、このページと内容が違うときは文書が正です。<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md">production manual</a> (運用マニュアル、英語) から始めてください。</p>
     </section>
     <section class="wrap block" aria-labelledby="accounts">
       <p class="eyebrow"><span>02</span> / 契約</p>
@@ -78,12 +78,12 @@
     <section class="wrap block" aria-labelledby="hosts">
       <p class="eyebrow"><span>03</span> / ホスト</p>
       <h2 id="hosts">ホストを用意する</h2>
-      <p class="intro">server (画面をまとめる側) を動かすパソコンと、エージェントを動かすパソコンを決めます。<br>同じ 1 台でも構いません (<a href="deployments.html#single-host">例 B</a>)。</p>
+      <p class="intro">server (エージェントの状態を集め、指示を届ける側) を動かすホストと、エージェントを動かすホストを決めます。<br>同じ 1 台でも構いません (<a href="deployments.html#single-host">例 B</a>)。</p>
       <ul class="cards">
         <li><h3>server のホスト</h3><p>Docker Engine と Docker Compose plugin、Elixir <code>~&gt; 1.15</code> と Phoenix、配備コマンド (deploy CLI) 用の Node.js 22 以上。</p></li>
-        <li><h3>エージェントのホスト</h3><p>Node.js 22 以上が必要です。Claude Code と Codex は、有効にしたエンジンの固定版が手元にない場合、初期導入スクリプト (bootstrap) が配布元 (registry) から取得します。Antigravity を使う場合は初期導入の前に <code>agy</code> を入れます。Grok Build や Muse を使う場合は、runner を起動する前に各 CLI を実行できる場所 (PATH) に置きます (Muse Code は 1.4.21 以上)。Linux では runner を systemd のユーザー単位サービス (user unit) として動かします。</p></li>
+        <li><h3>エージェントのホスト</h3><p>Node.js 22 以上が必要です。Claude Code と Codex は、有効にしたエンジンの固定版が手元にない場合、初期導入スクリプト (bootstrap) が配布元 (registry) から取得します。Antigravity を使う場合は初期導入の前に <code>agy</code> を入れます。Grok Build や Muse を使う場合は、runner を起動する前に、runner がコマンドを探すフォルダの一覧 (PATH) に各 CLI の置き場所を含めます (Muse Code は 1.4.21 以上)。Linux では runner を systemd のユーザー単位サービス (user unit) として動かします。</p></li>
         <li><h3>server への届き方</h3><p>設定ファイル (<code>.env</code>) を書く前に接続方法を決めます。既定は中継サーバー (nginx の reverse proxy) の後ろの <code>127.0.0.1</code> で、仮想専用網 (VPN) の中の直接のアドレスも選べます。</p></li>
-        <li><h3>SSH</h3><p>server のホストと全ての runner のホストに SSH (遠隔操作の仕組み) で接続でき、各ホストの鍵を確認済みにしておきます。</p></li>
+        <li><h3>SSH</h3><p>server のホストと全ての runner のホストに SSH (遠隔操作の仕組み) で接続でき、接続先が本物かを確かめる鍵 (ホスト鍵) を確認済みにしておきます。</p></li>
       </ul>
       <p class="note">必要なものの一覧: <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/server-install.md#prerequisites">Server install runbook の Prerequisites</a>。</p>
     </section>
@@ -91,8 +91,8 @@
       <p class="eyebrow"><span>04</span> / server</p>
       <h2 id="server">server を入れる</h2>
       <ol class="path">
-        <li>server のホストで、使う時点 (commit) を指定してリポジトリを複製します。</li>
-        <li><code>server/</code> フォルダで <code>mix kaoiro.env</code> を実行します。設定ファイル <code>.env</code> を作成し、秘密の値 (<code>SECRET_KEY_BASE</code>) や接続用の合言葉 (client・runner の token) を生成して、公開するホスト名を尋ねます。表示された runner の token は、runner を入れるときに使います。</li>
+        <li>server のホストで、リポジトリを複製し、動かす版 (commit) を指定します。</li>
+        <li><code>server/</code> フォルダで <code>mix kaoiro.env</code> を実行します。設定ファイル <code>.env</code> を作成し、秘密の値 (<code>SECRET_KEY_BASE</code>) や接続用の認証トークン (client・runner の token) を生成して、公開するホスト名を尋ねます。表示された runner の token は、runner を入れるときに使います。</li>
         <li>複製したリポジトリの一番上のフォルダ (root) で <code>node server/deploy/kaoiro-server-deploy.mjs start --initialize</code> を実行して起動します。</li>
         <li><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/network-and-login.md">network and login runbook</a> (英語) に従って中継サーバー (reverse proxy) か VPN のアドレスを設定します。必要なら Google、GitHub、Nextcloud のログインも追加できます。</li>
       </ol>
@@ -104,7 +104,7 @@
       <ol class="path">
         <li>Linux (x64) と Apple シリコンの Mac (Darwin arm64) では、同じ<a href="https://github.com/sakuraiyuta/kaoiro/releases">リリース</a>から runner の圧縮ファイル (アーカイブ) と壊れていないか確かめる照合ファイル (SHA-256) を取得し、照合してから展開します。対象ホスト用に自分で組み立てる (ビルドする) こともできます。</li>
         <li>展開したフォルダから、初期導入スクリプト <code>kaoiro-runner-bootstrap.sh</code> にアーカイブを指定して実行します。対話での入力は最初の案内 (wizard) だけで、その後 runner を導入して常駐サービスとして起動します。</li>
-        <li>Linux では、パソコンにログインしていなくても起動時に runner が動くよう、そのユーザーの linger (常駐許可) を有効にします。</li>
+        <li>Linux では、ホストにログインしていなくても起動時に runner が動くよう、そのユーザーの linger (常駐許可) を有効にします。</li>
         <li>runner を動かすユーザーで、各エンジンにログインしておきます。Muse を使う場合は runner の機能設定 (capabilities) で <code>muse</code> を有効にします。Antigravity では、runner の設定に認証方式 (<code>antigravity.auth</code>) も指定します (<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/runner-install.md#antigravity-authentication">Antigravity の認証 (英語)</a> を参照)。本番の Codex は専用のホームフォルダを使います (<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/codex-home.md">Codex home for production</a>、英語を参照)。</li>
       </ol>
       <p class="note">詳しくは <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/runner-install.md">Runner install and distribution</a> と <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#2-runner-install-first-time-per-host">production manual の 2 節</a>。結果は <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#3-verify">3 節の Verify</a> で確かめます。</p>
@@ -113,7 +113,7 @@
       <p class="eyebrow"><span>06</span> / 起動</p>
       <h2 id="launch">最初のエージェントを起動する</h2>
       <ul class="cards three">
-        <li><h3>ログイン</h3><p>ダッシュボードを開き、接続用の token か、設定したログイン方法で入ります。</p></li>
+        <li><h3>ログイン</h3><p>ダッシュボードを開き、操作画面用の token (client 用) か、設定したログイン方法で入ります。</p></li>
         <li><h3>起動</h3><p>ホスト、キャラクター (ペルソナ)、エンジン、作業フォルダ (ディレクトリ)、そのエンジンが対応する権限の設定を選んで起動します。作業フォルダは runner が許可したものに限られます。</p></li>
         <li><h3>見守って応える</h3><p>エージェントはキャラクターのカードとして現れます。許可を待つ操作の依頼はブラウザに届くので、そこで応えます。</p></li>
       </ul>
@@ -122,7 +122,7 @@
       <p class="eyebrow"><span>07</span> / 日々</p>
       <h2 id="daily">日々の運用</h2>
       <ul class="cards">
-        <li><h3>承認と通知</h3><p>エージェントの作業が終わり人の番になると、デスクトップ通知と状態ごとの音で知らせます。ダッシュボードはスマートフォンの画面幅にも合わせて表示できるので、席を離れていても応えられます。</p></li>
+        <li><h3>承認と通知</h3><p>エージェントがあなたの返事や承認を待つと、デスクトップ通知と状態ごとの音で知らせます。ダッシュボードはスマートフォンの画面幅にも合わせて表示できるので、席を離れていても応えられます。</p></li>
         <li><h3>更新と、前の版への戻し方</h3><p>通常運用では server、ダッシュボード、runner、wrapper の版 (リリース) を揃えます。server の再起動で「<a href="features.html#notifications">要対応</a>」の印は消えるので、先に一覧を確認してください。更新の順序は <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#4-update">production manual の 4 節</a> に従い、戻すときは <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#5-rollback">5 節</a> を使います。runner を再起動すると、その下のエージェントは全部止まります。</p></li>
         <li><h3>困ったとき</h3><p><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/deployment-troubleshooting.md">deployment troubleshooting</a> (英語) から始めてください。</p></li>
         <li><h3>リリースノート</h3><p>版 (リリース) ごとの変更は <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート</a> にあります。</p></li>
