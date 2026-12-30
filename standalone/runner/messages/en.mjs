@@ -167,8 +167,10 @@ Google's terms for 2:
     European Economic Area, Switzerland or the United
     Kingdom, you must use Paid Services.
 Use is paid only if the key's Google Cloud project has
-active billing. Google's official page:
-https://aistudio.google.com/docs/terms
+active billing.
+For details, see the terms of use page on the official site.
+https://aistudio.google.com/docs/terms#use-restrictions
+https://aistudio.google.com/docs/terms#unpaid-services
 
 If you choose 2, you enter the key after the download.`,
 
@@ -217,10 +219,12 @@ If you choose 2, Meta's terms {{do not allow you to send}}:
 Files and earlier conversations count too when an agent
 includes them in a request.
 If any such information may be sent, choose 1.
+For details, see the terms of use page on the official
+site (section 6.2).
+https://dev.meta.ai/legal/terms-of-service
 
-Details (Meta's official pages):
-https://dev.meta.ai/docs/muse-code/subscriptions#contributor-mode
-https://dev.meta.ai/legal/terms-of-service`,
+Details (Meta's official page):
+https://dev.meta.ai/docs/muse-code/subscriptions#contributor-mode`,
   museJudge: `## Leave permissions to Meta's automatic judge?
 
   1. Yes (you are asked less often; it may {{allow or refuse

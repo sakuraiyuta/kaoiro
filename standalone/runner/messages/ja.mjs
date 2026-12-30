@@ -157,8 +157,10 @@ y と答えた場合は、次に Google アカウントと API キーの
     スイス、英国の利用者に提供する場合は、有料の
     サービスを使う必要があります。
 有料になるのは、課金が有効な Google Cloud プロジェクトの
-キーを使う場合だけです。Google の公式ページ (英語):
-https://aistudio.google.com/docs/terms
+キーを使う場合だけです。詳しくは公式サイトの利用規約に
+関するページを参照してください。(英語)
+https://aistudio.google.com/docs/terms#use-restrictions
+https://aistudio.google.com/docs/terms#unpaid-services
 
 2 を選んだ場合は、ダウンロードの後にキーを入力して
 いただきます。`,
@@ -209,10 +211,12 @@ y と答えた場合は、次のことをお伺いします。
 ファイルや前の会話も、エージェントが送る内容に入れると
 対象になります。
 上の情報が送られるかもしれない場合は、1 を選んでください。
+詳しくは公式サイトの利用規約に関するページを
+参照してください。(第 6.2 項、英語)
+https://dev.meta.ai/legal/terms-of-service
 
 詳しい説明 (Meta の公式ページ、英語):
-https://dev.meta.ai/docs/muse-code/subscriptions#contributor-mode
-https://dev.meta.ai/legal/terms-of-service`,
+https://dev.meta.ai/docs/muse-code/subscriptions#contributor-mode`,
   museJudge: `## 操作の許可を、Meta の自動判定に任せますか?
 
   1. 任せる (確認が少なくなります。{{あなたに聞かずに、

@@ -13,8 +13,10 @@
     スイス、英国の利用者に提供する場合は、有料の
     サービスを使う必要があります。
 有料になるのは、課金が有効な Google Cloud プロジェクトの
-キーを使う場合だけです。Google の公式ページ (英語):
-https://aistudio.google.com/docs/terms
+キーを使う場合だけです。詳しくは公式サイトの利用規約に
+関するページを参照してください。(英語)
+https://aistudio.google.com/docs/terms#use-restrictions
+https://aistudio.google.com/docs/terms#unpaid-services
 
 2 を選んだ場合は、ダウンロードの後にキーを入力して
 いただきます。

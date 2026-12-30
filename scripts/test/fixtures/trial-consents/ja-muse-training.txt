@@ -11,9 +11,11 @@
 ファイルや前の会話も、エージェントが送る内容に入れると
 対象になります。
 上の情報が送られるかもしれない場合は、1 を選んでください。
+詳しくは公式サイトの利用規約に関するページを
+参照してください。(第 6.2 項、英語)
+https://dev.meta.ai/legal/terms-of-service
 
 詳しい説明 (Meta の公式ページ、英語):
 https://dev.meta.ai/docs/muse-code/subscriptions#contributor-mode
-https://dev.meta.ai/legal/terms-of-service
 
 番号を入力してください [1]:
