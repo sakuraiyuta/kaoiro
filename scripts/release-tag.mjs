@@ -11,13 +11,12 @@ const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const SHA = /^[0-9a-f]{40}$/;
 const CALVER_TAG = /^v\d{4}\.\d{2}\.\d{2}\./;
 const REGULAR_BLOB = /^100(?:644|755) blob /;
-// A destination can follow the opening parenthesis or definition on
-// the next line. Match only the destination and its leading syntax.
-const LINK = /(\]\(|^ {0,3}\[[^\]\r\n]+\]:)([ \t]*(?:\r?\n[ \t]*)?)([^\s)]*)/gm;
+// Include definitions in containers and with multiline labels.
+const LINK = /(\]\(|(?<!\]\[[^\]]*)\]:)([ \t]*(?:\r?\n[ \t]*)?)([^\s)]*)/g;
 
-function git(args, cwd, raw = false) {
+function git(args, cwd, raw = false, maxBuffer) {
   const result = execChildSync("git", "git", args, {
-    cwd, stdio: ["ignore", "pipe", "pipe"], timeout: 15_000,
+    cwd, stdio: ["ignore", "pipe", "pipe"], timeout: 15_000, maxBuffer,
   });
   return raw ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
     .decode(result) : result.toString("utf8").trim();
@@ -34,6 +33,18 @@ function requireCommit(cwd, revision) {
   }
 }
 
+function isInlineImage(text, offset) {
+  const before = text.slice(0, offset);
+  let depth = 1;
+  for (const match of [...before.matchAll(/\\[\\[\]]|[\[\]]/g)].reverse()) {
+    if (match[0] === "]") depth++;
+    if (match[0] === "[" && --depth === 0) {
+      return /(?:^|[^\\])(?:\\\\)*!$/.test(before.slice(0, match.index));
+    }
+  }
+  return false;
+}
+
 export function renderNote(text, { repo, tag, files }) {
   const note = `docs/release/${tag}.md`;
   return text.replace(LINK, (match, lead, gap, dest, offset) => {
@@ -43,7 +54,8 @@ export function renderNote(text, { repo, tag, files }) {
       .split("\n").length;
     const where = `${note}:${line} at ${tag}`;
     if (path === undefined || path.startsWith("/") || (!path && !fragment) ||
-        (lead === "](" && !/^\s*\)/.test(text.slice(offset + match.length)))) {
+        (lead === "](" && (isInlineImage(text, offset) ||
+          !/^\s*\)/.test(text.slice(offset + match.length))))) {
       refuse(`${where}: unsupported link destination ${JSON.stringify(dest)}`);
     }
     const target = path ? posix.join(posix.dirname(note), path) : note;
@@ -59,7 +71,8 @@ function renderNoteAt(cwd, revision, tag, repo) {
   const entry = git(["ls-tree", "--full-tree", revision, "--", note], cwd);
   if (!entry) return undefined;
   if (!REGULAR_BLOB.test(entry)) refuse(`${note} is not a file at ${tag}`);
-  const tree = git(["ls-tree", "-rz", "--full-tree", revision], cwd, true);
+  const tree = git(["ls-tree", "-rz", "--full-tree", revision], cwd, true,
+    16 * 1024 * 1024);
   const files = new Set(tree.split("\0").filter((row) => REGULAR_BLOB.test(row))
     .map((row) => row.slice(row.indexOf("\t") + 1)));
   return renderNote(git(["show", `${revision}:${note}`], cwd, true),

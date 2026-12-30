@@ -1,7 +1,8 @@
 import "../../scripts/test/fixtures/test-isolation.mjs";
 import { installChildFixture } from "../../scripts/test/fixtures/child-process-fixture.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync,
+  readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -227,6 +228,8 @@ describe("release-tag.mjs plan", () => {
 
     const before = "[Guide](\n  ../guide.md#setup) [Here](#details)\n\n" +
       "[Ref][guide] [Direct](../guide.md) [Site](https://example.com)\n\n" +
+      "> [quote]\n>\n> [quote]: ../guide.md\n\n" +
+      "- - [nested]\n\n    [nested]: ../guide.md\n\n" +
       "[guide]:\n  ../guide.md\n\n## Details\n\n";
     const missing = commitNote(before);
     writeFileSync(join(repo, "docs/guide.md"), "## Setup\n");
@@ -241,6 +244,8 @@ describe("release-tag.mjs plan", () => {
       `[Here](${blob}/release/${tag}.md#details)\n\n` +
       `[Ref][guide] [Direct](${blob}/guide.md) ` +
       "[Site](https://example.com)\n\n" +
+      `> [quote]\n>\n> [quote]: ${blob}/guide.md\n\n` +
+      `- - [nested]\n\n    [nested]: ${blob}/guide.md\n\n` +
       `[guide]:\n  ${blob}/guide.md\n\n## Details\n\n`,
     });
     expect(readFileSync(join(repo, note), "utf8")).toBe(before);
@@ -250,13 +255,21 @@ describe("release-tag.mjs plan", () => {
     }
   });
 
-  it.each(["../../../source", "<../../source>"])(
-    "refuses a note link to %s", (dest) => {
-      const result = render(commitNote(`[Link](${dest})\n`));
+  const unsupported = "unsupported link destination";
+  it.each([
+    ["[Link](../../../source)", "no such file: ../source"],
+    ["[Link](<../../source>)", `${unsupported} "<../../source>"`],
+    ['[Link](../../source "title")', `${unsupported} "../../source"`],
+    ["[Link]()", `${unsupported} ""`],
+    ["[Link](../../link)", "no such file: link"],
+    ["![Image [label]](../../source)", `${unsupported} "../../source"`],
+  ])("refuses %s", (markup, reason) => {
+      symlinkSync("source", join(repo, "link"));
+      git(["add", "--", "link"]);
+      const result = render(commitNote(`${markup}\n`));
       expect(result).toMatchObject({ status: 78, stdout: "" });
-      expect(result.stderr).toContain(`${note}:1 at ${tag}`);
-    },
-  );
+      expect(result.stderr).toContain(`${note}:1 at ${tag}: ${reason}`);
+  });
 
   it("numbers after the highest origin tag of the day and ignores malformed numbers", () => {
     withOrigin();
