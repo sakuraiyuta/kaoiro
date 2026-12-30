@@ -1787,7 +1787,7 @@ test("a start refuses the earlier line of one question whose text changed",
   linux, t => {
     // Everything else of the setup is complete, so no other line can be the
     // reason (issue #2153).
-    const { run, step, choice, save } = keyFixture(t);
+    const { exec, run, step, choice, save } = keyFixture(t);
     const training = /lack a setting you chose/;
     save();
     for (const [engine, configure, lines, line, earlier, reason] of [
@@ -1810,7 +1810,10 @@ test("a start refuses the earlier line of one question whose text changed",
       const old = complete.replace(line + "\n", earlier + "\n");
       assert.notEqual(old, complete);
       writeFileSync(choice, old);
-      assert.match(run(["run"], 78, mount), reason, lines.join());
+      const { status, stderr } = exec(["run"], mount);
+      const name = [...lines, "with", earlier].join(" ");
+      assert.equal(status, 78, name);
+      assert.match(stderr, reason, name);
       writeFileSync(choice, complete);
       run(["run"], 0, mount);
     }
