@@ -8390,12 +8390,17 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       refute Map.has_key?(payload, "host_id")
       refute Map.has_key?(payload, "engine")
 
-      other = %{
+      legacy = %{
         "version" => "0",
         "host_id" => host_id,
         "agent_id" => agent_id,
-        "engine" => "codex"
+        "engine" => "claude-code"
       }
+
+      assert_reply push(socket, "enumerate_sessions", legacy), :ok
+      assert_broadcast "enumerate_sessions", %{"engine" => "claude-code"}
+
+      other = %{legacy | "engine" => "codex"}
 
       assert_reply push(socket, "enumerate_sessions", other), :error, %{
         reason: "engine_not_supported"
