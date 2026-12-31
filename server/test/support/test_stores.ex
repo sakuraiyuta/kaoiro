@@ -34,7 +34,8 @@ defmodule KaoiroServer.TestStores do
     KaoiroServer.SessionResets,
     KaoiroServer.ConversationStates,
     KaoiroServer.PlannedDisconnects,
-    KaoiroServer.DeviceAuth
+    KaoiroServer.DeviceAuth,
+    KaoiroServer.LoggedOutSessions
   ]
 
   @dets_singletons [
