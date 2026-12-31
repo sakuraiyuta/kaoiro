@@ -85,10 +85,11 @@ secrets. There is no notification, history or delete command.
    [v2](../protocol/panels-v2.md) and this join lacks v2,
    `panel_unavailable: true` replaces these three fields. Report reads
    and saves still work.
-2. Before making a new panel, prefer Markdown for simple tables or if
-   `drawn` is false. This hint describes the client of the last recorded
-   instruction. A client without panel support sees nothing. Include the
-   conclusion in chat either way.
+2. Prefer Markdown for simple tables or if `drawn` is false. This hint
+   describes the client of the last recorded instruction. A client without
+   panel support sees nothing. Include the conclusion in chat either way.
+   Only updates to a work table that you already made go on while `drawn` is
+   false, see [Tracking assignments](#tracking-assignments).
 3. Call `put_panel` with the same `target`, `panel_revision`, a `title`
    and `blocks` from the [basic catalog](../../adr/0093-read-only-panels.md)
    or the [assignment catalog](../protocol/panels-v2.md).
