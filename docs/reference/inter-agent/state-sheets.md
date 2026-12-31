@@ -19,8 +19,9 @@ erased.
 The built-in [common footer](../configuration/personality.md#common-footer)
 asks an agent whose assignment takes several steps to report when it reaches a
 milestone, when the remaining steps change and when it returns the result, not
-on every turn. It also says when a panel fits. This is guidance to the model.
-kaoiro neither checks nor repeats it.
+on every turn. It also says when a panel fits, and asks an agent that assigns
+work to two or more peers to keep a [work table](#tracking-assignments).
+This is guidance to the model. kaoiro neither checks nor repeats it.
 
 At debug level the server logs the text of a report or panel in the
 conversation log of the tool call, as with
@@ -84,9 +85,10 @@ secrets. There is no notification, history or delete command.
    [v2](../protocol/panels-v2.md) and this join lacks v2,
    `panel_unavailable: true` replaces these three fields. Report reads
    and saves still work.
-2. Prefer Markdown for simple tables or if `drawn` is false. This hint
-   describes the client of the last recorded instruction. A client without
-   panel support sees nothing. Include the conclusion in chat either way.
+2. Before making a new panel, prefer Markdown for simple tables or if
+   `drawn` is false. This hint describes the client of the last recorded
+   instruction. A client without panel support sees nothing. Include the
+   conclusion in chat either way.
 3. Call `put_panel` with the same `target`, `panel_revision`, a `title`
    and `blocks` from the [basic catalog](../../adr/0093-read-only-panels.md)
    or the [assignment catalog](../protocol/panels-v2.md).
@@ -121,6 +123,24 @@ whole panel with the same keys and `"cells": ["done", "done"]`. The server
 keeps the build time and timestamps the review. Only use `since` to date
 earlier work on a new row or stage. A cell that was null already exists.
 When the target changes, start a new table with rows for ongoing work only.
+
+With this catalog, the common footer asks an agent to make a work table when
+it assigns work to two or more peers and `drawn` is true. Until that work
+ends, the agent updates the table when a stage, a stop or an assignee
+changes, even after one peer has taken over all of it.
+
+`drawn` can turn false in between, for example after an instruction from a
+client without panels. The agent still updates the existing table on these
+changes. Otherwise an outdated table would show up when the operator returns
+to a client with panels. Nobody may see these saves in the meantime, so say
+in chat what the operator should know.
+
+The footer recognizes the catalog by the word `stages` in the description of
+`put_panel`. Keep the word out of the description for joins without v2.
+After a reconnect that loses v2 the description can remain, but
+[the table is refused](#wrapper-behavior). `drawn` depends on `panels.v1`
+alone and does not promise that the client draws the
+[table itself](../protocol/panels-v2.md#reading-a-panel).
 
 ### Replacing many panels at once
 

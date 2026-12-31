@@ -88,7 +88,8 @@ defmodule KaoiroServer.FooterAssetsTest do
     refute footer =~ "clear it with an empty string"
   end
 
-  # issue 2143: every agent is told to report milestones and when a panel fits.
+  # issues 2143 and 2206: every agent is told to report milestones, when a panel
+  # fits and when to keep a work table.
   # The whole paragraph is pinned with its place, right after the status line.
   test "built-in footer asks for milestone reports after the status line paragraph" do
     expected =
@@ -101,8 +102,13 @@ defmodule KaoiroServer.FooterAssetsTest do
         "If `put_panel` is available, use it for a marked comparison or " <>
         "detailed steps that are hard to follow in chat, only if " <>
         "`sheet_target` with `include_panel: true` returns `drawn: true`; " <>
-        "give the conclusion in chat too. Replace the report or panel of your " <>
-        "current assignment when it no longer holds."
+        "give the conclusion in chat too. If the `put_panel` description lists " <>
+        "`stages` and `sheet_target` returns `drawn: true` as above, also make " <>
+        "a work table in your panel when you assign work to two or more peers. " <>
+        "Until that work ends, keep it beside any comparison and update it " <>
+        "only when a stage, a stop or an assignee changes. Never make it from " <>
+        "`columns`. Replace the report or panel of your current assignment " <>
+        "when it no longer holds."
 
     paragraphs = String.split(FooterAssets.built_in_system_footer(), "\n\n")
 

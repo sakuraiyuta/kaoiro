@@ -190,7 +190,8 @@ it("checks panel replies independently and never retries a refused write", async
 it("checks an author's assignment table against the current negotiation", async () => {
   const { send, link, tools } = setup(true);
   const legacy = setup();
-  expect(legacy.tools[2]!.description).not.toMatch(/work table|since/);
+  // The common footer tells the two kinds of join apart by the word "stages".
+  expect(legacy.tools[2]!.description).not.toMatch(/work table|since|stages/);
   expect(tools[2]!.description).toContain("3072 without a work table");
   const stage = { key: "build", name: "Build" };
   const timed = { state: "active", since: "2026-12-28T01:00:00Z" };

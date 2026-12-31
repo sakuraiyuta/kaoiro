@@ -2,7 +2,7 @@
 title: Personality configuration (common footer)
 description: The operator-changeable scope of the personality prompt -- the common-footer files, their composition order, and when a change takes effect.
 status: accepted
-last_updated: 2026-12-29
+last_updated: 2026-12-31
 related: [protocol]
 ---
 
@@ -22,7 +22,7 @@ footer composition becomes the prompt.
 
 | File | Role | When missing |
 |---|---|---|
-| `system-footer.md` | kaoiro default (environment awareness + peer-routing rules + collaborative-behavior guidance + when and how to write the agent's status line with `set_status_line`, [status line](../inter-agent/status-line.md) + when to report milestones with `report_state` and use `put_panel`, [state sheets](../inter-agent/state-sheets.md) + raising and withdrawing an action-needed marker when the agent needs the operator, [action-needed markers](../protocol/channels.md#action-needed-markers)). When present, replaces the built-in default completely | Use the default text built into the server binary |
+| `system-footer.md` | kaoiro default (environment awareness + peer-routing rules + collaborative-behavior guidance + when and how to write the agent's status line with `set_status_line`, [status line](../inter-agent/status-line.md) + when to report milestones with `report_state`, use `put_panel` and keep a work table, [state sheets](../inter-agent/state-sheets.md) + raising and withdrawing an action-needed marker when the agent needs the operator, [action-needed markers](../protocol/channels.md#action-needed-markers)). When present, replaces the built-in default completely | Use the default text built into the server binary |
 | `user-footer.md` | Free-form operator overlay; an environment-specific file analogous to env | Add nothing |
 
 - Muse receives the composed text in process arguments and its session logs may
