@@ -34,7 +34,7 @@ defmodule KaoiroServerWeb.SecurityHeadersTest do
   test "only the /web path segment gets the kaoiro-client.web policy" do
     web =
       "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; " <>
-        "manifest-src 'self'; connect-src 'self' ws://localhost:4000; " <>
+        "manifest-src 'self'; worker-src 'self'; connect-src 'self' ws://localhost:4000; " <>
         "base-uri 'none'; " <>
         "form-action 'none'; frame-ancestors 'none'"
 

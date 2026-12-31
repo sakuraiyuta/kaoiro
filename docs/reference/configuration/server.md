@@ -175,7 +175,7 @@ available ([ADR-0007](../../adr/0007-client-separation-reference-dashboard.md)).
 | Resource | Cache-Control |
 |---|---|
 | `/assets/*`, `/web/assets/*` | `public, max-age=31536000, immutable` |
-| `/index.html`, `/notification-worker/*`, `/web/index.html`, `/web/icon.svg`, `/web/manifest.webmanifest`, `/web/icons/*` | `no-cache` |
+| `/index.html`, `/notification-worker/*`, `/web/index.html`, `/web/icon.svg`, `/web/manifest.webmanifest`, `/web/icons/*`, `/web/notifications.js` | `no-cache` |
 | `/icons/*`, `/manifest.webmanifest` | `public` with ETag revalidation (Plug default) |
 | `/device` | `no-store`, independent of the dashboard |
 | `/device-ui/assets/*` | `public` with ETag revalidation, independent of the dashboard |

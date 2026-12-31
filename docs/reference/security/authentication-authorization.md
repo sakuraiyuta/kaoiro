@@ -559,7 +559,7 @@ For `/web` and paths under `/web/`, the server sends the following CSP
 with `<connect>` set as above. The bundled page must omit a CSP meta tag.
 
 ```text
-default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; manifest-src 'self'; connect-src <connect>; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; manifest-src 'self'; worker-src 'self'; connect-src <connect>; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 ```
 
 The dashboard and `/device` retain their existing policy. Unlike the

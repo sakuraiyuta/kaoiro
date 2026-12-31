@@ -118,7 +118,7 @@ defmodule KaoiroServerWeb.Endpoint do
     at: "/web",
     from: {:kaoiro_server, "priv/static/web"},
     gzip: not code_reloading?,
-    only: ~w(index.html icon.svg manifest.webmanifest icons),
+    only: ~w(index.html icon.svg manifest.webmanifest icons notifications.js),
     cache_control_for_etags: "no-cache",
     cache_control_for_vsn_requests: "no-cache"
 

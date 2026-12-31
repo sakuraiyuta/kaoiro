@@ -108,6 +108,7 @@ defmodule KaoiroServerWeb.DashboardToggleTest do
           {"/web/index.html", "no-cache", true},
           {"/web/icon.svg", "no-cache", true},
           {"/web/manifest.webmanifest", "no-cache", true},
+          {"/web/notifications.js", "no-cache", true},
           {"/web/icons/icon-192.png", "no-cache", true},
           {"/assets/__cache_test__.js", @immutable, true},
           {"/assets/__cache_test__.css", @immutable, true},
