@@ -58,7 +58,8 @@ defmodule KaoiroServerWeb.AgentsChannel do
   `runner:<host_id>` without interpreting the payload (host/agent-agnostic,
   like the wrapper relay). `spawn` additionally rejects an `agent_id` that
   is already running (server-stage dedup, the runner-local lock being the
-  second stage, issue #68). `enumerate_sessions` also resolves `cwd` from
+  second stage, issue #68). `enumerate_sessions` uses the agent's saved
+  engine for detail requests and resolves `cwd` from
   the agent's SessionPointer when the client omits it (detail-view path —
   the wrapper may not yet have reported ext.cwd), so the runner still
   receives the `{cwd}` shape it expects. `resume_session` swaps a live
@@ -3907,13 +3908,16 @@ defmodule KaoiroServerWeb.AgentsChannel do
   defp validate_external_picks(_operation, _row, _payload), do: :ok
 
   defp scope_enumeration(host_id, %{"agent_id" => id} = payload) when is_binary(id) do
-    with {:ok, engine} <- SessionPointers.external_launch(id) do
+    with {:ok, pointer} <- SessionPointers.fetch(id) do
+      # Pre-engine pointers resume with the runner's Claude Code default.
+      engine = pointer && (pointer.engine || "claude-code")
+
       cond do
-        is_nil(engine) ->
+        is_nil(pointer) ->
           {:ok, payload}
 
         host_id_of(id) == host_id and Map.get(payload, "engine", engine) == engine ->
-          {:ok, Map.put(payload, "engine", engine)}
+          {:ok, maybe_put_engine(payload, pointer.engine)}
 
         true ->
           {:error, :engine_not_supported}
