@@ -69,9 +69,11 @@ describe("session reports", () => {
         link.sendSessions({ ...base, sessions });
         expected.push({ ...base, sessions: newest, truncated: true });
       }
-      // Exactly 65,536 with and without the flag. Rows are 100 bytes.
+      // Exactly 65,536 decoded bytes. JSON escapes do not count.
+      // 116 + 654 * 100 + 17 for the summary field + 3 for its value.
+      const last = { ...rows[653]!, summary: '"\\\n' };
       const exact = {
-        ...base, cwd: base.cwd + "x".repeat(11), sessions: rows.slice(0, 654),
+        ...base, cwd: "/日1", sessions: [...rows.slice(0, 653), last],
       };
       link.sendSessions(exact);
       expected.push(exact);
@@ -85,6 +87,16 @@ describe("session reports", () => {
         .toBe(true);
       expect(server.events.filter(e => e.event === "sessions")
         .map(e => e.payload)).toEqual(expected);
+    }));
+
+  it("sends only the newest row when its summary is too large", async () =>
+    withRunner(async (server, link) => {
+      const sessions = [rows[0]!, { ...rows[1]!, summary: large }];
+      link.sendSessions({ ...base, sessions });
+      expect(await waitUntil(() => server.count("sessions") === 1, 5000))
+        .toBe(true);
+      expect(server.events.find(e => e.event === "sessions")?.payload)
+        .toEqual({ ...base, sessions: [rows[1]!], truncated: true });
     }));
 
   it("keeps ties stable and sheds only oversized metadata", async () =>
