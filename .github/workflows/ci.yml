@@ -431,6 +431,8 @@ jobs:
             $s.runner.user == "1001:1002" and
             $s.runner.environment == {KAOIRO_TRIAL_HOST_FOLDER:"/workspace"}
           '
+      - name: Check the client release checksum pin
+        run: grep -Eq '^ADD --checksum=sha256:[0-9a-f]{64} ' server/Dockerfile
       - name: Build the server image with a local-client marker
         run: |
           mkdir -p server/priv/static/web
@@ -444,11 +446,13 @@ jobs:
               test -s "$path/index.html"
               test -s "$path/manifest.webmanifest"
               test ! -e "$path/__local_marker__"
+              test -s "$path/THIRD-PARTY-NOTICES.txt"
+              if grep -vxFf /app/THIRD-PARTY-NOTICES.txt \
+                "$path/THIRD-PARTY-NOTICES.txt"; then exit 1; fi
             done
             grep -F "Package: kaoiro-client.web (bundled release)" \
               /app/THIRD-PARTY-NOTICES.txt
           '
-
       # issue #322 M5 follow-up (must-1): the deploy CLI decides module
       # PRESENCE from this beam-file glob BEFORE ever calling eval — pins
       # the glob this image's own release layout actually has it at,

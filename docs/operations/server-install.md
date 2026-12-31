@@ -2,7 +2,7 @@
 title: Server install runbook
 description: Issue authentication tokens, create the server .env, and start with docker compose.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2027-01-01
 related: [deployment]
 ---
 
@@ -19,7 +19,8 @@ Confirm all of these before starting.
 
 - **SSH access** to the server host and every runner host, with each host's
   key already in `known_hosts`.
-- **Docker Engine and the Docker Compose plugin** on the server host.
+- **Docker Engine 25 or later and the Docker Compose plugin** on the server
+  host, with access to GitHub releases during the image build.
 - **Elixir `~> 1.15` with Phoenix** on the server host, with dependencies
   fetched once (`cd server && mix deps.get`) before the `.env` wizard in 1.2.
 - **Node.js 22 or later** on the server host (the deploy CLI

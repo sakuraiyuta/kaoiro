@@ -18,7 +18,8 @@ installed dependency, dev included, so a file can carry notices for packages
 that are not shipped. The runner build calls it from
 [`scripts/build-runner-tarball.sh`](scripts/build-runner-tarball.sh); the
 server image builds it in its `notices` stage ([`server/Dockerfile`](server/Dockerfile)).
-It includes the notices supplied by the pinned kaoiro-client.web release.
+The server image's file includes the notices supplied by the pinned
+kaoiro-client.web release.
 That release owns their dependency coverage; the server image cannot verify it
 from its own dependencies.
 
