@@ -87,8 +87,7 @@ to each other for you.
 | [9. Stop and start again](09-stop-and-start.md) | Everyday use | Terminal |
 | [10. Remove the trial](10-remove.md) | Remove it when you no longer need it | Terminal |
 
-When we tried it on a Mac, pages 4 to 8 took about 15 minutes. That does not
-include the download.
+Pages 4 to 8 take about 15 minutes. That does not include the download.
 
 ## Pages to read when you need them
 

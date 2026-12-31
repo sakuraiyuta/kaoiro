@@ -126,9 +126,8 @@ For more detail, read the [Codex page](../../trial-engines/codex.md).
   ([details](../../trial-engines/antigravity.md#sign-in-or-api-key)). On the free
   tier, Google uses what you send to improve its products
   ([prices and free tier](https://aistudio.google.com/docs/pricing)).
-- The free tier allows only a few requests. Our screen showed 5 a minute and 20 a day
-  for Gemini 3.8 Flash (2026-12-22). One message can use several of them. See your own
-  limits [in AI Studio](https://aistudio.google.com/rate-limit)
+- The free tier allows only a few requests. One message can use several of them.
+  See your own limits [in AI Studio](https://aistudio.google.com/rate-limit)
   ([about the limits](https://aistudio.google.com/docs/rate-limits)).
 
 For more detail, read the [Antigravity page](../../trial-engines/antigravity.md).
@@ -146,7 +145,7 @@ For more detail, read the [Antigravity page](../../trial-engines/antigravity.md)
   are not sure, leave the default.
 - When you switch the model of a running agent, the list also has Auto. If you choose
   it, the `model` line shows `default`, but it is not the "Default" of the launch
-  screen. We have not checked which allowance Auto uses.
+  screen. Which allowance Auto uses is not known.
 - If you deny an action, the answer ends there. Send your next message to go on.
 
 For more detail, read the [Grok page](../../trial-engines/grok.md).

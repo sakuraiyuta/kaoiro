@@ -156,8 +156,8 @@ prefer a terminal of your WSL distribution, use the commands for Linux there.
    - Docker Engine with the Compose plugin inside the distribution.
    - Docker Desktop with its WSL 2 based engine, and with its WSL integration
      turned on for your distribution. Keep the default network of WSL: with
-     `networkingMode=mirrored` in `.wslconfig`, the trial started without an
-     error, but the dashboard did not open in Windows. When Windows gets no
+     `networkingMode=mirrored` in `.wslconfig`, the trial starts without an
+     error, but the dashboard does not open in Windows. When Windows gets no
      answer from the dashboard, the launcher says so and does not open the
      browser ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)).
      To use mirrored networking, choose Docker Engine inside the distribution.
@@ -322,10 +322,8 @@ an account. First read [who the terms are for](#who-the-terms-are-for).
   ([Grok in the trial](trial-engines/grok.md#sign-in-or-api-key)).
 - **Cost.** The company bills the owner of the key for what the agents use.
   kaoiro shows no amount and sets no limit; set one at the company if it offers
-  that. One message to an agent can lead to many requests, because the agent
-  works in steps and the engine sends some of its own. In our test with a
-  stand-in for the company, a message of two words led to 1 request from Codex,
-  3 from Grok and 5 from Muse Code.
+  that. Even one short message to an agent can lead to many requests, because
+  the agent works in steps and the engine sends some of its own.
 
   | Engine | Where to create a key | Prices |
   | --- | --- | --- |
@@ -352,8 +350,7 @@ an account. First read [who the terms are for](#who-the-terms-are-for).
   setup the trial does not notice when you sign in or out yourself inside its
   container, when the file of Codex or Muse Code is lost or damaged, or when you
   write another provider or sign-in into an engine's settings, which Grok can
-  prefer to the key. In our tests agents with a lost file got no reply, and no
-  other way to pay was used.
+  prefer to the key.
 
 ### Who the terms are for
 
