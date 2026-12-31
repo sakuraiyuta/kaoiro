@@ -399,15 +399,18 @@ On overflow it sets `truncated: true` and sends the longest prefix that fits
 in descending order of parsed `mtime`. Missing or invalid times come last.
 Ties keep their original order. If the first row alone is too large, the
 runner tries it without the summary, then without the timestamp as well.
-It never shortens an ID. It sends an empty marked list if no ID fits.
+In that case it sends only the first row, even if more rows would now fit.
+It never shortens an ID. If the first ID alone cannot fit, the runner sends
+an empty marked list.
 If even the envelope cannot fit, the runner logs the problem and skips
 the push. It also logs a server rejection without retrying.
 
 The server forwards the flag in `runner_sessions`. Clients can use it to
 indicate a partial list. The legacy dashboard ignores it. An absent flag
-does not guarantee a complete history. Engine limits such as Antigravity's
-500 candidates and the ACP page limit apply before this step. Listing does
-not change which sessions the runner can resume.
+does not guarantee a complete history. Antigravity limits the list to
+500 candidates before this step. If ACP reaches its page limit with more
+pages to read, the runner returns an empty list without the flag.
+Listing does not change which sessions the runner can resume.
 
 ## Launch cwd and execution cwd
 
