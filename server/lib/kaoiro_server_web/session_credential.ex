@@ -79,7 +79,12 @@ defmodule KaoiroServerWeb.SessionCredential do
   identity stay valid, so their sockets must not be dropped for it.
   """
   @spec login_expired?(Plug.Conn.t()) :: boolean()
-  def login_expired?(conn), do: resolve(conn) == nil and authorized(get_session(conn)) != nil
+  def login_expired?(conn) do
+    session = get_session(conn)
+
+    not login_current?(session["login_at"], System.system_time(:second)) and
+      authorized(session) != nil
+  end
 
   @doc """
   Writes a completed login: one credential, replacing any other, and the
