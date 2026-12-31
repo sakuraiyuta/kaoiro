@@ -197,7 +197,7 @@ jobs:
   # access hermetic through their own fixtures and fakes.
   python-tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -212,11 +212,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Overlap the two slow suites without mixing their output.
+          launcher=scripts/test/standalone-launcher.test.py
+          log=$(mktemp)
+          trap 'rm -f "$log"' EXIT
+          python3 "$launcher" >"$log" 2>&1 &
+          launcher_pid=$!
+
           failures=0
           for test in scripts/test/*.test.py; do
+            if [[ "$test" == "$launcher" ]]; then continue; fi
+            printf '\n== %q ==\n' "$test"
             python3 "$test" || failures=1
           done
-          exit "$failures"
+
+          launcher_status=0
+          wait "$launcher_pid" || launcher_status=$?
+          printf '\n== %s ==\n' "$launcher"
+          cat "$log"
+          printf '\nLauncher exit status: %d\n' "$launcher_status"
+          exit "$((failures || launcher_status))"
 
   # Checks out on the host, then runs mix inside a pinned Elixir image.
   #
