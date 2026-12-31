@@ -1,7 +1,7 @@
 ---
 title: Session lifecycle contract
 status: accepted
-last_updated: 2026-12-16
+last_updated: 2027-01-01
 description: Planned wrapper disconnect/reconnect cycles, session visibility semantics, resume/restore, and identity fields.
 ---
 
