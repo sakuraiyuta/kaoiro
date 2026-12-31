@@ -248,11 +248,13 @@ Right before each launch that resumes a session, and before a session switch sto
 process, the runner compares the ID with every other agent that it runs. The ID is in use when
 that agent's process was started with it, when that agent is about to relaunch on it, or when
 its current [recovery checkpoint](#wrapper-exit-session-recovery) names it, even if the agent
-was started fresh ([#2219](https://github.com/sakuraiyuta/kaoiro/issues/2219)). The lock
-cannot see an ID that is missing from the checkpoint (not recorded yet, reported by Claude Code
-only in an error result, or a stale or unreadable record), a record that changes after the
-check, an old process that a session reset could not signal, or a process that the runner does
-not manage, including an engine process that outlives its wrapper.
+was started fresh ([#2219](https://github.com/sakuraiyuta/kaoiro/issues/2219)).
+
+An ID that comes from neither of the first two is known only from the checkpoint, so the lock
+cannot see it while it is missing there: not recorded yet, reported by Claude Code only in an
+error result, or a stale or unreadable record. The lock also cannot see a record that changes
+after the check, an old process that a session reset could not signal, or a process that the
+runner does not manage, including an engine process that outlives its wrapper.
 
 ### Operator restart of one agent
 
