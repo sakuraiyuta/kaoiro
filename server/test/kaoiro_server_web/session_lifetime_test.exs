@@ -163,7 +163,13 @@ defmodule KaoiroServerWeb.SessionLifetimeTest do
 
       for credential <- [@token, @oauth], old <- [signed_in(credential, @limit), credential] do
         fresh = session(signed_in(credential))
-        refresh = get(put_private(session(old), :plug_session_info, nil), "/session/refresh")
+
+        refresh =
+          get(
+            Map.update!(session(old), :private, &Map.delete(&1, :plug_session_info)),
+            "/session/refresh"
+          )
+
         assert {refresh.status, get_session(refresh)} == {401, old}
         assert Enum.empty?(get_resp_header(refresh, "set-cookie"))
         logout = delete(session(old), "/session")

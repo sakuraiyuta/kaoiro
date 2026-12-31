@@ -330,8 +330,9 @@ neither shared-token validation nor the role of an existing session.
   reconnects with the new role.
 - Each new login gets a random ID. Logout remembers that ID in server memory
   until the login expires, and clears the cookie in the `DELETE /session` reply.
-  Refresh and ticket requests with that ID are refused without disconnecting
-  another login. The page tells the other tabs of that browser to return to the login form,
+  Persona, device approval, Push, refresh and ticket requests with that ID
+  are refused without disconnecting another login. The page tells the other
+  tabs of that browser to return to the login form,
   before the request and again when it succeeds (`BroadcastChannel`). The second
   notice also ends a tab that logged in again in between. In most cases the
   answer removed that tab's new cookie too; if not, a reload brings it back.
@@ -341,6 +342,8 @@ neither shared-token validation nor the role of an existing session.
   queued (the removal is then dropped without a log), or if a registration
   request of that login, for example from another tab, is handled after the
   removal. Its push carries no content.
+- If `DELETE /session` never reaches the server, the login stays active; a
+  reload brings it back after the page has shown the login form.
 - Logout does not revoke another login, although its credential-wide socket
   disconnect can briefly disconnect other browsers. An already issued ticket,
   device bearer, raw shared token and Push lease are unchanged. Old cookies

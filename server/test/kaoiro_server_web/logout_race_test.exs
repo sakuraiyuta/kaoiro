@@ -80,6 +80,8 @@ defmodule KaoiroServerWeb.LogoutRaceTest do
 
     assert request(:delete, "/session", old).status == 204
     assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "disconnect"}
+    ends_at = get_session(first, "login_at") + 2_592_000
+    assert :ets.lookup(LoggedOutSessions, first_id) == [{first_id, ends_at}]
 
     for tokens <- ["tok-op:operator", ""] do
       Application.put_env(:kaoiro_server, :client_tokens, tokens)
@@ -102,10 +104,10 @@ defmodule KaoiroServerWeb.LogoutRaceTest do
 
   test "recording removes expired entries" do
     now = System.system_time(:second)
-    :ets.insert(LoggedOutSessions, {"expired", now - 1})
+    :ets.insert(LoggedOutSessions, [{"expired", now - 1}, {"live", now + 100}])
     LoggedOutSessions.put("new", now + 100)
     refute LoggedOutSessions.member?("expired")
-    assert LoggedOutSessions.member?("new")
+    assert LoggedOutSessions.member?("live") and LoggedOutSessions.member?("new")
   end
 
   test "the oldest expiry is evicted over the limit" do

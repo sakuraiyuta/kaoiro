@@ -217,6 +217,7 @@ defmodule KaoiroServerWeb.SessionController do
     disconnect? =
       not SessionCredential.login_expired?(conn) and not SessionCredential.logged_out?(conn)
 
+    # A disconnected tab can request a new ticket immediately.
     SessionCredential.log_out(conn)
     if disconnect?, do: broadcast_disconnect(conn)
 
