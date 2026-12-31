@@ -29,6 +29,7 @@ defmodule KaoiroServerWeb.SessionCredential do
 
   alias KaoiroServer.Auth
   alias KaoiroServer.DeviceAccessToken
+  alias KaoiroServer.LoggedOutSessions
   alias KaoiroServer.OAuthAllowlist
 
   @login_lifetime 2_592_000
@@ -49,7 +50,23 @@ defmodule KaoiroServerWeb.SessionCredential do
   @doc "`resolve/1` for a decoded session map at `now` (Unix seconds)."
   @spec resolve_session(map(), integer()) :: {:token, String.t()} | {:oauth, map()} | nil
   def resolve_session(session, now) do
-    if login_current?(session["login_at"], now), do: authorized(session)
+    if login_current?(session["login_at"], now) and
+         not LoggedOutSessions.member?(session["login_id"]),
+       do: authorized(session)
+  end
+
+  @doc "Whether this cookie's login was explicitly logged out."
+  def logged_out?(conn), do: LoggedOutSessions.member?(get_session(conn, "login_id"))
+
+  @doc "Remember this cookie's login until its absolute expiry."
+  def log_out(conn) do
+    case get_session(conn, "login_at") do
+      at when is_integer(at) ->
+        LoggedOutSessions.put(get_session(conn, "login_id"), at + @login_lifetime)
+
+      _ ->
+        :ok
+    end
   end
 
   @doc "When the login of a session that `resolve/1` accepted ends (Unix seconds)."
@@ -82,6 +99,7 @@ defmodule KaoiroServerWeb.SessionCredential do
     |> delete_session(other)
     |> put_session(key, value)
     |> put_session("login_at", System.system_time(:second))
+    |> put_session("login_id", :crypto.strong_rand_bytes(16))
   end
 
   defp authorized(session) do

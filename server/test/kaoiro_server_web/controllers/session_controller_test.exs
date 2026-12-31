@@ -206,7 +206,7 @@ defmodule KaoiroServerWeb.SessionControllerTest do
     assert conn.status == 401
   end
 
-  test "失効した token は 401 で session が破棄され socket も切断される (#47)", %{conn: conn} do
+  test "失効した token は 401 で cookie を変えず socket を切断する (#47)", %{conn: conn} do
     Application.put_env(:kaoiro_server, :client_tokens, "tok-op:operator")
     socket_id = KaoiroServer.Auth.socket_id("revoked")
     KaoiroServerWeb.Endpoint.subscribe(socket_id)
@@ -214,10 +214,12 @@ defmodule KaoiroServerWeb.SessionControllerTest do
     conn =
       conn
       |> init_test_session(signed_in(%{"client_token" => "revoked"}))
+      |> put_private(:plug_session_info, nil)
       |> get("/session/refresh")
 
     assert conn.status == 401
-    assert get_session(conn, "client_token") == nil
+    assert get_session(conn, "client_token") == "revoked"
+    assert Enum.empty?(get_resp_header(conn, "set-cookie"))
     assert_receive %Phoenix.Socket.Broadcast{topic: ^socket_id, event: "disconnect"}
   end
 
@@ -330,10 +332,12 @@ defmodule KaoiroServerWeb.SessionControllerTest do
       conn =
         conn
         |> init_test_session(signed_in(%{"oauth_identity" => identity()}))
+        |> put_private(:plug_session_info, nil)
         |> get("/session/refresh")
 
       assert conn.status == 401
-      assert get_session(conn, "oauth_identity") == nil
+      assert get_session(conn, "oauth_identity") == identity()
+      assert Enum.empty?(get_resp_header(conn, "set-cookie"))
       assert_receive %Phoenix.Socket.Broadcast{topic: ^socket_id, event: "disconnect"}
     end
 
