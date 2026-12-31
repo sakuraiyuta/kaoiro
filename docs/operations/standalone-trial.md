@@ -156,10 +156,10 @@ prefer a terminal of your WSL distribution, use the commands for Linux there.
    - Docker Engine with the Compose plugin inside the distribution.
    - Docker Desktop with its WSL 2 based engine, and with its WSL integration
      turned on for your distribution. Keep the default network of WSL: with
-     `networkingMode=mirrored` in `.wslconfig`, the trial starts without an
-     error, but the dashboard does not open in Windows. When Windows gets no
-     answer from the dashboard, the launcher says so and does not open the
-     browser ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)).
+     Docker Desktop and `networkingMode=mirrored` in `.wslconfig`, Windows may
+     not be able to open the dashboard. When Windows gets no answer from the
+     dashboard, the launcher says so and does not open the browser
+     ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)).
      To use mirrored networking, choose Docker Engine inside the distribution.
 3. Paste these commands into PowerShell. They get, check and unpack the newest
    trial, and also change an earlier one to it. The last line must be `OK`.

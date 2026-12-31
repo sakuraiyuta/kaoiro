@@ -34,7 +34,7 @@ Before you create a key for Meta or xAI:
 
 - **Meta:** register a payment method first, and create a new key. Do not paste
   the key that Meta makes for Muse Code by itself: it uses your subscription.
-  Without a payment method, the first message fails with `API error 402` under
+  Without a payment method, a message can fail with `API error 402` under
   **Details**
   ([about Muse Code's key](../../trial-engines/muse.md#sign-in-or-api-key)).
 - **xAI:** if you can choose the kind of key, take `Grok API`.
