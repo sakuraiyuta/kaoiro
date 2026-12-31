@@ -12,6 +12,20 @@ defmodule KaoiroServer.ApplicationTest do
     end)
   end
 
+  if File.regular?(Application.app_dir(:kaoiro_server, "priv/static/ng/index.html")) do
+    @tag skip: "The local ng build supplies the entry this startup test requires to be absent"
+  end
+
+  test "start/2 refuses to start without the selected ng entry" do
+    original = Application.fetch_env!(:kaoiro_server, :default_client)
+    on_exit(fn -> Application.put_env(:kaoiro_server, :default_client, original) end)
+    Application.put_env(:kaoiro_server, :default_client, :ng)
+
+    assert_raise RuntimeError, ~r/KAOIRO_DEFAULT_CLIENT=ng requires/, fn ->
+      KaoiroServer.Application.start(:normal, [])
+    end
+  end
+
   @tag :tmp_dir
   test "startup requires a regular ng entry only when selected and served", %{tmp_dir: dir} do
     for key <- [:default_client, :serve_dashboard] do

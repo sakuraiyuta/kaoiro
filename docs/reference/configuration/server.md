@@ -1,6 +1,6 @@
 ---
 title: Server configuration
-description: The server's .env variables, persistence paths, persona/footer mount points, and dashboard static caching.
+description: The server's .env variables, persistence paths, persona/footer mount points, and bundled web clients.
 status: accepted
 last_updated: 2027-01-01
 related: [deployment]
