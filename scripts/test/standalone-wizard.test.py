@@ -909,17 +909,17 @@ RECORDS = {"claude-code": "claude-code-v2", "codex": "codex-v3",
            "grok": "grok-v3", "muse": "muse-v3"}
 CODEX_AUTH = ".codex/auth.json"
 CODEX_PLAN = "codex-method-plan-v1"
-CODEX_KEY = "codex-method-key-v1"
+CODEX_KEY = "codex-method-key-v2"
 GROK_ACCOUNT = "grok-method-account-v1"
-GROK_KEY = "grok-method-key-v1"
+GROK_KEY = "grok-method-key-v2"
 MUSE_ACCOUNT = "muse-method-account-v1"
-MUSE_KEY = "muse-method-key-v1"
+MUSE_KEY = "muse-method-key-v2"
 JUDGE_ON = "muse-approval-judge-enabled-v4"
 JUDGE_OFF = "muse-approval-judge-disabled-v4"
 TRAINING_OFF = "muse-contributor-mode-off-v3"
 TRAINING_ON = "muse-contributor-mode-on-v3"
 PLAN = "claude-code-method-plan-v1"
-CONSOLE = "claude-code-method-console-v1"
+CONSOLE = "claude-code-method-console-v2"
 REMOVE = "Remove the current sign-in?"
 
 
@@ -1187,12 +1187,14 @@ CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
 # on the engines that setup acquires (issue #1752). Each is one digest over the
 # names and hashes of a language's files. A changed byte needs a new approval.
 APPROVED = {
-    "en": "60a944aabf60d78dd788d71a9a1f80a75bdd78683d1e1369fe0989f3b178a3c0",
-    "ja": "0f94669fb3bcdf6e694e653f42cef56665374aac6a28d8dc484255a737394c81",
+    "en": "2a3f76b7c77f5554b2f7935c39e5e946efae1ca4b75cd8973c14776eb624c734",
+    "ja": "a8f0c37ffb38f84f8d56ab82712c8a8e9795ad721fc9b79da6199017ac9e70b2",
 }
 # The line that setup records for a yes or an answer, and a digest over the
 # pages that the user then has read, in both languages. Change the name of the
-# line together with its text, so that every user is asked again.
+# line together with its text, so that every user is asked again. The -plan-v1
+# and -account-v1 lines kept their names on purpose when the text about the
+# other answer changed: these users are not asked again (issue #2203).
 BOUND = {
     "claude-code-v2":
         "c8f2f864ebceca5ca6ae0188f823505b2622b81d8accc390e1867b000b4e9f60",
@@ -1211,21 +1213,21 @@ BOUND = {
     "antigravity-gemini-api-key-v2":
         "e2e2772ba1723bd24c1fceb2a01cbc0916761c6f1030d01bf6fdcdf99027b4cb",
     "claude-code-method-plan-v1":
-        "927fb19e9a2d2b6ac693b4b98b3a1b661c70f35308e3794306aa418b049110a5",
-    "claude-code-method-console-v1":
-        "927fb19e9a2d2b6ac693b4b98b3a1b661c70f35308e3794306aa418b049110a5",
+        "a2d8df2e3107bad5e1e23c7dd43a5d93b0f74a8de309ce7630bf61aa2cce9a97",
+    "claude-code-method-console-v2":
+        "a2d8df2e3107bad5e1e23c7dd43a5d93b0f74a8de309ce7630bf61aa2cce9a97",
     "codex-method-plan-v1":
-        "5fa7ae13823aafbd2c4475328bb55f632c7aef5e267e88bf1e1a08e24515d073",
-    "codex-method-key-v1":
-        "5fa7ae13823aafbd2c4475328bb55f632c7aef5e267e88bf1e1a08e24515d073",
+        "b3ee161794237ff12c4af72eb4d33eef2775bf4afc0cf0577806a49c05d54abd",
+    "codex-method-key-v2":
+        "b3ee161794237ff12c4af72eb4d33eef2775bf4afc0cf0577806a49c05d54abd",
     "grok-method-account-v1":
-        "f7fc90e7d7570bcb5b62443fbf5d861217809ecc7d72dedbb3a6d9a9f436f157",
-    "grok-method-key-v1":
-        "f7fc90e7d7570bcb5b62443fbf5d861217809ecc7d72dedbb3a6d9a9f436f157",
+        "2be65e77c397a0cfb52c12ba0b887b5b6c9239d9b12fd2897afb9f5e526598c7",
+    "grok-method-key-v2":
+        "2be65e77c397a0cfb52c12ba0b887b5b6c9239d9b12fd2897afb9f5e526598c7",
     "muse-method-account-v1":
-        "df7d4547bb785dffa711804d956b7b2e318d77ca0ba7901a2ccf70616c3110a7",
-    "muse-method-key-v1":
-        "df7d4547bb785dffa711804d956b7b2e318d77ca0ba7901a2ccf70616c3110a7",
+        "168ddc3582268bcdfe457af1f35703b58279078a0e0e074b2dc81a5a19bc1afb",
+    "muse-method-key-v2":
+        "168ddc3582268bcdfe457af1f35703b58279078a0e0e074b2dc81a5a19bc1afb",
     "muse-contributor-mode-off-v3":
         "c5acd0640af4761996ba21ab4e51adaa2c6ed89abfd04cecca69e721fe7b17c4",
     "muse-contributor-mode-on-v3":
@@ -1519,6 +1521,14 @@ class PageTest(Setup):
                 if not line.startswith("https:"):
                     self.assertLessEqual(len(line) + len(wide.findall(line)),
                                          60, (key, line))
+
+    def test_each_choice_of_a_method_fits_24_rows(self):
+        """The choices, the terms and the prompt are on the screen at once."""
+        pages = sorted(CONSENTS.glob("*-method.txt"))
+        self.assertEqual(len(pages), 2 * len(ENGINE_IDS))
+        for page in pages:
+            rows = page.read_text().strip("\n").split("\n")
+            self.assertLessEqual(len(rows), 24, page.name)
 
     def test_the_guide_matches_the_approved_help(self):
         self.assertEqual(section(GUIDE, "Grok, Muse and Antigravity"),
@@ -3112,15 +3122,17 @@ class AntigravityKeyTest(Antigravity):
 
 
 class AskedAgainTest(Setup):
-    """A question whose text changed is asked again (issue #2153)."""
+    """A question whose text changed is asked again (issues #2153, #2203)."""
 
-    engines = ["antigravity", "muse"]
     shim = True
 
     def test_the_same_answers_keep_what_is_saved(self):
         login = self.home / "agy-login"
-        muse = self.home / ONE["muse"]["file"]
+        console = self.home / "login"
+        codex, grok, muse = (self.home / ONE[id]["file"]
+                             for id in ("codex", "grok", "muse"))
         login.write_bytes(b"account")
+        console.write_bytes(b"console\n")
         self.key.write_bytes(KEY)
         self.key.chmod(0o600)
         for id, numbers, keep, saved, line, earlier in (
@@ -3131,9 +3143,17 @@ class AskedAgainTest(Setup):
                 ("muse", ["1", "2", ""], KEEP, muse, TRAINING_ON,
                  "muse-contributor-mode-on-v2"),
                 ("muse", ["2", ""], KEEP_KEY, muse, TRAINING_OFF,
-                 "muse-contributor-mode-off-v2")):
+                 "muse-contributor-mode-off-v2"),
+                ("claude-code", ["2"], KEEP, console, CONSOLE,
+                 "claude-code-method-console-v1"),
+                ("codex", ["2"], KEEP_KEY, codex, CODEX_KEY,
+                 "codex-method-key-v1"),
+                ("grok", ["2"], KEEP_KEY, grok, GROK_KEY,
+                 "grok-method-key-v1"),
+                ("muse", ["2", ""], KEEP_KEY, muse, MUSE_KEY,
+                 "muse-method-key-v1")):
             with self.subTest(line=line, numbers=numbers):
-                if id == "muse":
+                if id in ONE:
                     self.put(id, "key" if keep == KEEP_KEY else "account")
                 before = saved.read_bytes()
                 again = [*self.begin(id, numbers={id: numbers}), (keep, "\r")]
@@ -3158,6 +3178,26 @@ class AskedAgainTest(Setup):
         self.completes(*self.begin("muse", numbers={"muse": ["1", "", ""]}),
                        (CHANGE, "y\r"), (START, "\r"), (KEEP, "\r"))
         self.assertEqual(self.logouts(), [ONE["muse"]["clear"]])
+
+    def test_a_new_gemini_key_answers_no_other_question(self):
+        self.key.write_bytes(KEY)
+        self.key.chmod(0o600)
+        self.put("codex", "key")
+        self.completes(*self.begin(
+            "codex", "antigravity",
+            numbers={"codex": ["2"], "antigravity": ["2"]}),
+            (KEEP_KEY, "\r"), (KEEP_KEY, "\r"))
+        earlier = self.choice.read_text().replace(CODEX_KEY,
+                                                  "codex-method-key-v1")
+        self.choice.write_text(earlier)
+        self.assertEqual(self.command("check"), 78)
+        status, screen = self.wizard(
+            (REPLACE_KEY, "y\r"), (KEY_PROMPT, NEW_KEY + b"\ry\r"),
+            args=("antigravity-key",))
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(self.key.read_bytes(), NEW_KEY)
+        self.assertEqual(self.choice.read_text(), earlier)
+        self.assertEqual(self.command("check"), 78)
 
     def logouts(self):
         return [line for line in self.called() if "logout" in line]

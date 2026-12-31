@@ -7,7 +7,8 @@
 // line of the trial's one Antigravity setting, without which the runner
 // refuses to fill that setting in. A changed page needs a new name for every
 // line that stands for it, so that the user is asked again; the wizard test
-// binds the names to the texts (issue #1868).
+// binds the names to the texts (issue #1868). In a numbered question, a change
+// about one answer alone renames only the line of that answer (issue #2203).
 export const unavailable = "not supported in this version of the trial";
 
 // The launcher passes the host path of the shared folder. Setup records
@@ -19,28 +20,29 @@ export function sharedFolder(env = process.env) {
 }
 
 // The numbered questions whose answer a start needs. `text` names the message
-// and `words` are the answers in its order, so the first is the default. The
+// and `words` are the answers in its order, so the first is the default, with
+// the version of each answer's line at the same place in `versions`. The
 // record of a selected engine holds exactly one line for each question: a
 // missing one is never read as an answer, and any other line with the prefix,
 // such as one of an earlier version, is refused. An `accountOnly` question is
 // about the account alone: with an API key its first answer holds, unasked.
 export const choices = [
   { name: "claude-code-method", engine: "claude-code", text: "claudeMethod",
-    words: ["plan", "console"], version: 1 },
+    words: ["plan", "console"], versions: [1, 2] },
   { name: "codex-method", engine: "codex", text: "codexMethod",
-    words: ["plan", "key"], version: 1 },
+    words: ["plan", "key"], versions: [1, 2] },
   { name: "grok-method", engine: "grok", text: "grokMethod",
-    words: ["account", "key"], version: 1 },
+    words: ["account", "key"], versions: [1, 2] },
   { name: "muse-method", engine: "muse", text: "museMethod",
-    words: ["account", "key"], version: 1 },
+    words: ["account", "key"], versions: [1, 2] },
   { name: "muse-contributor-mode", engine: "muse", text: "museTraining",
-    words: ["off", "on"], version: 3, accountOnly: true },
+    words: ["off", "on"], versions: [3, 3], accountOnly: true },
   { name: "muse-approval-judge", engine: "muse", text: "museJudge",
-    words: ["enabled", "disabled"], version: 4 },
+    words: ["enabled", "disabled"], versions: [4, 4] },
 ];
 
 export const choiceLine = (choice, word) =>
-  `${choice.name}-${word}-v${choice.version}`;
+  `${choice.name}-${word}-v${choice.versions[choice.words.indexOf(word)]}`;
 
 // The recorded word, or undefined unless exactly one line has the prefix and
 // it is one of the answers.

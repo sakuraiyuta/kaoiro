@@ -31,11 +31,20 @@ const keys = {
     account: "a Meta account", url: "https://dev.meta.ai/" },
 };
 const an = (key, a = "a") => (/^[Ox]/.test(key) ? a + "n " : a + " ") + key;
-const method = (account, note, key) => `## Choose how to use it.
+// Whom the provider's terms for the pay-as-you-go choice address (issue #2203).
+// The advice is kaoiro's own, so it names kaoiro and is not one of the terms.
+const terms = (maker, text, url) => `${maker}'s terms for 2:
+${text}
+For personal use, kaoiro recommends 1.
+For details, see the terms of use page on the official site.
+${url}`;
+const method = (account, note, key, conditions) => `## Choose how to use it.
   1. ${account}
      (${note})
   2. ${key}
      ({{the owner of the key pays for what you use}})
+
+${conditions}
 
 If you choose 2 and no key is saved, you enter it after the
 download.`;
@@ -127,7 +136,11 @@ ${risks}
 If you answer y, setup next asks how you want to sign in.`,
   claudeMethod: `## Choose how to sign in.
   1. Claude plan (Pro, Max and others)
-  2. Console account (you pay for what you use)`,
+  2. Console account (you pay for what you use)
+
+${terms("Anthropic", `  - The Commercial Terms say that their services are {{not
+    for consumer use}}.`,
+    "https://www.anthropic.com/legal/commercial-terms")}`,
   chooseNumber: "Enter a number",
 
   codexPage: `${docker("Codex")}
@@ -141,7 +154,10 @@ If you answer y, setup next asks whether to use a ChatGPT
 plan or an API key.`,
   codexMethod: method("ChatGPT plan",
     "your plan's limits and fees apply; you change one\n" +
-    "     ChatGPT setting before you sign in", keys.codex.key),
+    "     ChatGPT setting before you sign in", keys.codex.key,
+    terms("OpenAI", `  - The Services Agreement, which covers the API, is for
+    {{businesses and developers}}.`,
+    "https://openai.com/policies/services-agreement/")),
 
   antigravityPage: `${docker("Antigravity")}
   - Only the person who holds an individual plan may use it.
@@ -189,7 +205,11 @@ ${details("grok")}
 If you answer y, setup next asks whether to use a Grok
 account or an API key.`,
   grokMethod: method("Grok account", "your plan's limits and fees apply",
-    keys.grok.key),
+    keys.grok.key,
+    terms("SpaceXSI",
+      `  - The Enterprise Terms allow use {{only for the customer's
+    business purposes}}.`,
+    "https://spacexsi.com/legal/terms-of-service-enterprise")),
 
   musePage: `  - Muse Code trusts the shared folder and loads the rules
     and skills in it. If the folder is not new, check its
@@ -205,7 +225,11 @@ If you answer y, setup next asks you:
      (only if you choose the account)
   3. Whether to leave permissions to Meta's automatic judge`,
   museMethod: method("Meta account",
-    "your Muse Code subscription's limits and fees apply", keys.muse.key),
+    "your Muse Code subscription's limits and fees apply", keys.muse.key,
+    terms("Meta", `  - The service is {{intended for your commercial use}},
+    except where Meta expressly offers it for personal or
+    consumer use, such as through a consumer subscription.`,
+    "https://dev.meta.ai/legal/terms-of-service")),
   museTraining: `## May Meta use what you send to train its AI?
 (Contributor mode of Muse Code)
 

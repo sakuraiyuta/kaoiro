@@ -35,7 +35,7 @@ CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
 # The text of the failure of the engines step, by the sha256 of its file
 # (issue #1819). A changed byte needs a new approval.
 ENGINES_FAILED = {
-    "en": "923a3d71ba683b6b6a42f755655322286ea0d60a41a2451704dbe5a7f1693f96",
+    "en": "69a3ef5ba4de571853ba48277b717f7faac11be7891af662b8963e35373a3a60",
     "ja": "54e399cc17b6f80d55e3b18ff739e611b180867af804d6d3c7ff7e77ad21ff06",
 }
 # The text for a step whose image is not confirmed (issue #1827), likewise.
@@ -1353,7 +1353,12 @@ esac
                         key = ("engines_failed" if scenario == "engine-error"
                                else "runner_review")
                         arguments = (cmd, cmd) if scenario == "engine-error" else cmd
-                        self.assertIn(catalog(lang)[key] % arguments, run.stderr)
+                        text = catalog(lang)[key] % arguments
+                        self.assertIn(text, run.stderr)
+                        for line in text.split("\n"):
+                            self.assertLessEqual(
+                                len(line) + sum(char > "~" for char in line),
+                                80, line)
                         where = catalog(lang)["windows_where"]
                         if marker == "1":
                             self.assertIn(where, run.stderr)

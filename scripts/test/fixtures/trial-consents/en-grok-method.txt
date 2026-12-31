@@ -4,6 +4,13 @@ Choose how to use it.
   2. xAI API key
      (the owner of the key pays for what you use)
 
+SpaceXSI's terms for 2:
+  - The Enterprise Terms allow use only for the customer's
+    business purposes.
+For personal use, kaoiro recommends 1.
+For details, see the terms of use page on the official site.
+https://spacexsi.com/legal/terms-of-service-enterprise
+
 If you choose 2 and no key is saved, you enter it after the
 download.
 

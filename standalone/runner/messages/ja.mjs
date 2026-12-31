@@ -16,11 +16,19 @@ const keys = {
   muse: { name: "Muse Code", maker: "Meta", key: "Meta API キー",
     account: "Meta アカウント", url: "https://dev.meta.ai/" },
 };
-const method = (account, note, key) => `## 使い方を選んでください。
+const terms = (maker, text, url) => `2 には、${maker} の次の利用条件があります。
+${text}
+個人的な用途なら、kaoiro は 1 をおすすめします。
+詳しくは公式サイトの利用規約に関するページを
+参照してください。(英語)
+${url}`;
+const method = (account, note, key, conditions) => `## 使い方を選んでください。
   1. ${account}
      (${note})
   2. ${key}
      ({{使った分だけ、キーの持ち主に料金がかかります}})
+
+${conditions}
 
 2 を選んだ場合は、保存したキーが無ければ、ダウンロードの
 後に入力していただきます。`;
@@ -111,7 +119,11 @@ ${risks}
 y と答えた場合は、次にログインの方法についてお伺いします。`,
   claudeMethod: `## ログインの方法を選んでください。
   1. Claude のプラン (Pro、Max など)
-  2. Console アカウント (使った分だけ料金がかかります)`,
+  2. Console アカウント (使った分だけ料金がかかります)
+
+${terms("Anthropic", `  - 商用規約 (Commercial Terms) では、{{消費者としての
+    利用は対象外}}です。`,
+    "https://www.anthropic.com/legal/commercial-terms")}`,
   chooseNumber: "番号を入力してください",
 
   codexPage: `  - 技術的な理由により、お試し版では Codex のサンドボックス
@@ -128,7 +140,10 @@ y と答えた場合は、次に ChatGPT のプランと API キーの
 どちらを使うかをお伺いします。`,
   codexMethod: method("ChatGPT のプラン",
     "ご自身のプランの枠と料金に従います。ログインの前に、\n" +
-    "     ChatGPT の設定を 1 つ変えていただきます", keys.codex.key),
+    "     ChatGPT の設定を 1 つ変えていただきます", keys.codex.key,
+    terms("OpenAI", `  - API に適用される契約 (Services Agreement) は、
+    {{事業者と開発者}}向けです。`,
+    "https://openai.com/policies/services-agreement/")),
 
   antigravityPage: `  - 技術的な理由により、お試し版では Antigravity の
     サンドボックス機能ではなく、Docker で動ける範囲を
@@ -182,7 +197,10 @@ ${details("grok")}
 y と答えた場合は、次に Grok のアカウントと API キーの
 どちらを使うかをお伺いします。`,
   grokMethod: method("Grok のアカウント",
-    "ご自身のプランの枠と料金に従います", keys.grok.key),
+    "ご自身のプランの枠と料金に従います", keys.grok.key,
+    terms("SpaceXSI", `  - 企業向けの規約 (Enterprise Terms) では、利用は
+    {{契約者の事業の目的}}に限られます。`,
+    "https://spacexsi.com/legal/terms-of-service-enterprise")),
 
   musePage: `  - 共有フォルダを信頼し、中のルールとスキルを読み込みます。
     新しいフォルダでない場合は、先に中身を確かめてください。
@@ -197,7 +215,11 @@ y と答えた場合は、次のことをお伺いします。
      (Meta アカウントを選んだ場合だけ)
   3. 操作の許可を、Meta の自動判定に任せるか`,
   museMethod: method("Meta アカウント",
-    "ご自身の Muse Code の契約の枠と料金に従います", keys.muse.key),
+    "ご自身の Muse Code の契約の枠と料金に従います", keys.muse.key,
+    terms("Meta", `  - {{商用の利用を想定した}}サービスです。ただし、Meta が
+    個人や消費者の利用のために明示して提供する場合
+    (消費者向けの契約など) を除きます。`,
+    "https://dev.meta.ai/legal/terms-of-service")),
   museTraining: `## 送った内容を、Meta の AI の学習に使わせますか?
 (Muse Code の Contributor mode)
 

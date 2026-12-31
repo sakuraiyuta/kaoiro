@@ -2,4 +2,11 @@ Choose how to sign in.
   1. Claude plan (Pro, Max and others)
   2. Console account (you pay for what you use)
 
+Anthropic's terms for 2:
+  - The Commercial Terms say that their services are not
+    for consumer use.
+For personal use, kaoiro recommends 1.
+For details, see the terms of use page on the official site.
+https://www.anthropic.com/legal/commercial-terms
+
 Enter a number [1]:

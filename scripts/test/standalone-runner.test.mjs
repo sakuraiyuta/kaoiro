@@ -21,11 +21,11 @@ const token = "1".repeat(64);
 // How to use each engine, which every record with it needs.
 const plan = "claude-code-method-plan-v1";
 const codexPlan = "codex-method-plan-v1";
-const codexKey = "codex-method-key-v1";
+const codexKey = "codex-method-key-v2";
 const museAccount = "muse-method-account-v1";
-const museKey = "muse-method-key-v1";
+const museKey = "muse-method-key-v2";
 const grokAccount = "grok-method-account-v1";
-const grokKey = "grok-method-key-v1";
+const grokKey = "grok-method-key-v2";
 const methods = { "claude-code": plan, claude: plan, codex: codexPlan,
   grok: grokAccount, muse: museAccount };
 const used = ids => ids.map(id => methods[id]).filter(Boolean);
@@ -659,7 +659,7 @@ test("a start lists the models of the recorded way to use Codex", linux, t => {
   // Without a record, `check` refuses the start and nothing else does.
   assert.match(run([], "", 78, mount), /setup is incomplete/);
   for (const text of [[], [codexPlan, codexKey], [codexKey, codexKey],
-    ["codex-method-key-v2"], ["codex-method-api-v1"], [codexKey + " "],
+    ["codex-method-key-v3"], ["codex-method-api-v1"], [codexKey + " "],
     ["codex-method-"]]) {
     writeFileSync(choice, ["codex-v3", ...text, ""].join("\n"),
       { mode: 0o600 });
@@ -1233,7 +1233,7 @@ test("Grok starts only with its answer in the record", linux, t => {
   writeFileSync(choice, `claude-code-v2\n${plan}\n${grokAccount}\n`);
   assert.match(run(["run"], 78, mount), /do not cover every engine/);
   for (const lines of [[], [grokAccount, grokKey], [grokKey, grokKey],
-    ["grok-method-key-v2"], ["grok-method-"], [grokKey + " "]]) {
+    ["grok-method-key-v3"], ["grok-method-"], [grokKey + " "]]) {
     writeFileSync(choice,
       ["claude-code-v2", "grok-v3", plan, ...lines, ""].join("\n"));
     assert.match(run(["run"], 78, mount), /lack a setting you chose/, lines);
@@ -1532,7 +1532,7 @@ test("Claude Code starts only with one recorded way to sign in", linux, t => {
   const fx = fixture(t);
   const { run, state, step, calls } = offer(t, fx);
   const choice = join(fx.home, "claude-choice");
-  const byConsole = "claude-code-method-console-v1";
+  const byConsole = "claude-code-method-console-v2";
   const query = () => {
     const { status, stdout } = state(["answer", "claude-code-method"]);
     return [status, stdout];
@@ -1557,6 +1557,47 @@ test("Claude Code starts only with one recorded way to sign in", linux, t => {
     assert.deepEqual(query(), [78, ""]);
   }
   assert.equal(calls().split(launched).length, launches);
+});
+
+// Only the text about the pay-as-you-go choice of these four changed, so
+// nobody else is asked again (issue #2203).
+test("only an earlier pay-as-you-go answer needs setup again", linux, t => {
+  const fx = fixture(t);
+  const { run, state, step, calls } = offer(t, fx);
+  const choice = join(fx.home, "claude-choice");
+  const launches = () => calls().split(launched).length - 1;
+  const starts = (why, wanted) => {
+    const before = launches();
+    const { status } = state(["check"]);
+    assert.equal(status, wanted, why);
+    const said = run(["run"], wanted, mount);
+    if (wanted) assert.match(said, /lack a setting you chose/, why);
+    assert.equal(launches() - before, wanted ? 0 : 1, why);
+  };
+  const earlier = { "claude-code": "claude-code-method-console-v1",
+    codex: "codex-method-key-v1", grok: "grok-method-key-v1",
+    muse: "muse-method-key-v1" };
+  const more = { muse: ["muse", train, judge] };
+  fx.run(["provision"], pair);
+  for (const [id, line] of Object.entries(earlier)) {
+    step("select", id);
+    step("manual", methods[id], ...(more[id] ?? []));
+    starts(id + ", plan or account", 0);
+    writeFileSync(choice, read(choice).replace(methods[id], line));
+    starts(line, 78);
+  }
+  // A Gemini key alone, then with one earlier line of another engine.
+  writeFileSync(join(fx.home, keyName), "fake-key", { mode: 0o600 });
+  step("select", "antigravity");
+  step("key-set");
+  step("manual", dn, keyRecord);
+  starts("a Gemini key", 0);
+  const all = [...installed, ...acquired];
+  step("select", ...all);
+  step("manual", ...used(all), ...more.muse, dn, keyRecord);
+  starts("a Gemini key, the others by plan or account", 0);
+  writeFileSync(choice, read(choice).replace(grokAccount, earlier.grok));
+  starts("the same with an earlier xAI key", 78);
 });
 
 // The texts changed after these versions, so every user accepts again.

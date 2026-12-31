@@ -118,8 +118,8 @@ We recommend a folder where {{it would not matter if files}}
 If a download failed, check the network and retry.
 If the error says to repeat setup, or you want to drop an engine that cannot
 be downloaded, run %s setup.
-If the saved settings are invalid, run %s remove, then start
-again. Removal deletes saved sign-ins.' ;;
+If the saved settings are invalid, run %s remove,
+then start again. Removal deletes saved sign-ins.' ;;
     windows_where) printf '%s' 'Open PowerShell, go to the folder of the trial (normally
 cd ~/kaoiro-trial) and type it there.' ;;
     ticket_issue) printf '%s' 'Cannot issue a dashboard link. Run the trial again.' ;;

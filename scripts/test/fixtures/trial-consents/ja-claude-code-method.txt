@@ -2,4 +2,12 @@
   1. Claude のプラン (Pro、Max など)
   2. Console アカウント (使った分だけ料金がかかります)
 
+2 には、Anthropic の次の利用条件があります。
+  - 商用規約 (Commercial Terms) では、消費者としての
+    利用は対象外です。
+個人的な用途なら、kaoiro は 1 をおすすめします。
+詳しくは公式サイトの利用規約に関するページを
+参照してください。(英語)
+https://www.anthropic.com/legal/commercial-terms
+
 番号を入力してください [1]:

@@ -4,6 +4,14 @@ Choose how to use it.
   2. Meta API key
      (the owner of the key pays for what you use)
 
+Meta's terms for 2:
+  - The service is intended for your commercial use,
+    except where Meta expressly offers it for personal or
+    consumer use, such as through a consumer subscription.
+For personal use, kaoiro recommends 1.
+For details, see the terms of use page on the official site.
+https://dev.meta.ai/legal/terms-of-service
+
 If you choose 2 and no key is saved, you enter it after the
 download.
 

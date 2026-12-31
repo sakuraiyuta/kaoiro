@@ -5,6 +5,13 @@ Choose how to use it.
   2. OpenAI API key
      (the owner of the key pays for what you use)
 
+OpenAI's terms for 2:
+  - The Services Agreement, which covers the API, is for
+    businesses and developers.
+For personal use, kaoiro recommends 1.
+For details, see the terms of use page on the official site.
+https://openai.com/policies/services-agreement/
+
 If you choose 2 and no key is saved, you enter it after the
 download.
 
