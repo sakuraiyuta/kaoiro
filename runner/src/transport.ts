@@ -12,6 +12,7 @@ import type {
   EngineCatalogResult,
   RunnerRegister,
   RunnerSessions,
+  SessionMeta,
   SessionResetResult,
   SpawnResult,
 } from "@kaoiro/protocol";
@@ -309,6 +310,63 @@ export function createPhoenixWireLogger(
   };
 }
 
+// RunnerChannel checks :erlang.external_size before stamping host_id.
+// Count the decoded fields, including keys, rather than the JSON text.
+const SESSION_REPORT_LIMIT = 65_536;
+const binarySize = (text: string) => 5 + Buffer.byteLength(text);
+function mapSize(
+  fields: Omit<RunnerSessions, "sessions"> | SessionMeta,
+): number {
+  let size = 5;
+  for (const [key, value] of Object.entries(fields)) {
+    if (value === undefined) continue;
+    // The only non-string field here is the atom true (OTP 29).
+    size += binarySize(key) + (value === true ? 6 : binarySize(value));
+  }
+  return size;
+}
+
+function fitSessions(report: RunnerSessions): RunnerSessions | null {
+  const { sessions, ...fields } = report;
+  // One version byte and an empty list tail. A nonempty list adds 5.
+  const overhead = 1 + binarySize("sessions") + 1;
+  const room = SESSION_REPORT_LIMIT - overhead - mapSize(fields);
+  let total = sessions.length ? 5 : 0;
+  for (const row of sessions) {
+    total += mapSize(row);
+    if (total > room) break;
+  }
+  if (total <= room) return report;
+
+  const marked = { ...fields, truncated: true as const };
+  let left = SESSION_REPORT_LIMIT - overhead - mapSize(marked);
+  if (left < 0) return null;
+  left -= 5;
+  const newest = sessions.map((row) => {
+    const time = Date.parse(row.mtime ?? "");
+    return { row, time: Number.isFinite(time) ? time : -Infinity };
+  });
+  newest.sort((a, b) => a.time === b.time ? 0 : b.time - a.time);
+  const kept: SessionMeta[] = [];
+  for (const { row } of newest) {
+    const bytes = mapSize(row);
+    if (bytes <= left) {
+      kept.push(row);
+      left -= bytes;
+      continue;
+    }
+    // Preserve the newest ID even if its optional metadata is too big.
+    if (!kept.length) {
+      const { summary, ...dated } = row;
+      const id = { session_id: row.session_id };
+      if (mapSize(dated) <= left) kept.push(dated);
+      else if (mapSize(id) <= left) kept.push(id);
+    }
+    break;
+  }
+  return { ...marked, sessions: kept };
+}
+
 export class RunnerLink {
   readonly #socket: Socket;
   readonly #channel: Channel;
@@ -431,7 +489,14 @@ export class RunnerLink {
 
   /** Replies to enumerate_sessions with the resume candidates. */
   sendSessions(sessions: RunnerSessions): void {
-    this.#channel.push("sessions", sessions);
+    const report = fitSessions(sessions);
+    if (!report) {
+      process.stderr.write("runner: sessions envelope too large\n");
+      return;
+    }
+    this.#channel.push("sessions", report).receive("error", () => {
+      process.stderr.write("runner: sessions rejected by server\n");
+    });
   }
 
   /** Reports a session-reset outcome (phase-17 17-5). ADR-0036 F7: ok=true

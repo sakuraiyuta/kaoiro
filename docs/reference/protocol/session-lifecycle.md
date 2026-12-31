@@ -198,7 +198,9 @@ the `reset_session` command shape.
 - `agent_id` is a stable ID fixed in configuration; do not use volatile runtime IDs.
 - `session_id` identifies an SDK conversation and is independent of agent_id (one agent to
    many sessions). The server keeps only the last session_id per agent as the default resume
-   target; the host runner enumerates all candidates ([ADR-0014](../../adr/0014-session-resume-and-restore.md)).
+   target ([ADR-0014](../../adr/0014-session-resume-and-restore.md)). The host
+   runner enumerates candidates for the engine and directory. The
+   [list sent to clients](runner-control.md#session-enumeration) can be partial.
 - `persona` (ID, display name, sprite) is selected by wrapper initial configuration; the user
    assigns personas to hosts/processes.
 - Server and client persist display and mood keyed by `agent_id` (and `persona.id`).

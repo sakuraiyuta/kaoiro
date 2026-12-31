@@ -731,6 +731,23 @@ describe("client -> server messages carry version (issue #208, ADR-0015)", () =>
   });
 });
 
+it("keeps the same session rows with or without the relay flag", async () => {
+  const handlers = { ...makeHandlers(), onSessions: vi.fn() };
+  const { conn, ws } = await connectAndJoin(handlers);
+  const list = {
+    host_id: "h", cwd: "/workspace", engine: "codex",
+    sessions: [{ session_id: "one", summary: "first" }],
+  };
+  try {
+    for (const extra of [{}, { truncated: true }]) {
+      injectServerPush(ws, "runner_sessions", {
+        version: "0", ...list, ...extra,
+      });
+    }
+    expect(handlers.onSessions.mock.calls).toEqual([[list], [list]]);
+  } finally { conn.disconnect(); }
+});
+
 describe("server -> dashboard event bindings carry version checks (issue #260)", () => {
   const events = (): Array<keyof typeof CLIENT_EVENT_VERSION_POLICY> =>
     Object.keys(CLIENT_EVENT_VERSION_POLICY).sort() as Array<keyof typeof CLIENT_EVENT_VERSION_POLICY>;
