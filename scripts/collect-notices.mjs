@@ -5,7 +5,8 @@
 //   node scripts/collect-notices.mjs runner --target <os-arch>
 //     --workspace <repo root> --stage <pnpm deploy output> --out <file>
 //   node scripts/collect-notices.mjs server --dashboard <dashboard dir>
-//     --hex <deps dir> --toolchain <toolchain-versions.txt> --out <file>
+//     --hex <deps dir> --toolchain <toolchain-versions.txt>
+//     --client-notices <file> --out <file>
 //
 // Inputs are every installed dependency, dev included, so the file may carry
 // notices for packages that are not shipped. Native sharp-libvips packages are
@@ -353,6 +354,12 @@ async function serverMode(options, pins, known) {
   const sections = sortedSections(list, pins);
   sections.push(toolchainSection("Erlang/OTP", toolchain.otp, pins.toolchain.otp, pins));
   sections.push(toolchainSection("Elixir", toolchain.elixir, pins.toolchain.elixir, pins));
+  const clientNotices = need(options, "client-notices");
+  if (!isFile(clientNotices)) fail(`no kaoiro-client.web notices at ${clientNotices}`);
+  const clientText = readFileSync(clientNotices, "utf8");
+  if (!clientText.trim()) fail("kaoiro-client.web notices are empty");
+  sections.push(section(["Package: kaoiro-client.web (bundled release)"],
+    [fileBlock("THIRD-PARTY-NOTICES.txt", clientText)]));
   reportNoText(list, pins);
   assemble(sections, need(options, "out"));
 }

@@ -107,6 +107,8 @@ defmodule KaoiroServerWeb.DashboardToggleTest do
           {"/web/assets/__cache_test__.js", @immutable, true},
           {"/web/index.html", "no-cache", true},
           {"/web/icon.svg", "no-cache", true},
+          {"/web/manifest.webmanifest", "no-cache", true},
+          {"/web/icons/icon-192.png", "no-cache", true},
           {"/assets/__cache_test__.js", @immutable, true},
           {"/assets/__cache_test__.css", @immutable, true},
           {"/assets/__cache_test__.wav", @immutable, true},
@@ -161,6 +163,10 @@ defmodule KaoiroServerWeb.DashboardToggleTest do
       fixture(path, "private")
       assert get(build_conn(), path).status == 404
     end
+
+    fixture("/web/manifest.webmanifest", "{}")
+    manifest = get(build_conn(), "/web/manifest.webmanifest")
+    assert get_resp_header(manifest, "content-type") == ["application/manifest+json"]
 
     fixture("/web/index.html", "client")
     page = get(build_conn(), "/web/index.html")

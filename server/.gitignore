@@ -34,3 +34,6 @@ kaoiro_server-*.tar
 /priv/static/manifest.webmanifest
 /priv/static/icons/
 /priv/static/notification-worker/
+
+# Local kaoiro-client.web build output.
+/priv/static/web/

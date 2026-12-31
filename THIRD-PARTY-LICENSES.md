@@ -18,6 +18,9 @@ installed dependency, dev included, so a file can carry notices for packages
 that are not shipped. The runner build calls it from
 [`scripts/build-runner-tarball.sh`](scripts/build-runner-tarball.sh); the
 server image builds it in its `notices` stage ([`server/Dockerfile`](server/Dockerfile)).
+It includes the notices supplied by the pinned kaoiro-client.web release.
+That release owns their dependency coverage; the server image cannot verify it
+from its own dependencies.
 
 Texts that a package does not ship in its own files are pinned in
 [`scripts/notices/pins.json`](scripts/notices/pins.json), with their source
@@ -41,6 +44,11 @@ When `sharp-libvips` changes version, the build stops. Re-pin by taking the new
 tag's `versions.properties` and each library's licence file at its version,
 then update `scripts/notices/pins.json` and the files in `scripts/notices/texts/`.
 Run `node --test scripts/test/collect-notices.test.mjs` before committing.
+
+For each kaoiro-client.web release pin, compare its `build-info.json` revision
+with the reviewed client commit and review the change. Before promoting it,
+scan the release with the same secret scanner and coverage checks used in
+[trial publication](.github/workflows/publish-trial.yml).
 
 ## LGPL-3.0-or-later
 

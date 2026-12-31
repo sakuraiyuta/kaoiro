@@ -265,7 +265,9 @@ test("server notices check the builder toolchain against pins", () => {
     const toolchain = join(dir, "toolchain.txt");
     writeFileSync(toolchain, "otp 29.0.2\nelixir 1.20.1\n");
     const out = join(dir, "server.txt");
-    const args = (tc) => ["server", "--dashboard", dashboard, "--hex", deps, "--toolchain", tc, "--out", out, "--known", known];
+    const clientNotices = join(dir, "client-notices.txt");
+    writeFileSync(clientNotices, "client licence text\n");
+    const args = (tc) => ["server", "--dashboard", dashboard, "--hex", deps, "--toolchain", tc, "--client-notices", clientNotices, "--out", out, "--known", known];
     const ok = collect(args(toolchain));
     assert.equal(ok.status, 0, ok.stderr);
     const text = readFileSync(out, "utf8");
@@ -274,6 +276,16 @@ test("server notices check the builder toolchain against pins", () => {
     assert.ok(text.includes(NOTICE("telemetry").trim()));
     assert.match(text, /^Package: Erlang\/OTP 29\.0\.2 \(builder image\)/m);
     assert.match(text, /^Package: Elixir 1\.20\.1 \(builder image\)/m);
+    assert.match(text, /^Package: kaoiro-client\.web \(bundled release\)/m);
+    assert.ok(text.includes("client licence text"));
+    writeFileSync(clientNotices, "");
+    const empty = collect(args(toolchain));
+    assert.notEqual(empty.status, 0);
+    assert.match(empty.stderr, /kaoiro-client\.web notices are empty/);
+    rmSync(clientNotices);
+    const missing = collect(args(toolchain));
+    assert.notEqual(missing.status, 0);
+    assert.match(missing.stderr, /no kaoiro-client\.web notices/);
     const wrong = join(dir, "wrong.txt");
     writeFileSync(wrong, "otp 29.0.1\nelixir 1.20.1\n");
     const bad = collect(args(wrong));

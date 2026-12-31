@@ -12,6 +12,7 @@ defmodule KaoiroServer.ApplicationTest do
     end)
   end
 
+  # This case requires the selected entry to be absent.
   if File.regular?(Application.app_dir(:kaoiro_server, "priv/static/web/index.html")) do
     @tag skip: "The local kaoiro-client.web build includes the entry under test"
   end

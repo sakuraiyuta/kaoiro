@@ -14,6 +14,12 @@ mechanism and boundary norms are in
 [Authentication and authorization](../reference/security/authentication-authorization.md)
 and are linked here, not repeated.
 
+The server image includes kaoiro-client.web. To open it at `/`, set
+`KAOIRO_DEFAULT_CLIENT=web`; the default remains `dashboard`. Read the
+[configuration reference](../reference/configuration/server.md#bundled-web-clients)
+and [rollback precautions](server-update-and-rollback.md#42-preconditions)
+before changing the setting.
+
 ## 1.4 nginx reverse proxy
 
 Terminate TLS at nginx and forward the WebSocket Upgrade/Connection headers.

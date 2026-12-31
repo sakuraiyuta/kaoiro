@@ -108,6 +108,7 @@ defmodule KaoiroServerWeb.SecurityHeaders do
         "script-src 'self'",
         "style-src 'self'",
         "img-src 'self' blob:",
+        "manifest-src 'self'",
         "connect-src " <> connect,
         "base-uri 'none'",
         "form-action 'none'",

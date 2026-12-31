@@ -92,6 +92,10 @@ toggle. See
 
 ## セットアップ / 運用
 
+Set `KAOIRO_DEFAULT_CLIENT` to `web` to open the bundled
+kaoiro-client.web at `/`; the default is `dashboard`. See
+[bundled web clients](../docs/reference/configuration/server.md#bundled-web-clients).
+
 ### 認証(必読、issue #28)
 
 接続認証はトークン + role(ADR-0011)で、ダッシュボードだけは OAuth 個人認証

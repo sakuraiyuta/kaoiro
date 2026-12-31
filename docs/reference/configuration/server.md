@@ -13,7 +13,7 @@ related: [deployment]
 | `SECRET_KEY_BASE` | Required | At least 64 bytes. Unset, empty or shorter raises at startup (fail-fast, [issue #2014](https://github.com/sakuraiyuta/kaoiro/issues/2014)). Generate with `mix phx.gen.secret` (64 characters) |
 | `PHX_HOST` | Required | Public hostname. Unset raises at startup (fail-fast, issue #134) |
 | `PORT` | Optional | Defaults to 4000 |
-| `KAOIRO_DEFAULT_CLIENT` | Optional | [Client opened at `/`](#bundled-web-clients). Keep the default (`dashboard`) until the image includes kaoiro-client.web. |
+| `KAOIRO_DEFAULT_CLIENT` | Optional | [Client opened at `/`](#bundled-web-clients). The default is `dashboard`; choose `web` to open kaoiro-client.web. |
 | `KAOIRO_BIND_IP` | Optional | Effective only in :prod; defaults to all interfaces, which is normally fine (issue #134) |
 | `KAOIRO_STANDALONE` | Optional | Only `true` enables [standalone dashboard entry](../security/authentication-authorization.md#standalone-dashboard-entry) and refuses a Codex launch that names another sandbox or network value than the trial's fixed one ([ADR-0064 D6](../../adr/0064-codex-app-server-approval-requests.md#d6--the-standalone-trial-2026-12-17)), or an Antigravity or Grok launch that names another sandbox, approval or network value than the trial's one setting ([Antigravity](../deployment/standalone-trial.md#antigravitys-one-setting), [Grok](../deployment/standalone-trial.md#groks-one-setting)). Leave unset in regular deployments. |
 | `KAOIRO_CLIENT_TOKENS` | Required | `<token>:<role>,...` (role = `admin`/`operator`/`viewer`; `admin` is the only config-only bootstrap path for the first admin, ADR-0050 D2); unset rejects every client |
@@ -153,8 +153,8 @@ not repeated here.
 
 ## Bundled web clients
 
-**This image does not include kaoiro-client.web.** Select `web` only
-with a release that bundles it. With static serving enabled, the server
+The server image bundles kaoiro-client.web alongside the dashboard. With
+static serving enabled, the server
 refuses to start when `web` is selected and `priv/static/web/index.html` is
 missing or is not a regular file.
 
@@ -175,7 +175,7 @@ available ([ADR-0007](../../adr/0007-client-separation-reference-dashboard.md)).
 | Resource | Cache-Control |
 |---|---|
 | `/assets/*`, `/web/assets/*` | `public, max-age=31536000, immutable` |
-| `/index.html`, `/notification-worker/*`, `/web/index.html`, `/web/icon.svg` | `no-cache` |
+| `/index.html`, `/notification-worker/*`, `/web/index.html`, `/web/icon.svg`, `/web/manifest.webmanifest`, `/web/icons/*` | `no-cache` |
 | `/icons/*`, `/manifest.webmanifest` | `public` with ETag revalidation (Plug default) |
 | `/device` | `no-store`, independent of the dashboard |
 | `/device-ui/assets/*` | `public` with ETag revalidation, independent of the dashboard |

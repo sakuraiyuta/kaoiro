@@ -65,6 +65,19 @@ RUN node /app/scripts/serialize-build-identity.mjs /app/build-info.json
 ENV KAOIRO_BUILD_IDENTITY_FILE=/app/build-info.json
 RUN pnpm build
 
+# The release pin is a placeholder until kaoiro-client.web is published.
+FROM docker.io/node:22-slim AS web
+ADD --checksum=sha256:0000000000000000000000000000000000000000000000000000000000000000 \
+  https://github.com/sakuraiyuta/kaoiro-client-ng/releases/download/REPLACE_VERSION/kaoiro-client.web-REPLACE_VERSION.tar.gz /tmp/web.tar.gz
+RUN mkdir /out && tar -xzf /tmp/web.tar.gz -C /out \
+  && test -s /out/index.html && test -s /out/icon.svg \
+  && test -s /out/build-info.json && test -s /out/LICENSE \
+  && test -s /out/THIRD-PARTY-NOTICES.txt \
+  && test -s /out/manifest.webmanifest && test -d /out/assets \
+  && for name in icon-192 icon-512 icon-maskable-192 icon-maskable-512 apple-touch-icon; do \
+       test -s "/out/icons/$name.png" || exit 1; \
+     done
+
 FROM ${BUILDER_IMAGE} AS builder
 
 # install build dependencies
@@ -114,6 +127,7 @@ RUN printf 'otp %s\nelixir %s\n' \
 # standard assets.deploy flow is replaced by the node stage above).
 COPY server/priv priv
 COPY --from=dashboard /app/server/priv/static priv/static
+COPY --from=web /out priv/static/web
 
 COPY server/lib lib
 
@@ -134,9 +148,11 @@ COPY scripts/collect-notices.mjs /app/scripts/collect-notices.mjs
 COPY scripts/notices /app/scripts/notices
 COPY --from=builder /app/deps /app/notice-input/deps
 COPY --from=builder /app/toolchain-versions.txt /app/notice-input/toolchain-versions.txt
+COPY --from=web /out/THIRD-PARTY-NOTICES.txt /app/notice-input/web-notices.txt
 RUN mkdir -p /out && node /app/scripts/collect-notices.mjs server \
       --dashboard /app/dashboard --hex /app/notice-input/deps \
       --toolchain /app/notice-input/toolchain-versions.txt \
+      --client-notices /app/notice-input/web-notices.txt \
       --out /out/THIRD-PARTY-NOTICES.txt
 
 # start a new build stage so that the final image will only contain
