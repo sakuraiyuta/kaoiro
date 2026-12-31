@@ -3796,6 +3796,13 @@ describe("Supervisor sessions in use", () => {
       expect(start(running(state), S)).toMatchObject({ ok: true });
     });
 
+  it("looks at every other agent, not only at the first", () => {
+    const h = running(live(T));
+    h.sup.handleSpawn({ ...spawnMsg, ...b });
+    record(h.children[1]!, live(S));
+    expect(start(h, S, "lab-pc-1.c")).toMatchObject(refused);
+  });
+
   it("follows the record when it names another session", () => {
     const h = running(live(S));
     expect(start(h, S)).toMatchObject(refused);
