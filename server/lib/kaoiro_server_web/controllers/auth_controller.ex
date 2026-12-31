@@ -25,18 +25,21 @@ defmodule KaoiroServerWeb.AuthController do
 
   alias KaoiroServer.OAuth
   alias KaoiroServer.OAuthAllowlist
-  alias KaoiroServerWeb.SessionCredential
+  alias KaoiroServerWeb.{RootRedirect, SessionCredential}
 
   @state_key "oauth_session_params"
 
   def request(conn, %{"provider" => provider}) do
     if OAuth.enabled?(provider) do
-      target = if conn.query_params["device"] == "1", do: :device, else: :dashboard
-      start_flow(conn, provider, target)
+      start_flow(conn, provider, login_target(conn.query_params))
     else
       unknown_provider(conn)
     end
   end
+
+  defp login_target(%{"device" => "1"}), do: :device
+  defp login_target(%{"client" => "ng"}), do: :ng
+  defp login_target(_), do: :dashboard
 
   def callback(conn, %{"provider" => provider} = params) do
     # The state is single-use: drop it before doing anything else so a
@@ -53,10 +56,11 @@ defmodule KaoiroServerWeb.AuthController do
   end
 
   defp return_target(%{target: :device}), do: :device
+  defp return_target(%{target: :ng}), do: :ng
 
   defp return_target(nil) do
     if Application.get_env(:kaoiro_server, :serve_dashboard, true),
-      do: :dashboard,
+      do: Application.fetch_env!(:kaoiro_server, :default_client),
       else: :expired_device
   end
 
@@ -163,8 +167,8 @@ defmodule KaoiroServerWeb.AuthController do
         {:device, nil} -> "/device?resume=1#_"
         {:device, reason} -> "/device?resume=1&auth_error=#{reason}#_"
         {:expired_device, _} -> "/device?auth_error=invalid_state#_"
-        {_, nil} -> "/index.html"
-        {_, reason} -> "/index.html?auth_error=#{reason}"
+        {client, nil} -> RootRedirect.path(client)
+        {client, reason} -> RootRedirect.path(client) <> "?auth_error=#{reason}"
       end
 
     redirect(conn, to: path)

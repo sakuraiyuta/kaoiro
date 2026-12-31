@@ -12,6 +12,39 @@ defmodule KaoiroServer.ApplicationTest do
     end)
   end
 
+  @tag :tmp_dir
+  test "startup requires a regular ng entry only when selected and served", %{tmp_dir: dir} do
+    for key <- [:default_client, :serve_dashboard] do
+      original = Application.fetch_env!(:kaoiro_server, key)
+      on_exit(fn -> Application.put_env(:kaoiro_server, key, original) end)
+    end
+
+    Application.put_env(:kaoiro_server, :serve_dashboard, true)
+    Application.put_env(:kaoiro_server, :default_client, :dashboard)
+    assert :ok = KaoiroServer.Application.verify_default_client!(dir)
+
+    Application.put_env(:kaoiro_server, :default_client, :ng)
+    Application.put_env(:kaoiro_server, :serve_dashboard, false)
+    assert :ok = KaoiroServer.Application.verify_default_client!(dir)
+
+    Application.put_env(:kaoiro_server, :serve_dashboard, true)
+    entry = Path.join(dir, "ng/index.html")
+
+    File.mkdir_p!(entry)
+
+    for root <- [dir, Path.join(dir, "missing")] do
+      assert_raise RuntimeError,
+                   ~r|KAOIRO_DEFAULT_CLIENT=ng requires priv/static/ng/index.html|,
+                   fn ->
+                     KaoiroServer.Application.verify_default_client!(root)
+                   end
+    end
+
+    File.rmdir!(entry)
+    File.write!(entry, "client")
+    assert :ok = KaoiroServer.Application.verify_default_client!(dir)
+  end
+
   test "dev/test (flag 未設定) では env の値に関わらず :ok" do
     Application.delete_env(:kaoiro_server, :plain_http_build)
     System.put_env("KAOIRO_PLAIN_HTTP", "true")

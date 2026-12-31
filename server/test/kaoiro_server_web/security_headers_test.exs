@@ -31,6 +31,26 @@ defmodule KaoiroServerWeb.SecurityHeadersTest do
     end
   end
 
+  test "only the ng path segment gets the ng content policy" do
+    ng =
+      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; " <>
+        "connect-src 'self' ws://localhost:4000; base-uri 'none'; " <>
+        "form-action 'none'; frame-ancestors 'none'"
+
+    dashboard =
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " <>
+        "img-src 'self'; font-src 'self'; connect-src 'self' ws://localhost:4000; " <>
+        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+
+    for path <- ["/ng", "/ng/", "/ng/index.html", "/ng/assets/app.js"] do
+      assert get_resp_header(get(build_conn(), path), "content-security-policy") == [ng]
+    end
+
+    for path <- ["/ng-other", "/index.html", "/device"] do
+      assert get_resp_header(get(build_conn(), path), "content-security-policy") == [dashboard]
+    end
+  end
+
   describe "CSP の中身" do
     setup %{conn: conn} do
       [csp] =

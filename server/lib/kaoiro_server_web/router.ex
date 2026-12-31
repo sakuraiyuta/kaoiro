@@ -71,8 +71,6 @@ defmodule KaoiroServerWeb.Router do
     get "/:sprite_set/:file", PersonaController, :file, metadata: %{trusted_web: :bearer}
   end
 
-  # The minimal dashboard is a static page (Phase 1.5-3); send the root
-  # there until the Svelte reference dashboard (issue #12) takes over.
   # Session cookie endpoints (ADR-0013): /session/new exchanges a token for
   # the cookie, /session/ticket mints a short-lived WS ticket from it (the
   # reload path), /session/refresh slides it while a tab is open, and
@@ -80,7 +78,8 @@ defmodule KaoiroServerWeb.Router do
   scope "/" do
     pipe_through :browser
 
-    get "/", KaoiroServerWeb.RootRedirect, []
+    get "/", KaoiroServerWeb.RootRedirect, :root
+    get "/ng", KaoiroServerWeb.RootRedirect, :ng
     post "/session/new", KaoiroServerWeb.SessionController, :create
     get "/session/auth-methods", KaoiroServerWeb.SessionController, :auth_methods
     delete "/session", KaoiroServerWeb.SessionController, :delete

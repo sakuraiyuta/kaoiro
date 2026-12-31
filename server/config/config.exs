@@ -14,9 +14,10 @@ config :kaoiro_server,
   # release). Auth.authorize_wrapper/2 and authorize_runner/2 read this to
   # fail-closed on an unset token list in :prod only (issue #133).
   env: config_env(),
-  # Static serving of the bundled dashboard (ADR-0007). Channels and the
+  # Static serving of the bundled clients (ADR-0007). Channels and the
   # public API stay on regardless.
   serve_dashboard: true,
+  default_client: :dashboard,
   # Hard limits per inter-agent conversation (protocol-inter-agent spec,
   # phase-8 Stage B). The server enforces these mechanically — quota
   # overshoot automatically terminates the conversation with a synthetic

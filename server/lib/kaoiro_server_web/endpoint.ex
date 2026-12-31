@@ -106,6 +106,22 @@ defmodule KaoiroServerWeb.Endpoint do
     gzip: not code_reloading?,
     only: ~w(manifest.webmanifest icons)
 
+  plug KaoiroServerWeb.DashboardStatic,
+    at: "/ng",
+    from: {:kaoiro_server, "priv/static/ng"},
+    gzip: not code_reloading?,
+    only: ~w(assets),
+    cache_control_for_etags: "public, max-age=31536000, immutable",
+    cache_control_for_vsn_requests: "public, max-age=31536000, immutable"
+
+  plug KaoiroServerWeb.DashboardStatic,
+    at: "/ng",
+    from: {:kaoiro_server, "priv/static/ng"},
+    gzip: not code_reloading?,
+    only: ~w(index.html icon.svg),
+    cache_control_for_etags: "no-cache",
+    cache_control_for_vsn_requests: "no-cache"
+
   # Code reloading can be explicitly enabled under the
   # :code_reloader configuration of your endpoint.
   if code_reloading? do

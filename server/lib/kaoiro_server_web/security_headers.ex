@@ -90,13 +90,6 @@ defmodule KaoiroServerWeb.SecurityHeaders do
   defp origin_string("https", host, port) when port in [nil, 443], do: "https://#{host}"
   defp origin_string(scheme, host, port), do: "#{scheme}://#{host}:#{port}"
 
-  # The dashboard loads scripts, styles, images and fonts from its own
-  # origin only. Inline <style> is the one exception: mermaid emits one
-  # inside every rendered SVG (dashboard/src/lib/markdown.ts) and
-  # dropping 'unsafe-inline' leaves diagrams unstyled. Scripts stay
-  # strict — the built index.html carries no inline <script> — so the
-  # untrusted agent output rendered through {@html} has no script
-  # vector left even if the DOMPurify chokepoint were bypassed.
   defp policy(conn) do
     connect =
       connect_src(
@@ -105,6 +98,33 @@ defmodule KaoiroServerWeb.SecurityHeaders do
         KaoiroServerWeb.Endpoint.url()
       )
 
+    policy(conn.path_info, Enum.join(connect, " "))
+  end
+
+  defp policy(["ng" | _], connect) do
+    Enum.join(
+      [
+        "default-src 'none'",
+        "script-src 'self'",
+        "style-src 'self'",
+        "img-src 'self' blob:",
+        "connect-src " <> connect,
+        "base-uri 'none'",
+        "form-action 'none'",
+        "frame-ancestors 'none'"
+      ],
+      "; "
+    )
+  end
+
+  # The dashboard loads scripts, styles, images and fonts from its own
+  # origin only. Inline <style> is the one exception: mermaid emits one
+  # inside every rendered SVG (dashboard/src/lib/markdown.ts) and
+  # dropping 'unsafe-inline' leaves diagrams unstyled. Scripts stay
+  # strict — the built index.html carries no inline <script> — so the
+  # untrusted agent output rendered through {@html} has no script
+  # vector left even if the DOMPurify chokepoint were bypassed.
+  defp policy(_path, connect) do
     Enum.join(
       [
         "default-src 'self'",
@@ -112,7 +132,7 @@ defmodule KaoiroServerWeb.SecurityHeaders do
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self'",
         "font-src 'self'",
-        "connect-src " <> Enum.join(connect, " "),
+        "connect-src " <> connect,
         "object-src 'none'",
         "base-uri 'none'",
         "frame-ancestors 'none'",

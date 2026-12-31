@@ -11,6 +11,7 @@ defmodule KaoiroServer.Application do
     # way (config/prod.exs) — fail fast instead of serving broken
     # redirects or a Secure-less cookie behind TLS.
     :ok = verify_plain_http_config!()
+    :ok = verify_default_client!(Application.app_dir(:kaoiro_server, "priv/static"))
 
     # Warn about unset token lists (client = locked / wrapper = dev mode)
     # so the state is visible in logs (docs/reference/security/enforcement-boundaries.md, issue #28).
@@ -206,6 +207,17 @@ defmodule KaoiroServer.Application do
   @impl true
   def config_change(changed, _new, removed) do
     KaoiroServerWeb.Endpoint.config_change(changed, removed)
+    :ok
+  end
+
+  @doc false
+  def verify_default_client!(static_root) do
+    if Application.fetch_env!(:kaoiro_server, :serve_dashboard) and
+         Application.fetch_env!(:kaoiro_server, :default_client) == :ng and
+         not File.regular?(Path.join(static_root, "ng/index.html")) do
+      raise "KAOIRO_DEFAULT_CLIENT=ng requires priv/static/ng/index.html"
+    end
+
     :ok
   end
 

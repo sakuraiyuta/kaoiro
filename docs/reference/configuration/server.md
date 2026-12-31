@@ -2,7 +2,7 @@
 title: Server configuration
 description: The server's .env variables, persistence paths, persona/footer mount points, and dashboard static caching.
 status: accepted
-last_updated: 2026-12-29
+last_updated: 2027-01-01
 related: [deployment]
 ---
 
@@ -13,6 +13,7 @@ related: [deployment]
 | `SECRET_KEY_BASE` | Required | At least 64 bytes. Unset, empty or shorter raises at startup (fail-fast, [issue #2014](https://github.com/sakuraiyuta/kaoiro/issues/2014)). Generate with `mix phx.gen.secret` (64 characters) |
 | `PHX_HOST` | Required | Public hostname. Unset raises at startup (fail-fast, issue #134) |
 | `PORT` | Optional | Defaults to 4000 |
+| `KAOIRO_DEFAULT_CLIENT` | Optional | [Client opened at `/`](#bundled-web-clients). Keep the default (`dashboard`) until the image includes ng. |
 | `KAOIRO_BIND_IP` | Optional | Effective only in :prod; defaults to all interfaces, which is normally fine (issue #134) |
 | `KAOIRO_STANDALONE` | Optional | Only `true` enables [standalone dashboard entry](../security/authentication-authorization.md#standalone-dashboard-entry) and refuses a Codex launch that names another sandbox or network value than the trial's fixed one ([ADR-0064 D6](../../adr/0064-codex-app-server-approval-requests.md#d6--the-standalone-trial-2026-12-17)), or an Antigravity or Grok launch that names another sandbox, approval or network value than the trial's one setting ([Antigravity](../deployment/standalone-trial.md#antigravitys-one-setting), [Grok](../deployment/standalone-trial.md#groks-one-setting)). Leave unset in regular deployments. |
 | `KAOIRO_CLIENT_TOKENS` | Required | `<token>:<role>,...` (role = `admin`/`operator`/`viewer`; `admin` is the only config-only bootstrap path for the first admin, ADR-0050 D2); unset rejects every client |
@@ -150,25 +151,39 @@ tooling should treat the file as an optional leftover, not a required object.
 covered in the [Network and login runbook](../../operations/network-and-login.md#15-direct-vpn-deployment-no-nginx-plain-http-2026-07-26),
 not repeated here.
 
-## Bundled dashboard static caching
+## Bundled web clients
 
-`:serve_dashboard` is application configuration, not an environment variable,
-and defaults to `true`. Setting it to `false` disables the
-bundled dashboard's static files and makes `/` return 404; channels and APIs
-remain available ([ADR-0007](../../adr/0007-client-separation-reference-dashboard.md)).
+**This image does not include kaoiro-client-ng (ng).** Select `ng` only
+with a release that bundles it. With static serving enabled, the server
+refuses to start when `ng` is selected and `priv/static/ng/index.html` is
+missing or is not a regular file.
+
+`KAOIRO_DEFAULT_CLIENT` selects the redirect from `/` after any login
+exchange. Unset, empty and `dashboard` open `/index.html`. The value `ng`
+opens `/ng/index.html`. Any other value stops startup. With static serving on,
+`/ng` and `/ng/` redirect to `/ng/index.html` without the query or
+a login exchange. Missing files return 404. See the
+[update and rollback precautions](../../operations/server-update-and-rollback.md#42-preconditions)
+before changing the setting.
+
+The application setting `:serve_dashboard` defaults to `true` and has no
+environment variable. Setting it to `false` disables both clients and the
+ng file check. The root, shortcuts and client files return 404. Channels,
+APIs and device approval stay
+available ([ADR-0007](../../adr/0007-client-separation-reference-dashboard.md)).
 
 | Resource | Cache-Control |
 |---|---|
-| `/assets/*` | `public, max-age=31536000, immutable` |
-| `/index.html`, `/notification-worker/*` | `no-cache` |
+| `/assets/*`, `/ng/assets/*` | `public, max-age=31536000, immutable` |
+| `/index.html`, `/notification-worker/*`, `/ng/index.html`, `/ng/icon.svg` | `no-cache` |
 | `/icons/*`, `/manifest.webmanifest` | `public` with ETag revalidation (Plug default) |
 | `/device` | `no-store`, independent of the dashboard |
 | `/device-ui/assets/*` | `public` with ETag revalidation, independent of the dashboard |
 | `/favicon.ico`, `/robots.txt` | `public` with ETag revalidation, always served |
 
-`/assets/` is reserved for content-hashed build output. Document queries,
-including `?vsn=`, retain `no-cache`; `/` redirects to `/index.html`. Icons,
-manifest, device assets, favicon and robots retain Plug's version-query behavior: a leading
+Both immutable asset directories are reserved for content-hashed output.
+The `no-cache` entries retain that policy even with `?vsn=`. For dashboard
+icons, manifest, device assets, favicon and robots, a leading
 `?vsn=` uses `public, max-age=31536000, immutable` without an ETag.
 Validators use Plug's existing file size and modification time; `no-cache`
 requires revalidation and permits a 304 when the validator is unchanged.

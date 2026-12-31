@@ -18,7 +18,7 @@ defmodule KaoiroServerWeb.LaunchTicketTest do
     on_exit(fn -> File.rm_rf!(dir) end)
     File.chmod!(dir, 0o700)
 
-    for key <- [:client_tokens, :standalone] do
+    for key <- [:client_tokens, :standalone, :default_client] do
       old = Application.fetch_env(:kaoiro_server, key)
 
       on_exit(fn ->
@@ -64,6 +64,15 @@ defmodule KaoiroServerWeb.LaunchTicketTest do
     refute Map.has_key?(methods, "standalone")
     refused(redeem("missing"))
     assert get_session(get(build_conn(), "/?token=fixture"), "client_token") == "fixture"
+  end
+
+  test "ng root redeems a launch ticket without retaining the query", %{tmp_dir: dir} do
+    Application.put_env(:kaoiro_server, :default_client, :ng)
+    start(dir)
+    conn = redeem(issue(dir))
+    assert redirected_to(conn) == "/ng/index.html"
+    assert get_resp_header(conn, "cache-control") == ["no-store"]
+    assert get_session(conn, "client_token")
   end
 
   test "one fresh browser obtains the admin session", %{tmp_dir: dir} do

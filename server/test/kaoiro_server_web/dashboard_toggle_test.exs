@@ -104,6 +104,9 @@ defmodule KaoiroServerWeb.DashboardToggleTest do
 
   test "found static files retain their cache policy across methods, queries and dashboard gating" do
     for {path, policy, dashboard?} <- [
+          {"/ng/assets/__cache_test__.js", @immutable, true},
+          {"/ng/index.html", "no-cache", true},
+          {"/ng/icon.svg", "no-cache", true},
           {"/assets/__cache_test__.js", @immutable, true},
           {"/assets/__cache_test__.css", @immutable, true},
           {"/assets/__cache_test__.wav", @immutable, true},
@@ -149,6 +152,30 @@ defmodule KaoiroServerWeb.DashboardToggleTest do
 
         Application.put_env(:kaoiro_server, :serve_dashboard, true)
       end
+    end
+  end
+
+  test "ng serves only its public files and has no catch-all route" do
+    for name <- ["build-info.json", "LICENSE", "THIRD-PARTY-NOTICES.txt"] do
+      path = "/ng/" <> name
+      fixture(path, "private")
+      assert get(build_conn(), path).status == 404
+    end
+
+    fixture("/ng/index.html", "client")
+    page = get(build_conn(), "/ng/index.html")
+    assert response(page, 200) == "client"
+    assert [policy] = get_resp_header(get(build_conn(), "/ng"), "content-security-policy")
+    assert get_resp_header(page, "content-security-policy") == [policy]
+
+    for path <- ["/ng/missing", "/ng/assets/__missing__.js"] do
+      assert get(build_conn(), path).status == 404
+    end
+
+    Application.put_env(:kaoiro_server, :serve_dashboard, false)
+
+    for path <- ["/ng", "/ng/"] do
+      assert get(build_conn(), path).status == 404
     end
   end
 

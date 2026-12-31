@@ -12,6 +12,28 @@ defmodule KaoiroServerWeb.RootRedirectTest do
     assert redirected_to(conn, 302) == "/index.html"
   end
 
+  test "ng root exchanges the token and drops the query", %{conn: conn} do
+    original = Application.fetch_env!(:kaoiro_server, :default_client)
+    on_exit(fn -> Application.put_env(:kaoiro_server, :default_client, original) end)
+    Application.put_env(:kaoiro_server, :default_client, :ng)
+    Application.put_env(:kaoiro_server, :client_tokens, "fixture:operator")
+
+    conn = get(conn, "/?token=fixture&client=dashboard")
+    assert redirected_to(conn) == "/ng/index.html"
+    assert get_session(conn, "client_token") == "fixture"
+  end
+
+  test "ng shortcuts discard credentials without exchanging them" do
+    Application.put_env(:kaoiro_server, :client_tokens, "fixture:operator")
+
+    for path <- ["/ng", "/ng/"] do
+      conn = get(build_conn(), path <> "?token=fixture&launch_ticket=unused")
+      assert redirected_to(conn) == "/ng/index.html"
+      refute get_session(conn, "client_token")
+      assert get_resp_header(conn, "set-cookie") == []
+    end
+  end
+
   test "有効な ?token= は session に交換され URL から消える (ADR-0013)", %{conn: conn} do
     Application.put_env(:kaoiro_server, :client_tokens, "tok-op:operator")
 

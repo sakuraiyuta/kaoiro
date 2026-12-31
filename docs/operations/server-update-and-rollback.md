@@ -2,7 +2,7 @@
 title: Server update and rollback
 description: Updating an existing server deployment through the deploy CLI (kaoiro-server-deploy.mjs), preconditions, failure handling, and operational-success verification.
 status: accepted
-last_updated: 2026-12-30
+last_updated: 2027-01-01
 related: [deployment]
 ---
 
@@ -97,6 +97,14 @@ creation origin alone does not prevent that same-backend rollback; unknown or
 mixed current routing does. A failed reset can attempt the previous ID: stop
 and retain the established backend until the failure is resolved.
 
+- **Check the client setting before stopping the server.** For releases
+  that bundle ng, see [client selection](../reference/configuration/server.md#bundled-web-clients)
+  before changing `KAOIRO_DEFAULT_CLIENT`. The deploy CLI's image probe
+  does not pass this setting to the image. A bad selection may surface
+  only after the old server stops. Keep a private copy of `server/.env`
+  before editing it. Rollback checks its hash and requires the exact bytes
+  recorded at update time. Restore that copy first if you changed the file
+  after the update.
 - **Pin the target to a full 40-character SHA.** Do not depend on `git pull`; record
   the SHA in the change log.
 - **Advance both server and runner to the same target.** Advancing one side alone

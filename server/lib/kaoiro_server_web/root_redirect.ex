@@ -2,7 +2,8 @@ defmodule KaoiroServerWeb.RootRedirect do
   @moduledoc """
   Handles `/`: exchanges a shared token (ADR-0013) or a standalone
   launch ticket (ADR-0085) for the httpOnly session cookie and redirects
-  to the dashboard. Returns 404 when static serving is off (ADR-0007).
+  to the configured client. The ng shortcut only redirects.
+  Both return 404 when static serving is off (ADR-0007).
   """
 
   @behaviour Plug
@@ -14,18 +15,25 @@ defmodule KaoiroServerWeb.RootRedirect do
   def init(opts), do: opts
 
   @impl true
-  def call(conn, _opts) do
+  def call(conn, entry) do
     if Application.get_env(:kaoiro_server, :serve_dashboard, true) do
-      conn
-      |> maybe_store_token()
-      |> Phoenix.Controller.redirect(to: "/index.html")
-      |> Plug.Conn.halt()
+      conn |> redirect(entry) |> Plug.Conn.halt()
     else
       conn
       |> Plug.Conn.send_resp(404, "dashboard disabled")
       |> Plug.Conn.halt()
     end
   end
+
+  defp redirect(conn, :root) do
+    client = Application.fetch_env!(:kaoiro_server, :default_client)
+    Phoenix.Controller.redirect(maybe_store_token(conn), to: path(client))
+  end
+
+  defp redirect(conn, :ng), do: Phoenix.Controller.redirect(conn, to: path(:ng))
+
+  def path(:dashboard), do: "/index.html"
+  def path(:ng), do: "/ng/index.html"
 
   # The redirect strips both credentials before serving the SPA. The
   # Vite dev server bypasses this plug and keeps its legacy token path.

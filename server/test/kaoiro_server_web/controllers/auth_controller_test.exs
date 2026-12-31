@@ -262,12 +262,58 @@ defmodule KaoiroServerWeb.AuthControllerTest do
     end
   end
 
-  describe "device login return" do
+  describe "login return" do
     setup do
       configure_nextcloud()
       put_allowlist("nextcloud:ao:operator")
       stub_provider()
       :ok
+    end
+
+    test "the start binds the client independently of the default and callback", %{conn: conn} do
+      original = Application.fetch_env!(:kaoiro_server, :default_client)
+      on_exit(fn -> Application.put_env(:kaoiro_server, :default_client, original) end)
+      Application.put_env(:kaoiro_server, :default_client, :ng)
+
+      for {query, page} <- [
+            {%{}, "/index.html"},
+            {%{client: "dashboard"}, "/index.html"},
+            {%{client: "//other.test"}, "/index.html"},
+            {%{client: "ng"}, "/ng/index.html"},
+            {%{client: "ng", device: "1"}, "/device?resume=1#_"}
+          ] do
+        started = get(conn, "/auth/nextcloud", query)
+        %{params: %{state: state}} = get_session(started, "oauth_session_params")
+        path = "/auth/nextcloud/callback"
+        params = %{code: "c", state: state, client: "dashboard"}
+        result = get(recycle(started), path, params)
+        assert redirected_to(result) == page
+        assert get_session(result, "oauth_identity") == %{provider: "nextcloud", uid: "ao"}
+        refute get_session(result, "oauth_session_params")
+
+        replay = get(recycle(result), path, params)
+        assert redirected_to(replay) == "/ng/index.html?auth_error=invalid_state"
+      end
+    end
+
+    test "ng login errors use the stored target and consume the state", %{conn: conn} do
+      put_allowlist("nextcloud:other:viewer")
+
+      for {params, reason} <- [
+            {%{error: "access_denied"}, "provider_error"},
+            {%{code: "c", state: "wrong"}, "invalid_state"},
+            {%{code: "c"}, "not_allowed"}
+          ] do
+        started = get(conn, "/auth/nextcloud?client=ng")
+        %{params: %{state: state}} = get_session(started, "oauth_session_params")
+
+        failed =
+          get(recycle(started), "/auth/nextcloud/callback", Map.put_new(params, :state, state))
+
+        assert redirected_to(failed) == "/ng/index.html?auth_error=#{reason}"
+        refute get_session(failed, "oauth_identity")
+        refute get_session(failed, "oauth_session_params")
+      end
     end
 
     test "only the start selects a fixed page, without changing the provider callback", %{
@@ -299,6 +345,7 @@ defmodule KaoiroServerWeb.AuthControllerTest do
 
       for {query, page} <- [
             {"", "/index.html?auth_error=provider_error"},
+            {"?client=ng", "/ng/index.html?auth_error=provider_error"},
             {"?device=1", "/device?resume=1&auth_error=provider_error#_"}
           ] do
         first = start_flow(conn)

@@ -23,6 +23,15 @@ end
 config :kaoiro_server, KaoiroServerWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
+default_client =
+  case System.get_env("KAOIRO_DEFAULT_CLIENT") do
+    value when value in [nil, "", "dashboard"] -> :dashboard
+    "ng" -> :ng
+    _ -> raise "KAOIRO_DEFAULT_CLIENT must be dashboard or ng"
+  end
+
+config :kaoiro_server, :default_client, default_client
+
 # Persona pack ingest directory (ADR-0029, phase-10). Server scans it
 # for `*.zip` packs and rebuilds the manifest on every filesystem
 # change. READ-ONLY as of ADR-0046: extraction goes to

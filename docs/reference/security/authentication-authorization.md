@@ -1,7 +1,7 @@
 ---
 title: Authentication and authorization
 status: accepted
-last_updated: 2026-12-29
+last_updated: 2027-01-01
 ---
 
 # Authentication and authorization
@@ -372,16 +372,19 @@ neither shared-token validation nor the role of an existing session.
   Nextcloud uses a custom `Assent.Strategy.OAuth2.Base` strategy
   (`KaoiroServer.OAuth.Nextcloud`, identity from OCS
   `/ocs/v2.php/cloud/user`, with `OCS-APIRequest: true` required).
-- Route: `GET /auth/:provider` (302; store OAuth2 `state` in the session and bind
-  it to the provider) → `GET /auth/:provider/callback` (validate state → normalize
-  identity → check allowlist → `put_session` → 302 `/index.html`). An unconfigured
-  provider returns 404; failures return
-  `302 /index.html?auth_error={provider_error|not_allowed|invalid_state}`.
-  Starting at `/auth/:provider?device=1` binds the return page to the
-  same session as the state. The callback ignores return parameters and
-  redirects to `/device?resume=1#_`, with any `auth_error` before the
-  fragment. Provider registration stays the same. Without a pending login
-  and with the dashboard off, it returns to `/device?auth_error=invalid_state#_`.
+- `GET /auth/:provider` redirects to the provider and saves the fixed
+  return page with the single-use, provider-bound OAuth2 `state` in the
+  session. `device=1` takes precedence and selects `/device?resume=1#_`.
+  Otherwise `client=ng` selects `/ng/index.html`. Missing or unknown client
+  values select `/index.html`, even when the default client is ng.
+- `GET /auth/:provider/callback` ignores return parameters. It checks
+  state, normalizes the identity, checks the allowlist, stores the identity
+  on success and redirects to the saved page. Failures add `auth_error`
+  (`provider_error`, `not_allowed` or `invalid_state`) before any fragment.
+  An unconfigured provider returns 404. Provider registration is unchanged.
+  Without a pending login, the callback returns `invalid_state` to the
+  [configured default client](../configuration/server.md#bundled-web-clients)
+  or, with static serving off, to `/device?auth_error=invalid_state#_`.
   Only a successful start replaces a pending login. Opening the dashboard
   or `/device` in another tab while logged out can also clear the session.
   If this happens, start again in the original tab.
@@ -544,7 +547,24 @@ In production, the origin check of the WebSockets allows the server's own origin
 no such check. It covers `/client`, `/runner` and `/wrapper` alike: a listed page
 can open any of them, but joining as a runner or a wrapper still needs that token.
 `EndpointTest` pins the three sockets, because a new one would inherit the list.
-The dashboard's CSP uses the server's own origins only.
+
+## Bundled client content security policy
+
+Both clients use the server's own origins for `connect-src`. The server
+permits `'self'` and the WebSocket origin for the matching configured
+origin. Trusted web origins do not expand this list. The clients share
+one browser origin and session. Different policies do not isolate them.
+
+For `/ng` and paths under `/ng/`, the server sends the following CSP
+with `<connect>` set as above. The bundled page must omit a CSP meta tag.
+
+```text
+default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src <connect>; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+```
+
+The dashboard and `/device` retain their existing policy. Unlike the
+separate-origin ng deployment, this server does not set
+`Cross-Origin-Opener-Policy` or `Permissions-Policy`.
 
 ## Two wrapper token paths
 

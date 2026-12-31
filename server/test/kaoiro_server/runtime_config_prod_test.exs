@@ -43,6 +43,38 @@ defmodule KaoiroServer.RuntimeConfigProdTest do
     end
   end
 
+  test "KAOIRO_DEFAULT_CLIENT accepts only dashboard and ng, with a blank default" do
+    name = "KAOIRO_DEFAULT_CLIENT"
+    previous = System.get_env(name)
+
+    on_exit(fn ->
+      if previous, do: System.put_env(name, previous), else: System.delete_env(name)
+    end)
+
+    System.put_env("SECRET_KEY_BASE", @valid_secret)
+    System.put_env("PHX_HOST", "example.org")
+
+    for {value, expected} <- [
+          {nil, :dashboard},
+          {"", :dashboard},
+          {"dashboard", :dashboard},
+          {"ng", :ng}
+        ] do
+      if value, do: System.put_env(name, value), else: System.delete_env(name)
+
+      assert Config.Reader.read!(@runtime_exs, env: :prod)[:kaoiro_server][:default_client] ==
+               expected
+    end
+
+    for value <- ["NG", " ng", "other"] do
+      System.put_env(name, value)
+
+      assert_raise RuntimeError, ~r/KAOIRO_DEFAULT_CLIENT must be dashboard or ng/, fn ->
+        Config.Reader.read!(@runtime_exs, env: :prod)
+      end
+    end
+  end
+
   test "a blank VAPID key path leaves Web Push disabled" do
     env = "KAOIRO_PUSH_VAPID_KEY_PATH"
     previous = System.get_env(env)
