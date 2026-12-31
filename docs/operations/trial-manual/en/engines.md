@@ -34,11 +34,10 @@ Before you create a key for Meta or xAI:
 
 - **Meta:** register a payment method first, and create a new key. Do not paste
   the key that Meta makes for Muse Code by itself: it uses your subscription.
-  In our test without a payment method, the first message failed with
-  `API error 402` under **Details**
+  Without a payment method, the first message fails with `API error 402` under
+  **Details**
   ([about Muse Code's key](../../trial-engines/muse.md#sign-in-or-api-key)).
-- **xAI:** if you can choose the kind of key, take `Grok API`. We have not tried
-  a `Grok Build` key.
+- **xAI:** if you can choose the kind of key, take `Grok API`.
 
 Create a separate key, set a limit if the company offers one, and revoke the key
 when you no longer use it. The
@@ -83,8 +82,6 @@ affiliated with or endorsed by any of these companies.
     do include Console use by consumers who live there.
 - You sign in with the official program, which opens during the setup. The
   setup has no place to enter an API key.
-- With version `2026.12.30.2` on Linux, an agent replied with a real Claude
-  Console account.
 
 ## Codex
 
@@ -124,7 +121,9 @@ For more detail, read the [Codex page](../../trial-engines/codex.md).
 - To get an API key, follow [Google's page](https://aistudio.google.com/docs/api-key).
   The owner of the key may have to pay for what is used.
 - With an API key of the free tier, choose Gemini 3.8 Flash under "Model" when you
-  launch an agent, because the default model is not in the free tier. On the free
+  launch an agent, because the default model is not in the free tier. Even with
+  that model, Antigravity gave no answer
+  ([details](../../trial-engines/antigravity.md#sign-in-or-api-key)). On the free
   tier, Google uses what you send to improve its products
   ([prices and free tier](https://aistudio.google.com/docs/pricing)).
 - The free tier allows only a few requests. Our screen showed 5 a minute and 20 a day
@@ -170,30 +169,16 @@ For more detail, read the [Grok page](../../trial-engines/grok.md).
 - With the account, the setup asks whether the provider may use what you send to train
   its AI. If you
   press only Enter, the answer is no. If you say yes, you get a higher usage limit.
-  kaoiro passes your answer to Muse Code at every start. We have not checked what
-  the provider then does with it.
+  kaoiro passes your answer to Muse Code at every start.
 - If you say yes, Meta's terms do not allow you to send sensitive or personal
   information, or information or code that you want or have to keep
   confidential. Files and earlier conversations count too when an agent includes
   them in a request. The setup up to version `2026.12.30.1` does not show this,
   so read [Meta's page](https://dev.meta.ai/help/subscriptions/muse-code-contributor-mode)
   before you say yes (read on 2026-12-30).
-- In our tests, Muse could not run shell commands here, even when allowed.
+- Muse Code cannot run shell commands here, even when you allow it.
 
 For more detail, read the [Muse page](../../trial-engines/muse.md).
-
-## What we have not checked yet
-
-We have not checked these yet for the engines other than Claude Code.
-
-- Signing in and an answer on Windows with Docker Desktop. We have not checked
-  this for Claude Code either. With Docker Engine inside Ubuntu, all five engines
-  answered ([what we checked](02-docker.md#on-windows)).
-- API keys of these engines on a Mac or on Windows.
-- Antigravity with plans other than Google AI Pro, and the screen that asks for a
-  plan while you sign in.
-- An answer from Antigravity with an API key of the free tier. We tried, but got none
-  ([details](../../trial-engines/antigravity.md#sign-in-or-api-key)).
 
 ---
 

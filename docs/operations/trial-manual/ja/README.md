@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 ---
 
 # kaoiro お試し版マニュアル
@@ -11,7 +11,6 @@ English: [kaoiro trial manual](../en/README.md)
 知らない言葉は、最初に出たところで説明します。
 
 対象: `trial-v2026.12.18.1` より後の版 (バージョン。この版までは Claude Code だけが使え、画面は英語です)。
-確かめた日: 2026-12-22。
 
 ## kaoiro でできること
 

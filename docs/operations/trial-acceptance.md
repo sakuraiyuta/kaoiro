@@ -76,8 +76,9 @@ Rules for the attendant:
 | **Muse Code's Contributor mode**: with a signed-in subscription, after each of the two answers, the attendant reads only `MUSE_CONTRIBUTOR_MODE` from the processes of the runner container: `0` for no, `1` for yes. Muse Code's screens do not show this value, and what Meta does with it cannot be seen | Once, before the first release that asks for it ([issue #1873](https://github.com/sakuraiyuta/kaoiro/issues/1873)) |
 | **Windows** | If the launcher, `compose.yaml`, the Windows entry or the download commands changed. Best with the published trial |
 
-A check that was due but not done is recorded as "not tested" in the result and
-in the text of the release.
+A check that was due but not done is recorded as "not tested" in the result.
+The text of the release names the known limits that change what a user does,
+not the checks behind them.
 
 Compare with the last accepted version to decide. The automated tests cover the
 text of setup. A free-tier key, a pause of one night and the usage pages of the

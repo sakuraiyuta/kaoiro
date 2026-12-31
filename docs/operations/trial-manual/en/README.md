@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-23
+last_updated: 2026-12-31
 ---
 
 # kaoiro trial manual
@@ -11,7 +11,7 @@ You do not need to know much about computers. Follow "Next" from page to page.
 New words are explained where they first appear.
 
 Covers: versions after `trial-v2026.12.18.1` (up to that version, only Claude
-Code works and the screens are in English only). Checked on 2026-12-22.
+Code works and the screens are in English only).
 
 ## What kaoiro does
 
