@@ -1,0 +1,25 @@
+{
+ "child": "cmd.exe",
+ "arguments": "/c \"\"%USERPROFILE%\\kaoiro-trial\\kaoiro-trial-windows.cmd\" remove\"",
+ "codepage": 932,
+ "abort": [],
+ "steps": [
+  {
+   "name": "question",
+   "wait": "続けるにはremoveと入力してください:",
+   "type": "no\r",
+   "limit": 120
+  },
+  {
+   "name": "cancelled",
+   "wait": "何も消していません。お試し版を消すときは、同じコマンドを",
+   "limit": 60
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "code": 78,
+   "limit": 30
+  }
+ ]
+}

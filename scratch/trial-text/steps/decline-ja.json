@@ -1,0 +1,31 @@
+{
+ "child": "cmd.exe",
+ "arguments": "/c \"\"%USERPROFILE%\\kaoiro-trial\\kaoiro-trial-windows.cmd\"\"",
+ "codepage": 932,
+ "abort": [],
+ "steps": [
+  {
+   "name": "folder",
+   "wait": "共有フォルダ[/home/",
+   "type": "\r",
+   "limit": 90
+  },
+  {
+   "name": "notice",
+   "wait": "同意して進みますか?",
+   "type": "n\r",
+   "limit": 600
+  },
+  {
+   "name": "pause",
+   "wait": "Pressanykeytocontinue",
+   "type": "\r",
+   "limit": 60
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 30
+  }
+ ]
+}

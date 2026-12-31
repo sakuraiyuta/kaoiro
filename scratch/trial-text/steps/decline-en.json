@@ -1,0 +1,31 @@
+{
+ "child": "cmd.exe",
+ "arguments": "/c \"\"%USERPROFILE%\\kaoiro-trial\\kaoiro-trial-windows.cmd\"\"",
+ "codepage": 437,
+ "abort": [],
+ "steps": [
+  {
+   "name": "folder",
+   "wait": "Sharedfolder[/home/",
+   "type": "\r",
+   "limit": 90
+  },
+  {
+   "name": "notice",
+   "wait": "Doyouacceptandcontinue?",
+   "type": "n\r",
+   "limit": 600
+  },
+  {
+   "name": "pause",
+   "wait": "Pressanykeytocontinue",
+   "type": "\r",
+   "limit": 60
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 30
+  }
+ ]
+}

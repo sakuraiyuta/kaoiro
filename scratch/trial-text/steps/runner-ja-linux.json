@@ -1,0 +1,47 @@
+{
+ "child": "powershell.exe",
+ "arguments": "-NoLogo -NoProfile",
+ "codepage": 932,
+ "abort": [],
+ "steps": [
+  {
+   "name": "open",
+   "wait": "%USERPROFILE%>",
+   "type": "cd ~/kaoiro-trial\r",
+   "limit": 60
+  },
+  {
+   "name": "wsl",
+   "wait": "kaoiro-trial>",
+   "type": "wsl\r"
+  },
+  {
+   "name": "start",
+   "wait": "kaoiro-trial$",
+   "type": "KAOIRO_LANG=ja sh ./kaoiro-trial\r",
+   "limit": 60
+  },
+  {
+   "name": "message",
+   "wait": "お試し版のrunnerが登録されませんでした。",
+   "limit": 300
+  },
+  {
+   "name": "prompt",
+   "wait": "kaoiro-trial$",
+   "type": "exit\r",
+   "limit": 60,
+   "snap": "message"
+  },
+  {
+   "name": "leave",
+   "wait": "kaoiro-trial>",
+   "type": "exit\r"
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 30
+  }
+ ]
+}

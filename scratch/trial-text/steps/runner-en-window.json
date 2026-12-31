@@ -1,0 +1,33 @@
+{
+ "child": "cmd.exe",
+ "arguments": "/c \"\"%USERPROFILE%\\kaoiro-trial\\kaoiro-trial-windows.cmd\"\"",
+ "codepage": 437,
+ "abort": [
+  "Sharedfolder[/home/",
+  "Doyouacceptandcontinue?"
+ ],
+ "steps": [
+  {
+   "name": "message",
+   "wait": "Trialrunnerdidnotregister.",
+   "limit": 300
+  },
+  {
+   "name": "pause",
+   "wait": "Pressanykeytocontinue",
+   "limit": 60
+  },
+  {
+   "name": "hold",
+   "type": "\r",
+   "hold": 20,
+   "snap": "message"
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "code": 69,
+   "limit": 30
+  }
+ ]
+}

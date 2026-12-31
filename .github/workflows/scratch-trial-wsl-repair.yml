@@ -1,4 +1,4 @@
-# Throwaway check of the published trial in WSL. This branch is never merged.
+# Throwaway check of the trial's texts in WSL. This branch is never merged.
 name: Scratch check in WSL
 
 on:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: scratch-trial-wsl-public
+  group: scratch-trial-wsl-text-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [main]
+        part: [env, engines, runner, remove]
     name: WSL ${{ matrix.part }}
     runs-on: windows-2025
     timeout-minutes: 45
@@ -28,13 +28,19 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Follow the guide
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: 91ff1d17ba453a20c6704b112b64a06f4fdf2491
+          path: product
+          sparse-checkout: standalone
+      - name: Try it
         shell: powershell
         env:
           PART: ${{ matrix.part }}
         run: >
           powershell -NoProfile -ExecutionPolicy Bypass
-          -File scratch\trial-public\run.ps1 $env:PART
+          -File scratch\trial-text\run.ps1 $env:PART
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

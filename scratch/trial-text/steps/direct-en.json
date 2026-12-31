@@ -1,0 +1,25 @@
+{
+ "child": "cmd.exe",
+ "arguments": "/c \"\"%USERPROFILE%\\kaoiro-trial\\kaoiro-trial-windows.cmd\" remove\"",
+ "codepage": 437,
+ "abort": [],
+ "steps": [
+  {
+   "name": "question",
+   "wait": "Type\"remove\"tocontinue:",
+   "type": "no\r",
+   "limit": 120
+  },
+  {
+   "name": "cancelled",
+   "wait": "Nothingwasremoved.Toremovethetrial,",
+   "limit": 60
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "code": 78,
+   "limit": 30
+  }
+ ]
+}
