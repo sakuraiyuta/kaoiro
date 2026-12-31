@@ -90,6 +90,7 @@ production run records outside the repository.
 
 | Release | Date | Previous | Highlights |
 |---|---|---|---|
+| [v2026.12.31.2](v2026.12.31.2.md) | 2026-12-31 | v2026.12.31.1 | No change for regular installations. Published to build a standalone trial candidate, whose setup shows who the terms of a Claude Console account and of an OpenAI, xAI or Meta API key are for. |
 | [v2026.12.31.1](v2026.12.31.1.md) | 2026-12-31 | v2026.12.30.1 | Assignment and stage tables in state sheets, easier-to-read sheets, connections that survive invalid Unicode text, Mint 1.12.2 and working document links in new release notes. |
 | [v2026.12.30.2](v2026.12.30.2.md) | 2026-12-30 | v2026.12.30.1 | No change for regular installations. Published to build a standalone trial candidate, whose setup shows the providers' conditions before Muse Code's Contributor mode and a Gemini API key. |
 | [v2026.12.30.1](v2026.12.30.1.md) | 2026-12-30 | v2026.12.29.1 | Codex 0.180.0 (native change), Claude Code 2.1.358, permission answers bound to the request shown, AI agent labels, milestone guidance in the footer and reasons when Grok is refused. |
