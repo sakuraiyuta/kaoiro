@@ -107,16 +107,16 @@ defmodule KaoiroServerWeb.Endpoint do
     only: ~w(manifest.webmanifest icons)
 
   plug KaoiroServerWeb.DashboardStatic,
-    at: "/ng",
-    from: {:kaoiro_server, "priv/static/ng"},
+    at: "/web",
+    from: {:kaoiro_server, "priv/static/web"},
     gzip: not code_reloading?,
     only: ~w(assets),
     cache_control_for_etags: "public, max-age=31536000, immutable",
     cache_control_for_vsn_requests: "public, max-age=31536000, immutable"
 
   plug KaoiroServerWeb.DashboardStatic,
-    at: "/ng",
-    from: {:kaoiro_server, "priv/static/ng"},
+    at: "/web",
+    from: {:kaoiro_server, "priv/static/web"},
     gzip: not code_reloading?,
     only: ~w(index.html icon.svg),
     cache_control_for_etags: "no-cache",

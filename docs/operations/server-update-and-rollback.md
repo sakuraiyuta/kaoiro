@@ -100,7 +100,8 @@ and retain the established backend until the failure is resolved.
 - **Switch clients only after the update succeeds.** Leave
   `KAOIRO_DEFAULT_CLIENT` unchanged during the update. Rollback starts
   the old image with the settings recorded at update time. An image
-  that recognizes this setting but lacks ng cannot start with `ng`.
+  that supports this setting but lacks kaoiro-client.web cannot start
+  with `web`.
   Follow [client selection](../reference/configuration/server.md#bundled-web-clients)
   as a separate step. Keep a private copy of `server/.env`
   before editing it. Rollback checks its hash and requires the exact bytes

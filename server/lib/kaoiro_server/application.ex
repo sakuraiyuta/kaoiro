@@ -213,10 +213,10 @@ defmodule KaoiroServer.Application do
   @doc false
   def verify_default_client!(static_root) do
     if Application.fetch_env!(:kaoiro_server, :serve_dashboard) and
-         Application.fetch_env!(:kaoiro_server, :default_client) == :ng and
-         not File.regular?(Path.join(static_root, "ng/index.html")) do
-      raise "KAOIRO_DEFAULT_CLIENT=ng requires priv/static/ng/index.html. " <>
-              "Unset KAOIRO_DEFAULT_CLIENT or use a release that bundles ng."
+         Application.fetch_env!(:kaoiro_server, :default_client) == :web and
+         not File.regular?(Path.join(static_root, "web/index.html")) do
+      raise "KAOIRO_DEFAULT_CLIENT=web requires priv/static/web/index.html. " <>
+              "Unset KAOIRO_DEFAULT_CLIENT or install a build with kaoiro-client.web."
     end
 
     :ok

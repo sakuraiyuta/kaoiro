@@ -66,11 +66,11 @@ defmodule KaoiroServerWeb.LaunchTicketTest do
     assert get_session(get(build_conn(), "/?token=fixture"), "client_token") == "fixture"
   end
 
-  test "ng root redeems a launch ticket without retaining the query", %{tmp_dir: dir} do
-    Application.put_env(:kaoiro_server, :default_client, :ng)
+  test "web selection redeems a launch ticket and drops the query", %{tmp_dir: dir} do
+    Application.put_env(:kaoiro_server, :default_client, :web)
     start(dir)
     conn = redeem(issue(dir))
-    assert redirected_to(conn) == "/ng/index.html"
+    assert redirected_to(conn) == "/web/index.html"
     assert get_resp_header(conn, "cache-control") == ["no-store"]
     assert get_session(conn, "client_token")
   end

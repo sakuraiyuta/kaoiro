@@ -26,8 +26,8 @@ config :kaoiro_server, KaoiroServerWeb.Endpoint,
 default_client =
   case System.get_env("KAOIRO_DEFAULT_CLIENT") do
     value when value in [nil, "", "dashboard"] -> :dashboard
-    "ng" -> :ng
-    _ -> raise "KAOIRO_DEFAULT_CLIENT must be dashboard or ng"
+    "web" -> :web
+    _ -> raise "KAOIRO_DEFAULT_CLIENT must be dashboard or web"
   end
 
 config :kaoiro_server, :default_client, default_client

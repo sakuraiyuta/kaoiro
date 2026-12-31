@@ -101,7 +101,7 @@ defmodule KaoiroServerWeb.SecurityHeaders do
     policy(conn.path_info, Enum.join(connect, " "))
   end
 
-  defp policy(["ng" | _], connect) do
+  defp policy(["web" | _], connect) do
     Enum.join(
       [
         "default-src 'none'",

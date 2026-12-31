@@ -375,8 +375,8 @@ neither shared-token validation nor the role of an existing session.
 - `GET /auth/:provider` redirects to the provider and saves the fixed
   return page with the single-use, provider-bound OAuth2 `state` in the
   session. `device=1` takes precedence and selects `/device?resume=1#_`.
-  Otherwise `client=ng` selects `/ng/index.html`. Missing or unknown client
-  values select `/index.html`, even when the default client is ng.
+  Otherwise `client=web` selects `/web/index.html`. Missing or unknown client
+  values select `/index.html` even with `KAOIRO_DEFAULT_CLIENT=web`.
 - `GET /auth/:provider/callback` ignores return parameters. It checks
   state, normalizes the identity, checks the allowlist, stores the identity
   on success and redirects to the saved page. Failures add `auth_error`
@@ -555,7 +555,7 @@ permits `'self'` and the WebSocket origin for the matching configured
 origin. Trusted web origins do not expand this list. The clients share
 one browser origin and session. Different policies do not isolate them.
 
-For `/ng` and paths under `/ng/`, the server sends the following CSP
+For `/web` and paths under `/web/`, the server sends the following CSP
 with `<connect>` set as above. The bundled page must omit a CSP meta tag.
 
 ```text
@@ -563,7 +563,7 @@ default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; c
 ```
 
 The dashboard and `/device` retain their existing policy. Unlike the
-separate-origin ng deployment, this server does not set
+separate-origin kaoiro-client.web deployment, this server does not set
 `Cross-Origin-Opener-Policy` or `Permissions-Policy`.
 
 ## Two wrapper token paths

@@ -31,8 +31,8 @@ defmodule KaoiroServerWeb.SecurityHeadersTest do
     end
   end
 
-  test "only the ng path segment gets the ng content policy" do
-    ng =
+  test "only the /web path segment gets the kaoiro-client.web policy" do
+    web =
       "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; " <>
         "connect-src 'self' ws://localhost:4000; base-uri 'none'; " <>
         "form-action 'none'; frame-ancestors 'none'"
@@ -42,11 +42,11 @@ defmodule KaoiroServerWeb.SecurityHeadersTest do
         "img-src 'self'; font-src 'self'; connect-src 'self' ws://localhost:4000; " <>
         "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
-    for path <- ["/ng", "/ng/", "/ng/index.html", "/ng/assets/app.js"] do
-      assert get_resp_header(get(build_conn(), path), "content-security-policy") == [ng]
+    for path <- ["/web", "/web/", "/web/index.html", "/web/assets/app.js"] do
+      assert get_resp_header(get(build_conn(), path), "content-security-policy") == [web]
     end
 
-    for path <- ["/ng-other", "/index.html", "/device"] do
+    for path <- ["/web-other", "/index.html", "/device"] do
       assert get_resp_header(get(build_conn(), path), "content-security-policy") == [dashboard]
     end
   end

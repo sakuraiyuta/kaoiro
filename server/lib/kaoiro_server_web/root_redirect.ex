@@ -2,7 +2,7 @@ defmodule KaoiroServerWeb.RootRedirect do
   @moduledoc """
   Handles `/`: exchanges a shared token (ADR-0013) or a standalone
   launch ticket (ADR-0085) for the httpOnly session cookie and redirects
-  to the configured client. The ng shortcut only redirects.
+  to the configured client. The /web shortcut only redirects.
   Both return 404 when static serving is off (ADR-0007).
   """
 
@@ -30,10 +30,10 @@ defmodule KaoiroServerWeb.RootRedirect do
     Phoenix.Controller.redirect(maybe_store_token(conn), to: path(client))
   end
 
-  defp redirect(conn, :ng), do: Phoenix.Controller.redirect(conn, to: path(:ng))
+  defp redirect(conn, :web), do: Phoenix.Controller.redirect(conn, to: path(:web))
 
   def path(:dashboard), do: "/index.html"
-  def path(:ng), do: "/ng/index.html"
+  def path(:web), do: "/web/index.html"
 
   # The redirect strips both credentials before serving the SPA. The
   # Vite dev server bypasses this plug and keeps its legacy token path.

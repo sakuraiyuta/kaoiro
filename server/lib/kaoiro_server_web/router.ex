@@ -79,7 +79,7 @@ defmodule KaoiroServerWeb.Router do
     pipe_through :browser
 
     get "/", KaoiroServerWeb.RootRedirect, :root
-    get "/ng", KaoiroServerWeb.RootRedirect, :ng
+    get "/web", KaoiroServerWeb.RootRedirect, :web
     post "/session/new", KaoiroServerWeb.SessionController, :create
     get "/session/auth-methods", KaoiroServerWeb.SessionController, :auth_methods
     delete "/session", KaoiroServerWeb.SessionController, :delete

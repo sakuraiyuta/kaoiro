@@ -43,7 +43,7 @@ defmodule KaoiroServer.RuntimeConfigProdTest do
     end
   end
 
-  test "KAOIRO_DEFAULT_CLIENT accepts only dashboard and ng, with a blank default" do
+  test "KAOIRO_DEFAULT_CLIENT accepts only dashboard and web, with a blank default" do
     name = "KAOIRO_DEFAULT_CLIENT"
     previous = System.get_env(name)
 
@@ -58,7 +58,7 @@ defmodule KaoiroServer.RuntimeConfigProdTest do
           {nil, :dashboard},
           {"", :dashboard},
           {"dashboard", :dashboard},
-          {"ng", :ng}
+          {"web", :web}
         ] do
       if value, do: System.put_env(name, value), else: System.delete_env(name)
 
@@ -66,10 +66,10 @@ defmodule KaoiroServer.RuntimeConfigProdTest do
                expected
     end
 
-    for value <- ["NG", " ng", "other"] do
+    for value <- ["WEB", " web", "other"] do
       System.put_env(name, value)
 
-      assert_raise RuntimeError, ~r/KAOIRO_DEFAULT_CLIENT must be dashboard or ng/, fn ->
+      assert_raise RuntimeError, ~r/KAOIRO_DEFAULT_CLIENT must be dashboard or web/, fn ->
         Config.Reader.read!(@runtime_exs, env: :prod)
       end
     end

@@ -12,22 +12,22 @@ defmodule KaoiroServer.ApplicationTest do
     end)
   end
 
-  if File.regular?(Application.app_dir(:kaoiro_server, "priv/static/ng/index.html")) do
-    @tag skip: "The local ng build supplies the entry this startup test requires to be absent"
+  if File.regular?(Application.app_dir(:kaoiro_server, "priv/static/web/index.html")) do
+    @tag skip: "The local kaoiro-client.web build includes the entry under test"
   end
 
-  test "start/2 refuses to start without the selected ng entry" do
+  test "start/2 refuses to start without the selected /web entry" do
     original = Application.fetch_env!(:kaoiro_server, :default_client)
     on_exit(fn -> Application.put_env(:kaoiro_server, :default_client, original) end)
-    Application.put_env(:kaoiro_server, :default_client, :ng)
+    Application.put_env(:kaoiro_server, :default_client, :web)
 
-    assert_raise RuntimeError, ~r/KAOIRO_DEFAULT_CLIENT=ng requires/, fn ->
+    assert_raise RuntimeError, ~r/KAOIRO_DEFAULT_CLIENT=web requires/, fn ->
       KaoiroServer.Application.start(:normal, [])
     end
   end
 
   @tag :tmp_dir
-  test "startup requires a regular ng entry only when selected and served", %{tmp_dir: dir} do
+  test "startup requires a regular /web entry only when selected and served", %{tmp_dir: dir} do
     for key <- [:default_client, :serve_dashboard] do
       original = Application.fetch_env!(:kaoiro_server, key)
       on_exit(fn -> Application.put_env(:kaoiro_server, key, original) end)
@@ -37,18 +37,18 @@ defmodule KaoiroServer.ApplicationTest do
     Application.put_env(:kaoiro_server, :default_client, :dashboard)
     assert :ok = KaoiroServer.Application.verify_default_client!(dir)
 
-    Application.put_env(:kaoiro_server, :default_client, :ng)
+    Application.put_env(:kaoiro_server, :default_client, :web)
     Application.put_env(:kaoiro_server, :serve_dashboard, false)
     assert :ok = KaoiroServer.Application.verify_default_client!(dir)
 
     Application.put_env(:kaoiro_server, :serve_dashboard, true)
-    entry = Path.join(dir, "ng/index.html")
+    entry = Path.join(dir, "web/index.html")
 
     File.mkdir_p!(entry)
 
     for root <- [dir, Path.join(dir, "missing")] do
       assert_raise RuntimeError,
-                   ~r|KAOIRO_DEFAULT_CLIENT=ng requires priv/static/ng/index.html|,
+                   ~r|KAOIRO_DEFAULT_CLIENT=web requires priv/static/web/index.html|,
                    fn ->
                      KaoiroServer.Application.verify_default_client!(root)
                    end

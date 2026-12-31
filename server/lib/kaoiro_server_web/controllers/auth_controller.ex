@@ -38,7 +38,7 @@ defmodule KaoiroServerWeb.AuthController do
   end
 
   defp login_target(%{"device" => "1"}), do: :device
-  defp login_target(%{"client" => "ng"}), do: :ng
+  defp login_target(%{"client" => "web"}), do: :web
   defp login_target(_), do: :dashboard
 
   def callback(conn, %{"provider" => provider} = params) do
@@ -56,7 +56,7 @@ defmodule KaoiroServerWeb.AuthController do
   end
 
   defp return_target(%{target: :device}), do: :device
-  defp return_target(%{target: :ng}), do: :ng
+  defp return_target(%{target: :web}), do: :web
 
   defp return_target(nil) do
     if Application.get_env(:kaoiro_server, :serve_dashboard, true),
