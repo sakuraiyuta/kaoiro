@@ -370,12 +370,21 @@ dependency on `@kaoiro/protocol` (ADR-0007).
 
 ## Session enumeration
 
-For an existing agent, send its `host_id` and `agent_id`. The server uses
-the engine recorded in SessionPointers, even with an explicit `cwd`. A
-different host or engine returns `engine_not_supported`. The host must
-support the recorded engine. For a pointer that predates engine selection,
-only `claude-code` matches. If the client omits it, the server leaves the
-engine absent so the runner applies the same default as on resume.
+The relay always includes `cwd` and keeps `agent_id` only for detail requests.
+For an existing agent, send its `host_id` and `agent_id`. The server uses the
+engine recorded in SessionPointers even with an explicit `cwd`. A different
+host or engine returns `engine_not_supported`, as does a non-empty host
+capability list that omits the recorded engine. A live switch of a bundled
+engine can still work after the list shrinks because it skips this check.
+
+Older runners report no capabilities. With an empty list, only a detail
+request with a saved bundled engine can bypass the check for a named engine.
+It still applies to external engines, launch-dialog lists, spawn, restore
+and disconnected resume.
+
+For a pointer without a recorded engine, only `claude-code` matches. If the
+client also omits the engine, the server skips the capability check and
+leaves the engine absent for the runner to default to Claude Code, as on resume.
 
 An explicit `cwd` takes precedence over the saved directory. Without a
 pointer, an explicit directory works like a launch request, using the
