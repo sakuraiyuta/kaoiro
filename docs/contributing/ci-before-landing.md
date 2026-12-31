@@ -2,7 +2,7 @@
 title: CI before landing on develop
 description: Run and record CI on the exact candidate before a director lands it on develop.
 status: accepted
-last_updated: 2026-12-16
+last_updated: 2027-01-01
 ---
 
 # CI before landing on develop
@@ -65,7 +65,10 @@ and checks the explicit exceptions in
 `scripts/test-isolation/node-ci-exceptions.mjs`. Reviewers verify that each
 exception issue remains open and relevant; CI cannot verify tracker state.
 The separate `python-tests` job installs the runner's unpinned `python3-pil`
-package and runs every `scripts/test/*.test.py` file serially with `python3`.
+package and runs every `scripts/test/*.test.py` file with `python3`.
+It runs `standalone-launcher.test.py` alongside a serial loop over the
+remaining files. The job waits for both, prints the launcher log and exit
+status last, and fails if any file fails. The job limit is 20 minutes.
 These Python tests run outside the Node isolation guard and must keep external
 access hermetic through their own fixtures and fakes.
 

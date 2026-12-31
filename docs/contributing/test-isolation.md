@@ -2,7 +2,7 @@
 title: Test isolation
 description: What a test may not reach on the host, how the shared isolation guard enforces it, and how to add a suite or an opt-in native probe.
 status: accepted
-last_updated: 2026-12-16
+last_updated: 2027-01-01
 related: [runner-development]
 ---
 
@@ -124,7 +124,8 @@ git fetch --no-tags --depth=1 origin "$(cat server/deploy/test-support/previous-
 ```
 
 This block shows the Node steps from `test-isolation` and `test-isolation-node`
-in one run, and the Python test loop from `python-tests`. Without `--lane` the
+in one run, then runs the same Python files as `python-tests` in serial
+order for local use. Without `--lane` the
 Node runner runs every canonical entry; CI runs it once per lane with
 `--lane recovery-property`, `--lane recovery-property-2`, `--lane pre-gate-real` and `--lane rest`. Local runs of `generate-icons.test.py` require Pillow
 major version 10. The checker prints each problem on stderr and one JSON line,
@@ -147,7 +148,10 @@ as real passing tests. Retaining its obsolete exception fails with
 
 The separate `python-tests` job installs the runner's unpinned
 `python3-pil` package on `ubuntu-24.04`, then runs every
-`scripts/test/*.test.py` file serially with `python3`. Each Python test runs
+`scripts/test/*.test.py` file with `python3`. It runs
+`standalone-launcher.test.py` in parallel with a serial loop over all
+other files. Each file must be able to run alongside the launcher.
+The job waits for both and fails if any file fails. Each Python test runs
 outside the Node isolation guard and must keep external access hermetic through
 its own fixtures, fakes, and loopback services. The icon generator test calls
 `/usr/bin/python3` directly.
