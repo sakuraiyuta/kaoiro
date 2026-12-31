@@ -8329,6 +8329,48 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       end
     end
 
+    test "only saved bundled engines can be listed without capabilities" do
+      host = "enum-legacy"
+      other = "enum-legacy-other"
+      register_host(host)
+      @endpoint.subscribe("runner:" <> host)
+      @endpoint.subscribe("runner:" <> other)
+      operator = join_as(:operator)
+      start = Map.put(launch(host, "codex"), "version", "0")
+      id = start_launch(operator, start)
+      detail = %{"version" => "0", "host_id" => host, "agent_id" => id}
+
+      register_host(host, capabilities: [])
+      register_host(other, capabilities: [])
+
+      for request <- [detail, Map.put(detail, "engine", "codex")] do
+        assert_reply push(operator, "enumerate_sessions", request), :ok
+        assert_broadcast "enumerate_sessions", %{"agent_id" => ^id, "engine" => "codex"}
+      end
+
+      external = host <> ".external"
+      SessionPointers.record(external, nil, start["cwd"], "sample-engine")
+      assert %{engine: "sample-engine"} = SessionPointers.get(external)
+      launch_list = Map.delete(start, "persona")
+      agent = Map.delete(detail, "host_id")
+
+      for {event, request} <- [
+            {"spawn", start},
+            {"restore", agent},
+            {"resume_session", Map.put(agent, "session_id", "selected")},
+            {"enumerate_sessions", %{detail | "agent_id" => external}},
+            {"enumerate_sessions", launch_list},
+            {"enumerate_sessions", Map.put(launch_list, "agent_id", host <> ".unknown")},
+            {"enumerate_sessions", Map.put(detail, "engine", "claude-code")},
+            {"enumerate_sessions", %{detail | "host_id" => other}}
+          ] do
+        assert_reply push(operator, event, request), :error, %{reason: "engine_not_supported"}
+      end
+
+      refute_broadcast "enumerate_sessions", _
+      refute_broadcast "spawn", _
+    end
+
     test "an explicit cwd cannot override the recorded engine or host" do
       host = "enum-source"
       other = "enum-other"
@@ -8377,6 +8419,8 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       @endpoint.subscribe("runner:" <> host_id)
       socket = join_as(:operator)
 
+      register_host(host_id, capabilities: [])
+
       ref =
         push(socket, "enumerate_sessions", %{
           "host_id" => host_id,
@@ -8397,6 +8441,11 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
         "engine" => "claude-code"
       }
 
+      assert_reply push(socket, "enumerate_sessions", legacy), :error, %{
+        reason: "engine_not_supported"
+      }
+
+      register_host(host_id)
       assert_reply push(socket, "enumerate_sessions", legacy), :ok
       assert_broadcast "enumerate_sessions", %{"engine" => "claude-code"}
 
