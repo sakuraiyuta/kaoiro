@@ -2,7 +2,7 @@
 title: Codex in the standalone trial
 description: How Codex is set up in the trial, what we observed, and its sign-in or API key.
 status: implemented
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 related: [standalone-trial]
 ---
 
@@ -84,6 +84,8 @@ Setup asks whether to use a ChatGPT plan or an OpenAI API key
 The [trial guide](../standalone-trial.md#api-keys) explains what a key costs, who
 can read it and how to change or remove it. The dashboard lists the models for
 the method that you chose, but your key may not be allowed to use all of them.
+Before you choose a key, read
+[who the terms are for](../standalone-trial.md#who-the-terms-are-for).
 
 To sign out without setup, see
 [sign-in outside the wizard](../../reference/deployment/standalone-trial.md#sign-in-outside-the-wizard).

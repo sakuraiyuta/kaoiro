@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 ---
 
 # 1. Get an account
@@ -33,8 +33,10 @@ enough to begin.
 | Grok | SpaceXSI | A Grok account, or an xAI API key |
 | Muse Code | Meta | A Meta account and a Muse Code subscription, or a Meta API key |
 
-If you do not know what an API key is, choose the plan or the account. Otherwise see
-[what a key costs and how to get one](engines.md#api-keys).
+If you do not know what an API key is, choose the plan or the account. We also
+recommend these for personal use, because the terms for keys and for a Claude
+Console account are mainly for business use. Before you use a key, see
+[its terms, what it costs and how to get one](engines.md#api-keys).
 
 What happens to the content you send, such as whether it is used for training,
 [depends on the engine and the plan](engines.md).

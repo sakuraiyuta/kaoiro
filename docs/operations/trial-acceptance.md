@@ -2,7 +2,7 @@
 title: Accept a standalone trial
 description: Test a trial candidate or a published trial, with an agent doing everything except the sign-ins.
 status: implemented
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 ---
 
 # Accept a standalone trial
@@ -716,8 +716,10 @@ test.
    page send One 'Which word did I ask you to remember? Answer with that word only.'
    ```
 
-If the pages of setup have changed since the old version, as they have since
-every version up to `2026.12.22.1`, this start asks the questions of setup again. Then the operator
+If an answer that the old version saved is no longer valid in the candidate,
+this start asks the questions of setup again. From a version up to
+`2026.12.22.1` that is so for every user, and from `2026.12.30.2` for
+[some of them](standalone-trial.md#change-to-a-new-version). Then the operator
 runs `sh ~/kaoiro-trial/kaoiro-trial` in their own terminal instead, answers `y`
 and the questions, keeps each saved sign-in and closes the dashboard. The
 attendant goes on with `trial ''` in place of `trial 'y\n'`.

@@ -2,7 +2,7 @@
 title: Standalone trial stack
 description: Provisioning, startup order and storage for the trial stack.
 status: accepted
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 related: [deployment]
 ---
 
@@ -623,7 +623,9 @@ count. If the record is missing, invalid or lacks a selected engine, startup
 exits with code 78. Repeat setup to recover. Each line stands for the pages
 that the user accepted with it: the notes for every engine, the engine's own
 page and, for an answer, its question. A changed text does not make the check
-stop by itself, so the line's name in `engines.mjs` changes with the text. The
+stop by itself, so the line's name in `engines.mjs` changes with the text. A
+change to a question that is about one answer alone renames only the line of that
+answer, so the users with another answer are not asked again. The
 wizard test binds the names to the texts and fails if only one of them changes.
 A record with the names of an earlier version, such as `manual` or `codex`,
 therefore exits with code 78, and setup asks again. Saved sign-ins and keys
@@ -636,13 +638,13 @@ lines:
 | Line | Answer | What the start passes on |
 | --- | --- | --- |
 | `claude-code-method-plan-v1` | A Claude plan | Nothing |
-| `claude-code-method-console-v1` | A Console account | Nothing |
+| `claude-code-method-console-v2` | A Console account | Nothing |
 | `codex-method-plan-v1` | A ChatGPT plan | `codex.auth_mode` `chatgpt`, see below |
-| `codex-method-key-v1` | An OpenAI API key | `codex.auth_mode` `apikey` |
+| `codex-method-key-v2` | An OpenAI API key | `codex.auth_mode` `apikey` |
 | `grok-method-account-v1` | A Grok account | Nothing |
-| `grok-method-key-v1` | An xAI API key | `KAOIRO_GROK_API_KEY_FILE` |
+| `grok-method-key-v2` | An xAI API key | `KAOIRO_GROK_API_KEY_FILE` |
 | `muse-method-account-v1` | A Meta account | Nothing |
-| `muse-method-key-v1` | A Meta API key | `MUSE_CONTRIBUTOR_MODE=0`, whatever the next line says |
+| `muse-method-key-v2` | A Meta API key | `MUSE_CONTRIBUTOR_MODE=0`, whatever the next line says |
 | `muse-contributor-mode-off-v3` | Meta may not train on the content | `MUSE_CONTRIBUTOR_MODE=0` |
 | `muse-contributor-mode-on-v3` | Meta may train on it | `MUSE_CONTRIBUTOR_MODE=1` |
 | `muse-approval-judge-enabled-v4` | Leave the judge on | Nothing, which leaves Muse's own default |

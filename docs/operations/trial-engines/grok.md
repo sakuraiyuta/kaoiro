@@ -2,7 +2,7 @@
 title: Grok in the standalone trial
 description: Grok's settings in the trial, what we measured, the vendor terms and the limits of those tests.
 status: provisional
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 related: [standalone-trial, grok-acp]
 ---
 
@@ -44,6 +44,8 @@ Setup asks whether to use a Grok account or an xAI API key
 The [trial guide](../standalone-trial.md#api-keys) explains what a key costs, who
 can read it and how to change or remove it. Grok takes a key only from its
 environment, so the commands that a Grok agent runs see it as `XAI_API_KEY`.
+Before you choose a key, read
+[who the terms are for](../standalone-trial.md#who-the-terms-are-for).
 
 If xAI offers more than one kind of key, take a `Grok API` key: it worked in our
 test. We have not tried a `Grok Build` key.
@@ -292,7 +294,8 @@ Grok's own sandbox in the container:
 
 Use your own account, for yourself, under the vendor's terms:
 
-- [SpaceXSI legal](https://spacexsi.com/legal)
+- [SpaceXSI legal](https://spacexsi.com/legal), and its
+  [Enterprise Terms](https://spacexsi.com/legal/terms-of-service-enterprise) for an API key
 - [Cursor terms of service](https://cursor.com/terms-of-service)
 - [Cursor acceptable use policy](https://cursor.com/en-US/acceptable-use-policy)
 

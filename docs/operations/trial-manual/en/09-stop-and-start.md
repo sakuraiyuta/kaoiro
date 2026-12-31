@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-21
+last_updated: 2026-12-31
 ---
 
 # 9. Stop and start again
@@ -101,7 +101,12 @@ Running agents stop. Your sign-ins are kept. You can
 2. Run the start command in that folder.
 3. When you are asked `Continue? [y/N]`, type `y` and press Enter. The engines are
    downloaded again, so this takes a while.
-4. If you see the questions of the setup, answer them again.
+4. If you see the questions of the setup, answer them again. When you change from
+   version `2026.12.30.2`, they appear if you use an API key of Codex, Grok or
+   Muse Code or a Claude Console account, because the setup now shows who their
+   terms are for. If you choose the same way and keep what is saved, your
+   sign-ins and keys stay
+   ([more](../../standalone-trial.md#change-to-a-new-version)).
 
 The old version stops by itself. Your sign-ins and conversations are kept, and
 you can [bring back your agents](#bring-back-your-agents). If you go back to an

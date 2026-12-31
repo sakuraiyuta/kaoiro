@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 ---
 
 # 5. 質問に答える
@@ -63,11 +63,11 @@ last_updated: 2026-12-30
 
 | エンジン | 質問 | 選べるもの |
 | --- | --- | --- |
-| Claude Code | `ログインの方法を選んでください。` | 1: Claude のプラン。2: Claude Console のアカウント (使った分だけ払う) |
-| Codex | `使い方を選んでください。` | 1: ChatGPT のプラン。2: API キー ([使った分だけ払う](engines.md#api-キー)) |
+| Claude Code | `ログインの方法を選んでください。` | 1: Claude のプラン。2: Claude Console のアカウント (使った分だけ払う。[Anthropic の条件](engines.md#claude-code)) |
+| Codex | `使い方を選んでください。` | 1: ChatGPT のプラン。2: API キー ([使った分だけ払う](engines.md#api-キー)。[OpenAI の条件](engines.md#codex)) |
 | Antigravity | `使い方を選んでください。` | 1: Google アカウント。2: API キー ([Google の条件](engines.md#antigravity)) |
-| Grok | `使い方を選んでください。` | 1: Grok のアカウント。2: API キー |
-| Muse Code | `使い方を選んでください。` | 1: Meta アカウント。2: API キー |
+| Grok | `使い方を選んでください。` | 1: Grok のアカウント。2: API キー ([SpaceXSI の条件](engines.md#grok)) |
+| Muse Code | `使い方を選んでください。` | 1: Meta アカウント。2: API キー ([Meta の条件](engines.md#muse-code)) |
 | Muse Code (アカウントのとき) | `送った内容を、Meta の AI の学習に使わせますか?` | 1: 使わせない。2: 使わせる (利用枠が増えますが、[送ってはいけない情報](engines.md#muse-code) があります) |
 | Muse Code | `操作の許可を、Meta の自動判定に任せますか?` | 1: 任せる。2: 任せない。自分で許可や拒否を選びます ([自動判定とは](engines.md#muse-code)) |
 

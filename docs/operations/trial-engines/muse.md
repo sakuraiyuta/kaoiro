@@ -2,7 +2,7 @@
 title: Muse in the standalone trial
 description: Muse's settings and folder trust in the trial, its data use, what we measured and the limits of those tests.
 status: provisional
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 related: [standalone-trial, muse-acp]
 ---
 
@@ -65,6 +65,7 @@ requests use the same key.
 
 Before you use a key:
 
+- **Read [who the terms are for](../standalone-trial.md#who-the-terms-are-for).**
 - **Register a payment method at Meta first.** In our test, without one, the
   first message failed with `API error 402: Billing verification failed`. The
   dashboard showed only `muse turn failed`, and the reason was under

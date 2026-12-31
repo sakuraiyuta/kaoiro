@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 ---
 
 # エンジンと認証
@@ -25,6 +25,12 @@ last_updated: 2026-12-30
 キーを使うと、エージェントが使った分の料金を、提供元に払います。頼みごと 1 つで、
 何回も要求が送られることがあります。保存したキーは、お試し版のどのエージェントも
 読むことができます。
+
+キーと Claude Console のアカウントの利用条件は、主に事業や業務での利用に向けた
+ものです。個人的な用途なら、プランかアカウントの方をおすすめします。会社ごとの
+条件は、下の各エンジンの説明にあります (2026-12-31 に確認)。版 `2026.12.30.2` の
+セットアップの画面に出るのは、Google の条件だけです。それより前の版では、どれも
+出ません。
 
 Meta か xAI のキーを作る前に、次を確かめてください。
 
@@ -71,6 +77,10 @@ kaoiro は、どの提供元とも提携しておらず、公認も受けてい�
   - Claude のプラン: Pro、Max、Ultra、Team、Enterprise のどれか。無料プランでは
     使えません ([公式の説明](https://code.claude.com/docs/ja/setup))。
   - Claude Console のアカウント: 使った分だけ料金がかかります。
+    [Anthropic の商用規約 (英語)](https://www.anthropic.com/legal/commercial-terms)
+    には、消費者としての利用は対象外、とあります。英国に住む人が消費者として使う
+    場合は、[英国向けの規約 (英語)](https://assets.claude.com/cd099a54334ea9929bbd4747c17a95fdfe654021.pdf)
+    が、Console の利用も対象にしています。
 - セットアップの途中で開く、公式のソフト (プログラム) でログインします。
   API キーを入れるところはありません。
 - 版 (バージョン) `2026.12.30.2` の Linux で、実際の Claude Console のアカウントで
@@ -82,6 +92,8 @@ kaoiro は、どの提供元とも提携しておらず、公認も受けてい�
   (文字の画面で使う形) を含むものが必要です。公式の表では、
   Plus、Pro、Business、Enterprise、Education が対象です
   ([公式の表 (英語)](https://learn.chatgpt.com/docs/pricing))。
+- API キーには、[OpenAI の Services Agreement (英語)](https://openai.com/policies/services-agreement/)
+  が適用されます。事業者と開発者に向けた契約です。
 - プランのときは、ターミナルに出たコードをブラウザーに入力して、ログインします。先に、
   [ChatGPT の設定](01-account.md#3-codex-を使う人だけがすること) が必要です。
 - お試し版では、コマンドの動く範囲を制限する Codex 自身の仕組み
@@ -126,6 +138,8 @@ kaoiro は、どの提供元とも提携しておらず、公認も受けてい�
 
 - 自分のアカウントか、[API キー](#api-キー) で使います
   ([Grok のプラン (英語)](https://docs.grok.com/x-subscription/pricing))。
+- API キーでの利用は、[SpaceXSI の企業向けの規約 (英語)](https://spacexsi.com/legal/terms-of-service-enterprise)
+  で、契約者の事業の目的に限られています。
 - 「モデル」の一覧には、ほかの会社のモデルも並びます。選ぶと、プランの枠では
   なく、前払いの残高を使うことがあります。契約によって違うので、
   [公式の説明 (英語)](https://docs.grok.com/x-subscription/extra-usage) を見てください。
@@ -142,6 +156,9 @@ kaoiro は、どの提供元とも提携しておらず、公認も受けてい�
 
 - Meta アカウントの Muse Code の契約か、[API キー](#api-キー) で使います
   ([契約の説明 (英語)](https://dev.meta.ai/docs/muse-code/subscriptions))。
+- API キーで使うサービスは、[Meta の規約 (英語)](https://dev.meta.ai/legal/terms-of-service)
+  によると、商用の利用を想定したものです。Meta が個人や消費者の利用のために明示して
+  提供する場合 (消費者向けの契約など) を除きます。
 - Muse Code の提供元には、操作を許可するか拒否するかを、あなたの代わりに決める
   自動判定があります。任せるかどうかを、セットアップで聞かれます。
   どちらを答えても、Muse Code を使えます。

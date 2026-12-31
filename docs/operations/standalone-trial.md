@@ -2,7 +2,7 @@
 title: Try kaoiro with Docker
 description: Get, start, use, update and remove the standalone trial.
 status: implemented
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 related: [deployment]
 ---
 
@@ -332,7 +332,7 @@ trial.
 ## API keys
 
 Codex, Antigravity, Grok and Muse Code can use an API key instead of a plan or
-an account.
+an account. First read [who the terms are for](#who-the-terms-are-for).
 
 - **Before you create a Meta or xAI key.** For Meta, register a payment method
   and create your own key ([Muse Code in the
@@ -381,6 +381,21 @@ agents replied. The same was true after we removed the containers of the trial
 and its start created new ones, also for a saved Claude Console sign-in. Codex,
 Grok and Muse Code also replied after we changed them back to the account. We
 have not tried API keys on a Mac or on Windows.
+
+### Who the terms are for
+
+The providers wrote the terms for these choices mainly for business use. For
+personal use, we recommend the plan or the account. Setup shows the condition of
+each choice before you choose. It does not check whether your use meets it, so
+read the terms yourself. We read them on 2026-12-31.
+
+| Choice | What the terms say |
+| --- | --- |
+| Claude Console account | Anthropic's [Commercial Terms](https://www.anthropic.com/legal/commercial-terms): the services under them are not for consumer use. The [Consumer Terms for the UK](https://assets.claude.com/cd099a54334ea9929bbd4747c17a95fdfe654021.pdf) do include Console use by consumers who live there |
+| OpenAI API key | OpenAI's [Services Agreement](https://openai.com/policies/services-agreement/) covers the API. It is for customers who are businesses and developers |
+| xAI API key | SpaceXSI's [Enterprise Terms](https://spacexsi.com/legal/terms-of-service-enterprise), 1.1(a): use only for the customer's business purposes |
+| Meta API key | Meta's [Model API Terms](https://dev.meta.ai/legal/terms-of-service), 1: intended for your commercial use, except where Meta expressly offers the service for personal or consumer use, such as through a consumer subscription |
+| Gemini API key | See [Google's conditions](trial-engines/antigravity.md#sign-in-or-api-key) |
 
 ## Language
 
@@ -456,13 +471,19 @@ The trial does not start by itself after the computer or WSL restarts.
 3. The trial asks `Start <new> over <old>?` and `Continue? [y/N]`. Type `y`.
 
 It downloads the new images, stops the old trial, and downloads the engines
-again. Your sign-ins and saved data are kept. If the pages of setup changed
-after your version, it asks its questions again. A later start also downloads
-an engine again, without asking you again, when its files are missing: after a
-download that failed part way, or after the engine cache was removed. The
-screen names the engines before the download starts. The download is about
-0.33 GB for Grok, 0.50 GB for Muse and 0.13 GB for Antigravity on x64, and a
-little less on arm64. To add an engine to an earlier
+again. Your sign-ins and saved data are kept.
+
+If one of your answers in setup is no longer valid in the new version, setup
+asks its questions again. From `2026.12.30.2` this happens if you use an API key
+of Codex, Grok or Muse Code or a Claude Console account, because setup now shows
+[who the terms are for](#who-the-terms-are-for). Choose the same way and keep
+what is saved, and your sign-ins and keys stay.
+
+A later start also downloads an engine again, without asking you again, when its
+files are missing: after a download that failed part way, or after the engine
+cache was removed. The screen names the engines before the download starts. The
+download is about 0.33 GB for Grok, 0.50 GB for Muse and 0.13 GB for Antigravity
+on x64, and a little less on arm64. To add an engine to an earlier
 trial, run `sh ./kaoiro-trial setup` after the change. An older version may not
 open data that a newer one wrote, and going back does not restore your data.
 Old images stay on disk until you remove the trial.

@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 ---
 
 # Engines and sign-in
@@ -24,6 +24,11 @@ to. There are two ways.
 
 With a key you pay the company for what the agents use, and one message can cause many
 requests. Every agent in the trial can read the saved key.
+
+The terms for keys and for a Claude Console account are mainly for business use.
+For personal use, we recommend the plan or the account. The condition of each
+company is under its engine below (read on 2026-12-31). The setup of version
+`2026.12.30.2` shows only Google's, and earlier ones show none.
 
 Before you create a key for Meta or xAI:
 
@@ -71,7 +76,11 @@ affiliated with or endorsed by any of these companies.
 - The setup asks which of two ways you want to sign in.
   - A Claude plan: Pro, Max, Ultra, Team or Enterprise. The free plan does not
     include Claude Code ([official page](https://code.claude.com/docs/en/setup)).
-  - A Claude Console account: you pay for what you use.
+  - A Claude Console account: you pay for what you use. Anthropic's
+    [Commercial Terms](https://www.anthropic.com/legal/commercial-terms) say that
+    the services under them are not for consumer use. The
+    [Consumer Terms for the UK](https://assets.claude.com/cd099a54334ea9929bbd4747c17a95fdfe654021.pdf)
+    do include Console use by consumers who live there.
 - You sign in with the official program, which opens during the setup. The
   setup has no place to enter an API key.
 - With version `2026.12.30.2` on Linux, an agent replied with a real Claude
@@ -82,6 +91,9 @@ affiliated with or endorsed by any of these companies.
 - You use a ChatGPT plan or an [API key](#api-keys). You need a plan that includes the Codex CLI, the form of Codex used in a
   text window. The official table lists Plus, Pro, Business, Enterprise and
   Education ([official table](https://learn.chatgpt.com/docs/pricing)).
+- An API key is under OpenAI's
+  [Services Agreement](https://openai.com/policies/services-agreement/), which is
+  for businesses and developers.
 - With a plan, you sign in by typing a code from the terminal into your browser. This needs a
   [ChatGPT setting](01-account.md#3-only-if-you-use-codex) first.
 - Codex has its own way of limiting where commands can act, called a sandbox.
@@ -126,6 +138,9 @@ For more detail, read the [Antigravity page](../../trial-engines/antigravity.md)
 
 - You use your own account or an [API key](#api-keys)
   ([plans](https://docs.grok.com/x-subscription/pricing)).
+- For an API key, SpaceXSI's
+  [Enterprise Terms](https://spacexsi.com/legal/terms-of-service-enterprise) allow use
+  only for the customer's business purposes.
 - The "Model" list also has models of other companies. These may use
   prepaid credit instead of what your plan includes. It depends on your plan, so
   read the [official page](https://docs.grok.com/x-subscription/extra-usage). If you
@@ -141,6 +156,10 @@ For more detail, read the [Grok page](../../trial-engines/grok.md).
 
 - You use a Meta account that has a Muse Code subscription, or an
   [API key](#api-keys) ([about subscriptions](https://dev.meta.ai/docs/muse-code/subscriptions)).
+- For an API key, Meta's [Model API Terms](https://dev.meta.ai/legal/terms-of-service)
+  say that the service is intended for your commercial use, except where Meta
+  expressly offers it for personal or consumer use, such as through a consumer
+  subscription.
 - Muse's provider has an automatic judge that can allow or refuse an action in
   your place. The setup asks whether to leave permissions to it. You can use Muse
   with either answer.
