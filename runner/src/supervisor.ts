@@ -75,6 +75,7 @@ function effectiveAxes(
 }
 
 type LaunchRefusal = "error" | "engine_auth_unsupported" | "engine_auth_invalid";
+type StartRefusal = LaunchRefusal | "already_running";
 
 /** Cap on automatic restarts after crashes within RESTART_WINDOW_MS, per agent.
  *  A wrapper that keeps crashing in a tight loop is left down rather than
@@ -189,6 +190,13 @@ export interface ParsedSpawn {
    *  sandbox / network the pointer's snapshot last stamped. Absent =
    *  the ordinary fresh-spawn no-apply semantics (藤 D1). */
   applyResumeSnapshot?: boolean;
+}
+
+/** The session a wrapper's recovery checkpoint names, in any state. */
+function recordedSession(recovery?: RecoverySnapshot): string | undefined {
+  if (!recovery?.ok || recovery.record.state === "initial") return undefined;
+  const { record } = recovery;
+  return record.state === "unbound" ? record.candidate_id : record.session_id;
 }
 
 function externalNeedsSession(parsed: ParsedSpawn, recovery?: RecoverySnapshot): boolean {
@@ -653,16 +661,6 @@ interface PendingReset {
    *  rollback there is not meaningful, so a failure fresh spawn goes
    *  straight to `rollback_failed` / disconnected. */
   previousSessionId?: string;
-  /** The `entry.parsed.resumeSessionId` value that was in effect at
-   *  reset-acquire time, captured BEFORE `handleResetSession` strips
-   *  it. Owns the F4 lock on that id: on fresh-relaunch success the
-   *  reset abandons that id so we release it from `#activeSessions`,
-   *  and `#rollback` re-locks `rollbackSid` (mirroring
-   *  `handleSwitchSession`'s add/delete transfer). Without this,
-   *  a successful reset would leave the old id stuck in
-   *  `#activeSessions` forever, blocking any future spawn / switch onto
-   *  it (F4 same-session lock never released — review finding). */
-  oldResumeSessionId?: string;
   /** The still-running old wrapper owns this launch configuration until it
    *  actually exits. Restore it if both termination signals time out: a later
    *  ordinary crash must resume the old session, not inherit the attempted
@@ -682,7 +680,9 @@ interface ChildEntry {
   cycle?: "restart" | "switch";
   recoveryKind?: "candidate";
   musePersonaDeliveredId?: string;
-  lockedSession?: string;
+  /** The session id that the process in `child` was started with. The one for
+   *  the next process is `parsed.resumeSessionId`. */
+  launchedSession: string | undefined;
   /** Session-reset in flight (phase-17 17-5). When set, `#onExit` routes
    *  into `#relaunchForReset` instead of the ordinary restart path. */
   pendingReset?: PendingReset;
@@ -746,9 +746,6 @@ export class Supervisor {
   readonly #children = new Map<string, ChildEntry>();
   #shutdown: Promise<void> | undefined;
   #finishShutdown: (() => void) | undefined;
-  /** session_ids currently being resumed — the F4 local lock against a second
-   *  concurrent resume of the same session. */
-  readonly #activeSessions = new Set<string>();
   /** Resume validation for Codex uses async filesystem I/O (#97). Reserve
    *  the agent_id while it is pending so duplicate spawn events cannot pass
    *  the ordinary #children guard before the first launch has started. */
@@ -984,11 +981,11 @@ export class Supervisor {
   /** Handles a server `switch_session`: retargets a live agent's resume pointer
    *  to a different session_id under its bound cwd, then cycles the wrapper so
    *  the new session takes effect (ADR-0014, resume-swap). agent_id and cwd are
-   *  preserved; T3 (existence) and F4 (same-session lock) are re-enforced on
-   *  the incoming session_id, and the lock is transferred atomically from the
-   *  old id to the new so a subsequent resume of the released id is not
-   *  spuriously blocked. Silent on a missing agent (mirrors `restart` / `stop`
-   *  — the entry may have exited between the operator click and the arrival). */
+   *  preserved. T3 (existence) is checked once, before the old process is
+   *  stopped. F4 (same-session lock) is checked there too, and again right
+   *  before the new process starts; the agent holds both ids until then.
+   *  Silent on a missing agent (mirrors `restart` / `stop` — the entry may have
+   *  exited between the operator click and the arrival). */
   handleSwitchSession(payload: unknown): void {
     if (this.#shutdown !== undefined) return;
     const agentId = readAgentId(payload);
@@ -1003,7 +1000,10 @@ export class Supervisor {
     if (!isObject(payload)) return;
     const requestId = nonEmptyString(payload.request_id);
     const resume = optionalString(payload.resume_session_id);
-    if (!isEngine(entry.parsed.engine) || resume === undefined || resume === "") {
+    // A pending reset starts a fresh session whatever a switch names, so
+    // accepting one would hold a session that the agent never opens.
+    if (!isEngine(entry.parsed.engine) || entry.pendingReset !== undefined ||
+        resume === undefined || resume === "") {
       this.#fail(agentId, "error", requestId);
       return;
     }
@@ -1063,7 +1063,9 @@ export class Supervisor {
       this.#fail(agentId, "session_not_found", requestId);
       return;
     }
-    const refusal = this.#launchRefusal(agentId, entry.parsed);
+    // An agent may switch to its own session: that drops stale in-memory state.
+    const refusal = this.#refusal(
+      agentId, { ...entry.parsed, resumeSessionId: resume });
     if (refusal !== null) {
       this.#fail(agentId, refusal, requestId);
       return;
@@ -1078,8 +1080,7 @@ export class Supervisor {
     // must-fix): retaining `entry.parsed.resumeSnapshot` here would let
     // an attacker-crafted or buggy payload carry the OLD privileged
     // sandbox / permission_mode into the relaunched wrapper. Validate
-    // BEFORE the F4 lock mutation below so a reject leaves activeSessions
-    // untouched.
+    // BEFORE `entry` changes below.
     let nextSnapshot: ResolvedSnapshotExt | undefined =
       entry.parsed.resumeSnapshot;
     if (isObject(payload) && payload.resume_snapshot !== undefined) {
@@ -1106,8 +1107,8 @@ export class Supervisor {
     }
     // ADR-0057 F4c Stage B0 (issue #359): a switch_session must not widen the
     // immutable launch ceiling via a snapshot value more permissive than it.
-    // Validate BEFORE the F4 lock mutation and the kill below, so a rejected
-    // switch leaves activeSessions and the running wrapper untouched.
+    // Validate BEFORE the kill below, so a rejected switch leaves the running
+    // wrapper untouched.
     if (entry.permissionCeiling !== undefined) {
       const wouldApply = effectiveAxes(
         entry.parsed,
@@ -1126,19 +1127,6 @@ export class Supervisor {
         return;
       }
     }
-    const old = entry.lockedSession;
-    // F4: another agent already resuming the target session blocks the swap.
-    // Self (same session already bound) is a no-op we could early-return, but
-    // proceeding to cycle the wrapper matches the intent of an explicit swap
-    // click (drop stale in-memory state), so we only guard against a foreign
-    // holder.
-    if (resume !== old && this.#activeSessions.has(resume)) {
-      this.#fail(agentId, "already_running", requestId);
-      return;
-    }
-    if (old !== undefined && old !== resume) this.#activeSessions.delete(old);
-    this.#activeSessions.add(resume);
-    entry.lockedSession = resume;
     entry.cycle = "switch";
     delete entry.recoveryKind;
     delete entry.musePersonaDeliveredId;
@@ -1233,19 +1221,13 @@ export class Supervisor {
     }
     this.#cancelPendingSwitch(agentId);
     const previousSessionId = optionalString(payload.previous_session_id);
-    // Capture the spawn-time F4-lock holder BEFORE stripping it below;
-    // #relaunchForReset releases it on success and #rollback transfers
-    // it to rollbackSid if the two differ (mirrors handleSwitchSession
-    // add/delete lock transfer, which the reset diff must not break).
     const previousParsed = entry.parsed;
-    const oldResumeSessionId = previousParsed.resumeSessionId;
     // Stash the pending reset BEFORE mutating entry.parsed, so a
     // rollback triggered by an early kill/exit still has the id.
     entry.pendingReset = {
       requestId,
       mode: mode as SessionResetMode,
       ...(previousSessionId !== undefined ? { previousSessionId } : {}),
-      ...(oldResumeSessionId !== undefined ? { oldResumeSessionId } : {}),
       previousParsed,
     };
     // ADR-0014 F1 追補 (phase-22 藤 D1/D2/R2): reset_session carries the
@@ -1537,19 +1519,32 @@ export class Supervisor {
       this.#fail(agentId, "session_not_found", parsed.requestId);
       return;
     }
-    // F4: after an async T3 check resumes, this check+add remains one
-    // synchronous JS turn. Two concurrent scans therefore cannot both claim
-    // the same session.
-    if (this.#activeSessions.has(resume)) {
-      this.#fail(agentId, "already_running", parsed.requestId);
-      return;
-    }
-    this.#activeSessions.add(resume);
     this.#launchSpawn(agentId, parsed);
   }
 
+  /** Why a process must not start now. Every start with a session id asks this
+   *  last, in the same synchronous turn (F4): another agent can have taken the
+   *  session since the command was accepted. Read from the children each time,
+   *  so no path has to release anything. */
+  #refusal(agentId: string, parsed: ParsedSpawn): StartRefusal | null {
+    const refusal = this.#launchRefusal(agentId, parsed);
+    const session = parsed.resumeSessionId;
+    if (refusal !== null || session === undefined) return refusal;
+    for (const [id, other] of this.#children) {
+      if (id === agentId) continue;
+      const held = [other.launchedSession, other.parsed.resumeSessionId,
+        recordedSession(other.child.readRecovery?.())];
+      if (held.includes(session)) {
+        process.stderr.write(
+          `runner: session already owned, launch refused for ${agentId}\n`,
+        );
+        return "already_running";
+      }
+    }
+    return null;
+  }
+
   #launchSpawn(agentId: string, parsed: ParsedSpawn): void {
-    const resume = parsed.resumeSessionId;
     // ADR-0057 F4c Stage B0 (issue #359): reject fail-closed when an
     // antigravity `antigravity.max_*` ceiling is narrower than the value this
     // agent is launching with — a contradictory config would otherwise launch
@@ -1562,7 +1557,6 @@ export class Supervisor {
         process.stderr.write(
           `runner: antigravity spawn refused for ${agentId}: ${conflict}\n`,
         );
-        if (resume !== undefined) this.#activeSessions.delete(resume);
         this.#fail(agentId, "permission_ceiling_conflict", parsed.requestId);
         return;
       }
@@ -1570,7 +1564,6 @@ export class Supervisor {
     try {
       const refusal = this.#start(agentId, parsed);
       if (refusal !== null) {
-        if (resume !== undefined) this.#activeSessions.delete(resume);
         this.#fail(agentId, refusal, parsed.requestId);
         return;
       }
@@ -1581,7 +1574,6 @@ export class Supervisor {
         `runner: launch failed for ${agentId}: ${String(error)}\n`,
       );
       this.#children.delete(agentId);
-      if (resume !== undefined) this.#activeSessions.delete(resume);
       this.#fail(agentId, "error", parsed.requestId);
       return;
     }
@@ -1755,8 +1747,8 @@ export class Supervisor {
     return { conflict, conflictAxes };
   }
 
-  #start(agentId: string, parsed: ParsedSpawn): LaunchRefusal | null {
-    const refusal = this.#launchRefusal(agentId, parsed);
+  #start(agentId: string, parsed: ParsedSpawn): StartRefusal | null {
+    const refusal = this.#refusal(agentId, parsed);
     if (refusal !== null) return refusal;
     // Resolve the permission ceiling ONCE here and pin it on the ChildEntry;
     // #launchSpawn already rejected a conflicting initial config, so the
@@ -1777,7 +1769,7 @@ export class Supervisor {
       windowStart: this.#now(),
       stopping: false,
       restarting: false,
-      ...(parsed.resumeSessionId === undefined ? {} : { lockedSession: parsed.resumeSessionId }),
+      launchedSession: parsed.resumeSessionId,
       ...(ceiling === undefined ? {} : { permissionCeiling: ceiling }),
     };
     this.#children.set(agentId, entry);
@@ -1922,14 +1914,11 @@ export class Supervisor {
     this.#relaunch(agentId, entry);
   }
 
-  /** Drops an entry and releases its resume lock; the lock is held across
-   *  restarts and freed only when the agent is finally gone. */
+  /** Drops an entry, and with it the agent's hold on its session. */
   #remove(agentId: string, entry: ChildEntry): void {
     this.#clearResetTerminationTimer(entry);
     this.#cancelPendingSwitch(agentId);
     this.#children.delete(agentId);
-    const resume = entry.lockedSession;
-    if (resume !== undefined) this.#activeSessions.delete(resume);
   }
 
   #recoveryDiagnostic(entry: ChildEntry, snapshot = entry.child.recovery): string {
@@ -1954,8 +1943,7 @@ export class Supervisor {
       else if (kind === "candidate") { target = undefined; kind = undefined; }
     }
     if (entry.parsed.engine === "muse") {
-      const recordedId = record.state === "live" ? record.session_id
-        : record.state === "unbound" ? record.candidate_id : undefined;
+      const recordedId = recordedSession(snapshot);
       if (recordedId !== undefined) {
         if (record.muse_persona_delivered === true) entry.musePersonaDeliveredId = recordedId;
         else delete entry.musePersonaDeliveredId;
@@ -1964,21 +1952,14 @@ export class Supervisor {
     } else {
       delete entry.musePersonaDeliveredId;
     }
-    if (target !== entry.lockedSession && target !== undefined && this.#activeSessions.has(target)) {
-      process.stderr.write(`runner: recovery session already owned for ${agentId}\n`);
-      return false;
-    }
-    if (entry.lockedSession !== undefined && entry.lockedSession !== target) this.#activeSessions.delete(entry.lockedSession);
-    if (target !== undefined) this.#activeSessions.add(target);
     const { resumeSessionId: _old, ...parsed } = entry.parsed;
     entry.parsed = { ...parsed, ...(target === undefined ? {} : { resumeSessionId: target }) };
-    if (target === undefined) delete entry.lockedSession; else entry.lockedSession = target;
     if (kind === undefined) delete entry.recoveryKind; else entry.recoveryKind = kind;
     return true;
   }
 
   #relaunch(agentId: string, entry: ChildEntry, requestId?: string): void {
-    const refusal = this.#launchRefusal(agentId, entry.parsed);
+    const refusal = this.#refusal(agentId, entry.parsed);
     if (refusal !== null) {
       if (requestId !== undefined) this.#fail(agentId, refusal, requestId);
       this.#remove(agentId, entry);
@@ -2004,7 +1985,7 @@ export class Supervisor {
     } catch (error) {
       // Same guard as handleSpawn's #start: a synchronous relaunch failure
       // runs inside the exit-event callback, so an unguarded throw would crash
-      // the runner. Free the slot and the resume lock instead of leaking them.
+      // the runner. Free the slot instead of leaking it.
       process.stderr.write(
         `runner: relaunch failed for ${agentId}: ${String(error)}\n`,
       );
@@ -2012,7 +1993,13 @@ export class Supervisor {
       this.#remove(agentId, entry);
       return;
     }
+    this.#adopt(agentId, entry, child);
+  }
+
+  /** Puts the process that was just started for `entry.parsed` in its place. */
+  #adopt(agentId: string, entry: ChildEntry, child: ManagedChild): void {
     entry.child = child;
+    entry.launchedSession = entry.parsed.resumeSessionId;
     child.on("exit", () => this.#onExit(agentId, child));
   }
 
@@ -2053,20 +2040,10 @@ export class Supervisor {
       this.#rollback(agentId, entry, "spawn_failed");
       return;
     }
-    entry.child = child;
+    this.#adopt(agentId, entry, child);
     delete entry.recoveryKind;
     entry.restarts = 0;
     entry.windowStart = this.#now();
-    child.on("exit", () => this.#onExit(agentId, child));
-    delete entry.lockedSession;
-    // Release the F4 resume lock for the abandoned session_id (review
-    // finding: without this, the id stays in #activeSessions forever
-    // because #remove later reads entry.parsed.resumeSessionId which
-    // was stripped in handleResetSession). handleSwitchSession uses
-    // the same add/delete pattern.
-    if (pending.oldResumeSessionId !== undefined) {
-      this.#activeSessions.delete(pending.oldResumeSessionId);
-    }
     // Report to server: spawn succeeded. Server transitions the lock to
     // `:awaiting_connect` and waits for the fresh wrapper's channel join.
     // to_session_id is `null` here: the runner does not know it yet.
@@ -2087,7 +2064,6 @@ export class Supervisor {
     // followed by an immediate wrapper death gets loud via the server's
     // 60 s awaiting_connect timeout (session_reset_failed { timeout }).
     delete entry.pendingReset;
-    delete entry.lockedSession;
   }
 
   /** phase-17 17-5: rollback branch of a session reset (ADR-0036 F2). The
@@ -2127,7 +2103,7 @@ export class Supervisor {
     }
     // Restore entry.parsed to the pre-reset state.
     entry.parsed = { ...entry.parsed, resumeSessionId: rollbackSid };
-    const refusal = this.#launchRefusal(agentId, entry.parsed);
+    const refusal = this.#refusal(agentId, entry.parsed);
     if (refusal !== null) {
       this.#sendResetResult({
         version: "0",
@@ -2169,22 +2145,10 @@ export class Supervisor {
       this.#remove(agentId, entry);
       return;
     }
-    entry.child = child;
+    this.#adopt(agentId, entry, child);
     delete entry.recoveryKind;
     entry.restarts = 0;
     entry.windowStart = this.#now();
-    child.on("exit", () => this.#onExit(agentId, child));
-    // Transfer the F4 lock from oldResumeSessionId to rollbackSid when
-    // they differ — mirrors handleSwitchSession's atomic delete + add.
-    // If they match, the lock is already held from the original spawn
-    // and no change is needed.
-    if (pending.oldResumeSessionId !== rollbackSid) {
-      if (pending.oldResumeSessionId !== undefined) {
-        this.#activeSessions.delete(pending.oldResumeSessionId);
-      }
-      this.#activeSessions.add(rollbackSid);
-    }
-    entry.lockedSession = rollbackSid;
     // Rollback succeeded: report the ORIGINAL fresh-spawn failure so the
     // operator sees why the reset failed, not that rollback happened.
     this.#sendResetResult({
