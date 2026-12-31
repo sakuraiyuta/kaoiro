@@ -39,8 +39,8 @@ defmodule KaoiroServerWeb.SessionCredential do
   Resolves `conn`'s session to a credential, or `nil` when it holds
   nothing usable — no credential at all, a token no configured entry
   matches (revoked/unknown), an OAuth identity no longer on the
-  allow-list, or a login that is too old. The OAuth identity is checked
-  first: `put_login/2` always clears the other key, so at most one is ever set,
+  allow-list, a login that is too old, or a logged-out login. The OAuth
+  identity is checked first: `put_login/2` always clears the other key, so at most one is ever set,
   but checking both means a corrupt session with both keys still
   resolves deterministically.
   """

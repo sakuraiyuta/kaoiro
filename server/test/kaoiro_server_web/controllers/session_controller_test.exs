@@ -214,7 +214,7 @@ defmodule KaoiroServerWeb.SessionControllerTest do
     conn =
       conn
       |> init_test_session(signed_in(%{"client_token" => "revoked"}))
-      |> put_private(:plug_session_info, nil)
+      |> Map.update!(:private, &Map.delete(&1, :plug_session_info))
       |> get("/session/refresh")
 
     assert conn.status == 401
@@ -332,7 +332,7 @@ defmodule KaoiroServerWeb.SessionControllerTest do
       conn =
         conn
         |> init_test_session(signed_in(%{"oauth_identity" => identity()}))
-        |> put_private(:plug_session_info, nil)
+        |> Map.update!(:private, &Map.delete(&1, :plug_session_info))
         |> get("/session/refresh")
 
       assert conn.status == 401
