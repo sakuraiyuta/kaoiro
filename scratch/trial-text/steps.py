@@ -122,6 +122,21 @@ for lang, text in TEXT.items():
     shell(f"runner-{lang}-typed", lang, [*logs, *shown], "%SHOWN_CD%")
     shell(f"engines-{lang}-seven", lang, shown, "%SHOWN_CD%", "pwsh")
 
+    if lang == "ja":
+        # The commands again, each after the distribution has stopped.
+        entry("asleep-window",
+              [s("message", text["runner"], limit=300),
+               s("pause", ANY, limit=60, snap="message",
+                 touch="asleep-window-on"),
+               s("leave", waitfile="asleep-window-off", limit=900, type="\r"),
+               s("end", exit=True, code=69, limit=30)])
+        for number in 1, 2, 3:
+            shell(f"asleep-logs-{number}", lang, logs, "%SHOWN_CD%")
+        shell("asleep-setup", lang, shown, "%SHOWN_CD%")
+        removal[0]["type"] = REMOVE
+        shell("asleep-remove", lang, removal, "%SHOWN_CD%")
+        removal[0]["type"] = "%SHOWN_REMOVE%\r"
+
     entry(f"decline-{lang}",
           [s("folder", text["folder"], "\r", limit=90),
            s("notice", text["notice"], "n\r", limit=600),

@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [env, engines, runner, remove]
+        part: [asleep]
     name: WSL ${{ matrix.part }}
     runs-on: windows-2025
     timeout-minutes: 45

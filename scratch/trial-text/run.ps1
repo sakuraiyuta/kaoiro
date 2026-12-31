@@ -1,4 +1,4 @@
-# run.ps1 <env|engines|runner|remove>: a throwaway distribution and the
+# run.ps1 <env|engines|runner|asleep|remove>: a throwaway distribution and the
 # published images, with the launcher of a commit, driven through the Windows
 # entry in a console. Only a made-up key is used.
 param([string]$Part)
@@ -262,6 +262,36 @@ if ($Part -eq 'runner') {
     Invoke-Window "runner-$language-typed" 420
     Invoke-Script 'root' @('runner.sh', 'stop')
     Invoke-Window "runner-$language-linux" 420
+  }
+}
+function Wait-Stopped {
+  $ErrorActionPreference = 'Continue'
+  $env:WSL_UTF8 = '1'; $waited = 0
+  while ((& $wsl --list --running --quiet 2>&1 | Out-String) -match 'Ubuntu' -and
+    $waited -lt 180) { Start-Sleep 5; $waited += 5 }
+  Remove-Item Env:WSL_UTF8
+  Need "the distribution stopped by itself (after $waited s)" ($waited -lt 180)
+}
+if ($Part -eq 'asleep') {
+  # Like a user's computer: nothing else keeps the distribution. The window
+  # with the message is still open when it stops.
+  Start-Trial
+  Invoke-Script 'root' @('runner.sh', 'block')
+  Enter-Language 'ja'
+  $window = Open-Window 'asleep-window'
+  $until = $clock.Elapsed.TotalSeconds + 300
+  while (-not [IO.File]::Exists("$flags\asleep-window-on") -and
+    -not $window.HasExited -and
+    $clock.Elapsed.TotalSeconds -lt $until) { Start-Sleep 1 }
+  Stop-Process -Id $keep.Id
+  Say 'the message is there, and nothing else keeps the distribution'
+  Wait-Stopped
+  Need 'the window is still open' (-not $window.HasExited)
+  Close-Window 'asleep-window' $window 60
+  Read-Shown 'asleep-window'
+  foreach ($steps in 'logs-1', 'logs-2', 'logs-3', 'setup', 'remove') {
+    Wait-Stopped
+    Invoke-Window "asleep-$steps" 300
   }
 }
 if ($Part -eq 'remove') {

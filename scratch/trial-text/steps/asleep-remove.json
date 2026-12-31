@@ -1,0 +1,46 @@
+{
+ "child": "powershell.exe",
+ "arguments": "-NoLogo -NoProfile",
+ "codepage": 932,
+ "abort": [],
+ "steps": [
+  {
+   "name": "open",
+   "wait": "%USERPROFILE%>",
+   "type": "%SHOWN_CD%\r",
+   "limit": 60
+  },
+  {
+   "name": "remove",
+   "wait": "kaoiro-trial>",
+   "type": ".\\kaoiro-trial-windows.cmd remove\r"
+  },
+  {
+   "name": "question",
+   "wait": "続けるにはremoveと入力してください:",
+   "type": "no\r",
+   "limit": 120
+  },
+  {
+   "name": "cancelled",
+   "wait": "何も消していません。お試し版を消すときは、同じコマンドを",
+   "limit": 60
+  },
+  {
+   "name": "cancelled, prompt",
+   "wait": "kaoiro-trial>",
+   "limit": 60,
+   "snap": "cancelled"
+  },
+  {
+   "name": "leave",
+   "wait": "kaoiro-trial>",
+   "type": "exit\r"
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 30
+  }
+ ]
+}

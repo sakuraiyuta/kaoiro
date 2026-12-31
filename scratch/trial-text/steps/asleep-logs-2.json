@@ -1,0 +1,35 @@
+{
+ "child": "powershell.exe",
+ "arguments": "-NoLogo -NoProfile",
+ "codepage": 932,
+ "abort": [],
+ "steps": [
+  {
+   "name": "open",
+   "wait": "%USERPROFILE%>",
+   "type": "%SHOWN_CD%\r",
+   "limit": 60
+  },
+  {
+   "name": "logs",
+   "wait": "kaoiro-trial>",
+   "type": "%SHOWN_LOGS%\r"
+  },
+  {
+   "name": "logs, prompt",
+   "wait": "kaoiro-trial>",
+   "limit": 60,
+   "snap": "logs"
+  },
+  {
+   "name": "leave",
+   "wait": "kaoiro-trial>",
+   "type": "exit\r"
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 30
+  }
+ ]
+}

@@ -1,0 +1,32 @@
+{
+ "child": "cmd.exe",
+ "arguments": "/c \"\"%USERPROFILE%\\kaoiro-trial\\kaoiro-trial-windows.cmd\"\"",
+ "codepage": 932,
+ "abort": [],
+ "steps": [
+  {
+   "name": "message",
+   "wait": "お試し版のrunnerが登録されませんでした。",
+   "limit": 300
+  },
+  {
+   "name": "pause",
+   "wait": "Pressanykeytocontinue",
+   "limit": 60,
+   "snap": "message",
+   "touch": "asleep-window-on"
+  },
+  {
+   "name": "leave",
+   "type": "\r",
+   "waitfile": "asleep-window-off",
+   "limit": 900
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "code": 69,
+   "limit": 30
+  }
+ ]
+}

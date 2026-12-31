@@ -1,0 +1,56 @@
+{
+ "child": "powershell.exe",
+ "arguments": "-NoLogo -NoProfile",
+ "codepage": 932,
+ "abort": [],
+ "steps": [
+  {
+   "name": "open",
+   "wait": "%USERPROFILE%>",
+   "type": "%SHOWN_CD%\r",
+   "limit": 60
+  },
+  {
+   "name": "setup",
+   "wait": "kaoiro-trial>",
+   "type": "%SHOWN_SETUP%\r"
+  },
+  {
+   "name": "setup starts",
+   "wait": "共有フォルダ[/home/",
+   "limit": 120,
+   "snap": "setup"
+  },
+  {
+   "name": "setup, Ctrl-C",
+   "control": "C"
+  },
+  {
+   "name": "setup, Ctrl-C, cmd asks",
+   "wait": "Terminatebatchjob(Y/N)?",
+   "soft": true,
+   "limit": 6
+  },
+  {
+   "name": "setup, Ctrl-C, yes",
+   "type": "y\r",
+   "when": "found"
+  },
+  {
+   "name": "setup, Ctrl-C, prompt",
+   "wait": "kaoiro-trial>",
+   "limit": 60,
+   "snap": "stopped"
+  },
+  {
+   "name": "leave",
+   "wait": "kaoiro-trial>",
+   "type": "exit\r"
+  },
+  {
+   "name": "end",
+   "exit": true,
+   "limit": 30
+  }
+ ]
+}
