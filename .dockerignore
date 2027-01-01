@@ -26,8 +26,7 @@ runner/**
 runner/deploy/**
 !runner/deploy/child-process-environment.mjs
 
-# Node deps (dashboard/node_modules must be rebuilt inside the image so
-# the lockfile install stays the single source of truth).
+# Node dependencies are installed from their locks inside the image.
 **/node_modules/
 
 # Mix artifacts — fetched and compiled inside the image.

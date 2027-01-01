@@ -253,6 +253,7 @@ test("server notices check the builder toolchain against pins", () => {
   sandbox((dir) => {
     const deps = join(dir, "deps");
     const dashboard = join(dir, "dashboard");
+    const device = join(dir, "device-ui");
     mkdirSync(join(deps, "file_system"), { recursive: true });
     writeFileSync(join(deps, "file_system", "hex_metadata.config"), '{<<"version">>,<<"1.1.1">>}.\n');
     mkdirSync(join(deps, "telemetry"), { recursive: true });
@@ -260,18 +261,43 @@ test("server notices check the builder toolchain against pins", () => {
     writeFileSync(join(deps, "telemetry", "LICENSE"), LICENCE("telemetry"));
     writeFileSync(join(deps, "telemetry", "NOTICE"), NOTICE("telemetry"));
     install(dashboard, { name: "uuid", version: "14.0.0", files: { "LICENSE": LICENCE("uuid") } });
+    const svelte = {
+      name: "svelte", version: "5.56.3", files: { LICENSE: LICENCE("svelte") },
+    };
+    install(dashboard, svelte);
+    const svelteDir = install(device, svelte);
+    install(device, {
+      name: "esm-env", version: "1.2.2", files: { LICENSE: LICENCE("esm-env") },
+    });
     const known = join(dir, "known.json");
-    writeFileSync(known, JSON.stringify({ runner: [], dashboard: ["uuid"], server: ["file_system", "telemetry"] }));
+    writeFileSync(known, JSON.stringify({
+      runner: [], dashboard: ["uuid"], device: KNOWN.device,
+      server: ["file_system", "telemetry"],
+    }));
     const toolchain = join(dir, "toolchain.txt");
     writeFileSync(toolchain, "otp 29.0.2\nelixir 1.20.1\n");
     const out = join(dir, "server.txt");
-    const args = (tc) => ["server", "--dashboard", dashboard, "--hex", deps, "--toolchain", tc, "--out", out, "--known", known];
+    const args = (tc, deviceOptions = ["--device-ui", device]) => [
+      "server", "--dashboard", dashboard, ...deviceOptions, "--hex", deps,
+      "--toolchain", tc, "--out", out, "--known", known,
+    ];
     const ok = collect(args(toolchain));
     assert.equal(ok.status, 0, ok.stderr);
     const text = readFileSync(out, "utf8");
     assert.match(text, /^Package: file_system@1\.1\.1 \(fallback\)/m);
     assert.match(text, /^Package: telemetry@1\.4\.2 \(Hex\)/m);
     assert.ok(text.includes(NOTICE("telemetry").trim()));
+    assert.equal(text.match(/^Package: svelte@5\.56\.3 \(npm\)/gm)?.length, 1);
+    assert.match(text, /^Package: esm-env@1\.2\.2 \(npm\)/m);
+
+    const omitted = collect(args(toolchain, []));
+    assert.notEqual(omitted.status, 0);
+    assert.match(omitted.stderr, /missing --device-ui/);
+
+    rmSync(join(svelteDir, "LICENSE"));
+    const missingText = collect(args(toolchain));
+    assert.notEqual(missingText.status, 0);
+    assert.match(missingText.stderr, /device-ui: svelte@5\.56\.3 has no LICENCE/);
     assert.match(text, /^Package: Erlang\/OTP 29\.0\.2 \(builder image\)/m);
     assert.match(text, /^Package: Elixir 1\.20\.1 \(builder image\)/m);
     const wrong = join(dir, "wrong.txt");

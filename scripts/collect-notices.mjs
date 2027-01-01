@@ -5,6 +5,7 @@
 //   node scripts/collect-notices.mjs runner --target <os-arch>
 //     --workspace <repo root> --stage <pnpm deploy output> --out <file>
 //   node scripts/collect-notices.mjs server --dashboard <dashboard dir>
+//     --device-ui <device UI dir>
 //     --hex <deps dir> --toolchain <toolchain-versions.txt> --out <file>
 //
 // Inputs are every installed dependency, dev included, so the file may carry
@@ -344,12 +345,14 @@ async function serverMode(options, pins, known) {
     fail(`builder Elixir ${toolchain.elixir}: expected ${pins.toolchain.elixir.version} (pins.json)`);
   }
   const dashboard = byId(scanStore(need(options, "dashboard")));
+  const device = scanStore(need(options, "device-ui"));
   const hex = byId(scanHexDeps(need(options, "hex")));
   checkKnown(known.dashboard, dashboard, pins, "dashboard");
+  checkKnown(known.device, device, pins, "device-ui");
   checkKnown(known.server, hex, pins, "server");
-  // npm and Hex copies are listed side by side, so a name@version that both
-  // ecosystems ship does not replace one copy with the other.
-  const list = [...dashboard.values(), ...hex.values()];
+  // Verify the stores independently before merging duplicate npm notices.
+  const npm = byId([...device, ...dashboard.values()]);
+  const list = [...npm.values(), ...hex.values()];
   const sections = sortedSections(list, pins);
   sections.push(toolchainSection("Erlang/OTP", toolchain.otp, pins.toolchain.otp, pins));
   sections.push(toolchainSection("Elixir", toolchain.elixir, pins.toolchain.elixir, pins));

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "note": "Names from the issue 1691 inventory. Each npm, Hex and dashboard name must carry a LICENSE-type text in every installed copy, or an exact fallback in pins.json. libraries are the sharp-libvips libraries; pins.json must list exactly these names.",
+  "note": "Names from the issue 1691 inventory. Each known package must carry a LICENSE-type text in every installed copy, or an exact fallback in pins.json. libraries are the sharp-libvips libraries; pins.json must list exactly these names.",
   "runner": [
     "@agentclientprotocol/sdk",
     "@anthropic-ai/claude-agent-sdk",
@@ -92,6 +92,7 @@
     "ts-dedent",
     "uuid"
   ],
+  "device": ["svelte", "esm-env"],
   "server": [
     "assent",
     "bandit",
