@@ -63,6 +63,20 @@ it("scrubs before storage, keeps the code only on OAuth departure and takes it o
   expect(fake.calls.every(({ path }) => !path.includes("/device/"))).toBe(true);
 });
 
+it("offers only supported provider links in the server's order", async () => {
+  fake.loggedIn = false;
+  const ids = ["nextcloud", "github", "google"];
+  fake.authMethods = { device: true, oauth: [...ids, "constructor", "other"] };
+  start("/device");
+  const links = () => [...document.querySelectorAll("a.provider-button")];
+  await vi.waitFor(() => expect(links().map((item) =>
+    item.getAttribute("href")
+  )).toEqual(ids.map((id) => `/auth/${id}?device=1`)));
+  expect(links().map((item) => item.textContent?.trim())).toEqual([
+    "Nextcloud でログイン", "GitHub でログイン", "Google でログイン",
+  ]);
+});
+
 it("offers login to shared-token sessions and explains callback errors", async () => {
   fake.sharedToken = true;
   start("/device?resume=1&auth_error=invalid_state#_");

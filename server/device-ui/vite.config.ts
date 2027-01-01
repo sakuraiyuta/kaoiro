@@ -9,6 +9,7 @@ export default defineConfig({
   build: {
     outDir: "../priv/static/device-ui",
     emptyOutDir: true,
+    assetsInlineLimit: 0,
     rolldownOptions: { input: "device.html" },
   },
 });

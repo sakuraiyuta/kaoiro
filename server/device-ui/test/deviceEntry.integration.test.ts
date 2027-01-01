@@ -28,7 +28,9 @@ it("reports a failed page import", async () => {
   vi.doMock("../src/DevicePage.svelte", () => { throw new Error("load"); });
   try {
     document.body.innerHTML = '<div id="app"></div>';
+    history.replaceState(null, "", "/device#code=first");
     await import("../src/device");
+    expect(location.hash).toBe("");
     await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toBeTruthy());
   } finally {
     vi.doUnmock("../src/DevicePage.svelte");

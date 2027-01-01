@@ -5,15 +5,15 @@ export const ja = {
   deviceApproval,
   time,
   app: {
-    loginServerUnreachable: "サーバに接続できませんでした。",
+    loginServerUnreachable: "サーバーに接続できませんでした。",
     logoutConfirm: "ログアウトしますか?",
-    authErrorProvider: "認証プロバイダでのログインに失敗しました。",
+    authErrorProvider: "認証サービスでのログインに失敗しました。",
     authErrorNotAllowed:
       "このアカウントはアクセスを許可されていません。管理者に確認してください。",
     authErrorInvalidState:
-      "認証セッションの有効期限が切れました。もう一度お試しください。",
+      "認証の有効期限が切れました。もう一度お試しください。",
     authErrorDefault: "ログインに失敗しました。もう一度お試しください。",
-    loginForDevice: "device の login を承認するには、先に login してください。",
+    loginForDevice: "端末のログインを承認するには、先にログインしてください。",
     logout: "ログアウト",
   },
   common: {

@@ -93,7 +93,7 @@ describe("entry paths", () => {
     await vi.waitFor(() => expect(codeInput()).not.toBeNull());
     expect(codeInput()!.value).toBe("");
     await submitCode(CODE);
-    await vi.waitFor(() => expect(pageText()).toContain("承認する identity"));
+    await vi.waitFor(() => expect(pageText()).toContain("承認するアカウント"));
     expect(calls("/session/device/lookup")).toEqual([
       expect.objectContaining({ method: "POST", contentType: "application/json", body: { user_code: CODE } }),
     ]);
@@ -104,7 +104,7 @@ describe("entry paths", () => {
     await vi.waitFor(() => expect(codeInput()?.value).toBe(CODE));
     expect(calls("/session/device/lookup")).toHaveLength(0);
     button("確認").form!.requestSubmit();
-    await vi.waitFor(() => expect(pageText()).toContain("承認する identity"));
+    await vi.waitFor(() => expect(pageText()).toContain("承認するアカウント"));
   });
 
   it("offers manual entry after OAuth without a code", async () => {
@@ -116,7 +116,7 @@ describe("entry paths", () => {
     await vi.waitFor(() => expect(codeInput()).not.toBeNull());
     expect(codeInput()!.value).toBe("");
     await submitCode(CODE);
-    await vi.waitFor(() => expect(pageText()).toContain("承認する identity"));
+    await vi.waitFor(() => expect(pageText()).toContain("承認するアカウント"));
   });
 
   it("a fresh link discards a previous code, with or without a new code", async () => {
@@ -142,7 +142,7 @@ describe("entry paths", () => {
       await returnFromOAuth();
       await vi.waitFor(() => expect(codeInput()?.value).toBe(""));
       await submitCode(CODE);
-      await vi.waitFor(() => expect(pageText()).toContain("承認する identity"));
+      await vi.waitFor(() => expect(pageText()).toContain("承認するアカウント"));
     } finally {
       vi.restoreAllMocks();
     }
@@ -164,7 +164,7 @@ describe("confirm", () => {
     await start(`/device#code=${CODE}`);
     await vi.waitFor(() => expect(codeInput()?.value).toBe(CODE));
     button("確認").form!.requestSubmit();
-    await vi.waitFor(() => expect(pageText()).toContain("承認する identity"));
+    await vi.waitFor(() => expect(pageText()).toContain("承認するアカウント"));
   }
 
   it("shows the normalized code, the client's own claim, the time, the identity and role, and the cross-check advice", async () => {
@@ -175,23 +175,23 @@ describe("confirm", () => {
     expect([...detail].map((node) => [
       node.tagName, node.textContent?.replace(/\s+/g, " ").trim(),
     ])).toEqual([
-      ["DT", "code"],
+      ["DT", "コード"],
       ["DD", CODE],
-      ["DT", "client"],
-      ["DD", "some-client (client の自己申告。信頼の根拠ではない)"],
+      ["DT", "クライアント"],
+      ["DD", "some-client (相手の申告のままです。信頼の根拠にはなりません)"],
       ["DT", "発行"],
       ["DD", expect.stringMatching(/\d.*\(たった今\)$/)],
       ["DT", "残り"],
       ["DD", "9 分 0 秒"],
-      ["DT", "承認する identity"],
+      ["DT", "承認するアカウント"],
       ["DD", "github / alice"],
-      ["DT", "role"],
+      ["DT", "権限"],
       ["DD", "operator"],
-      ["P", "この identity と role で device が接続する。"],
+      ["P", "端末は、このアカウントと権限で接続します。"],
       [
         "P",
-        "device に表示された code と一致することを確かめる。"
-          + "自分が今始めた login でなければ拒否する。",
+        "端末に表示されたコードと同じか確かめてください。"
+          + "自分が今始めたログインでなければ、拒否してください。",
       ],
       ["BUTTON", "承認"],
       ["BUTTON", "拒否"],
@@ -208,7 +208,7 @@ describe("confirm", () => {
     await toConfirm();
     fake.decision = () => decisionOk("approved");
     button("承認").click();
-    await vi.waitFor(() => expect(pageText()).toContain("承認した"));
+    await vi.waitFor(() => expect(pageText()).toContain("承認しました"));
     expect(calls("/session/device/decision")).toEqual([
       expect.objectContaining({
         method: "POST",
@@ -216,7 +216,7 @@ describe("confirm", () => {
         body: { user_code: CODE, identity, decision: "approve" },
       }),
     ]);
-    expect(pageText()).toContain("数秒で接続する");
+    expect(pageText()).toContain("数秒で接続します");
   });
 
   it("a code typed loosely is looked up as typed, and the decision uses the server's normalized form", async () => {
@@ -224,10 +224,10 @@ describe("confirm", () => {
     await start("/device");
     await vi.waitFor(() => expect(codeInput()).not.toBeNull());
     await submitCode("  bcd fgh jkl ");
-    await vi.waitFor(() => expect(pageText()).toContain("承認する identity"));
+    await vi.waitFor(() => expect(pageText()).toContain("承認するアカウント"));
     expect(calls("/session/device/lookup")[0]!.body).toEqual({ user_code: "bcd fgh jkl" });
     button("承認").click();
-    await vi.waitFor(() => expect(pageText()).toContain("承認した"));
+    await vi.waitFor(() => expect(pageText()).toContain("承認しました"));
     expect(calls("/session/device/decision")[0]!.body).toEqual({ user_code: CODE, identity, decision: "approve" });
   });
 
@@ -235,14 +235,14 @@ describe("confirm", () => {
     await toConfirm();
     fake.decision = () => decisionOk("denied");
     button("拒否").click();
-    await vi.waitFor(() => expect(pageText()).toContain("拒否した"));
+    await vi.waitFor(() => expect(pageText()).toContain("拒否しました"));
     expect(calls("/session/device/decision")[0]!.body).toEqual({ user_code: CODE, identity, decision: "deny" });
   });
 
   it("closing the result starts again with an empty code", async () => {
     await toConfirm();
     button("承認").click();
-    await vi.waitFor(() => expect(pageText()).toContain("承認した"));
+    await vi.waitFor(() => expect(pageText()).toContain("承認しました"));
     button("閉じる").click();
     await vi.waitFor(() => expect(codeInput()?.value).toBe(""));
     expect(stored()).toBeNull();
@@ -261,7 +261,7 @@ describe("confirm", () => {
     expect(calls("/session/device/decision")).toHaveLength(1);
 
     release(decisionOk("approved"));
-    await vi.waitFor(() => expect(pageText()).toContain("承認した"));
+    await vi.waitFor(() => expect(pageText()).toContain("承認しました"));
     expect(button("ログアウト").disabled).toBe(false);
   });
 });
@@ -274,7 +274,7 @@ describe("errors", () => {
     await vi.waitFor(() => expect(codeInput()?.value).toBe(CODE));
     button("確認").form!.requestSubmit();
     if (via === "decision") {
-      await vi.waitFor(() => expect(pageText()).toContain("承認する identity"));
+      await vi.waitFor(() => expect(pageText()).toContain("承認するアカウント"));
       button("承認").click();
     }
     await vi.waitFor(() => expect(document.querySelector("main [role=alert]")).not.toBeNull());
@@ -290,7 +290,7 @@ describe("errors", () => {
   it("410 expired: tells the operator to log in again on the device", async () => {
     await toError(EXPIRED);
     expect(pageText()).toContain("期限が切れています");
-    expect(pageText()).toContain("device で login をやり直し");
+    expect(pageText()).toContain("端末でログインをやり直し");
     expect(button("入力し直す")).toBeTruthy();
   });
 
@@ -336,9 +336,11 @@ describe("errors", () => {
   it("403 oauth_session_required: offers each provider and saves the code before leaving", async () => {
     fake.authMethods = { token: true, oauth: ["github", "google"], device: true };
     await toError(OAUTH_SESSION_REQUIRED);
-    expect(pageText()).toContain("共有 token の session では承認できません");
+    expect(pageText()).toContain(
+      "共有トークンのログインでは承認できません。下のサービスでログインし直してください。",
+    );
     expect(stored()).toBeNull();
-    const links = [...document.querySelectorAll<HTMLAnchorElement>("main a.button")];
+    const links = [...document.querySelectorAll<HTMLAnchorElement>("main a.provider-button")];
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
       "/auth/github?device=1", "/auth/google?device=1",
     ]);
@@ -349,8 +351,8 @@ describe("errors", () => {
 
   it("401: says the session ended and goes to OAuth the same way", async () => {
     await toError(UNAUTHORIZED);
-    expect(pageText()).toContain("session が切れました");
-    follow(document.querySelector<HTMLAnchorElement>("main a.button")!);
+    expect(pageText()).toContain("ログインの期限が切れました");
+    follow(document.querySelector<HTMLAnchorElement>("main a.provider-button")!);
     expect(stored()).toBe(CODE);
     // Back from OAuth the entry is open again with the code in place.
     await returnFromOAuth();

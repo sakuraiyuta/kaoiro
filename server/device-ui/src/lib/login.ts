@@ -13,15 +13,18 @@ export function authErrorMessage(code: string): string {
   }
 }
 
-export function oauthProviderLabel(provider: string): string {
-  switch (provider) {
-    case "google":
-      return "Google";
-    case "github":
-      return "GitHub";
-    case "nextcloud":
-      return "Nextcloud";
-    default:
-      return provider;
-  }
+const providerLabels = {
+  google: "Google",
+  github: "GitHub",
+  nextcloud: "Nextcloud",
+};
+
+export type OAuthProvider = keyof typeof providerLabels;
+
+export function isOAuthProvider(provider: unknown): provider is OAuthProvider {
+  return typeof provider === "string" && Object.hasOwn(providerLabels, provider);
+}
+
+export function oauthProviderLabel(provider: OAuthProvider): string {
+  return providerLabels[provider];
 }
