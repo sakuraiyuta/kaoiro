@@ -124,6 +124,7 @@ JavaScript have not been confirmed.
 `wrapper/` and `runner/` share a single pnpm lockfile and resolve to an
 identical dependency closure (`runner` depends on the full `wrapper`
 workspace), so they are reported together.
+The device UI dependencies are a subset of the dashboard lock.
 
 ## Audit method
 

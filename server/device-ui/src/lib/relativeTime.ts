@@ -1,14 +1,4 @@
-// Relative-time formatting for the response timeline (issue #25). Kept
-// as a pure helper so the timeline component and its tests do not have
-// to touch Date directly or seed a Vitest fake timer. `now` is passed
-// in explicitly by the caller — App.svelte owns a $state clock that
-// ticks every RELATIVE_TIME_TICK_MS so tiles refresh live.
-
 import { msg } from "./i18n/index.svelte";
-
-/** How often App.svelte re-ticks its `now` clock. Kept in one place so
- *  tests can assert the tick interval without dead reckoning. */
-export const RELATIVE_TIME_TICK_MS = 30_000;
 
 const MINUTE = 60;
 const HOUR = 60 * 60;

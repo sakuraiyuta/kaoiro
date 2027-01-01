@@ -82,6 +82,7 @@
       border-color: #8b949e;
     }
   }
+  .provider-button span { word-break: auto-phrase; }
   .provider-button:hover span { text-decoration: underline; }
   .provider-button:active span { transform: translateY(1px); }
 

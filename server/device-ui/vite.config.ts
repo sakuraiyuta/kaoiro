@@ -9,6 +9,7 @@ export default defineConfig({
   build: {
     outDir: "../priv/static/device-ui",
     emptyOutDir: true,
+    // The page's img-src policy allows same-origin files, excluding data:.
     assetsInlineLimit: 0,
     rolldownOptions: { input: "device.html" },
   },

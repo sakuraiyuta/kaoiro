@@ -61,6 +61,12 @@ h1 {
 
 p { margin: 0.6rem 0; }
 [role="alert"] { color: var(--stop-text); }
+#app[role="alert"] {
+  margin: 24px 14px;
+  padding: 18px;
+  border-radius: 4px;
+  background: var(--paper);
+}
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
@@ -72,6 +78,7 @@ input {
   color: inherit;
 }
 button {
+  word-break: auto-phrase;
   min-height: 40px;
   padding: 6px 16px;
   border: 2px solid var(--paper-edge);

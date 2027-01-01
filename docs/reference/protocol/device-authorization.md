@@ -124,7 +124,7 @@ On load the approval page first uses the explicit language (`ja` or `en`)
 saved by kaoiro-client.web in `kaoiro-client-ng.locale`, then the dashboard
 `locale` field in `kaoiro:settings:v1`. Otherwise it uses the first Japanese
 or English entry in the browser's language list, defaulting to English.
-The page reads these settings from its own origin and follows the device's
+The page reads these settings from its own origin and follows the browser's
 light or dark appearance.
 
 The page calls these with its OAuth session cookie and a JSON body. A
