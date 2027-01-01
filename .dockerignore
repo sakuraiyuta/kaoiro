@@ -44,7 +44,7 @@ server/.elixir_ls/
 # Generated on crash by the VM
 erl_crash.dump
 
-# Dashboard build output — produced by the node stage, never copied in
+# Dashboard and device build output, generated in their image stages
 # (https://hexdocs.pm/phoenix/Mix.Tasks.Phx.Gen.Release.html#module-docker).
 server/priv/static/assets/
 server/priv/static/cache_manifest.json

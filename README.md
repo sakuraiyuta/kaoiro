@@ -161,6 +161,7 @@ settings or starting each component separately, see "Local development" in
 | wrapper (TypeScript, pnpm workspace) | `cd wrapper && pnpm test` / `pnpm typecheck` / `pnpm build` |
 | runner (TypeScript) | `cd runner && pnpm test` / `pnpm typecheck` / `pnpm build` |
 | dashboard (Svelte, not a pnpm workspace member) | `cd dashboard && pnpm install && pnpm test` / `pnpm check` / `pnpm build` |
+| device approval (independent Svelte package) | From `server/device-ui`, run `pnpm install --frozen-lockfile`, then `pnpm test` / `pnpm check` / `pnpm build` |
 | server (Elixir/Phoenix) | `cd server && mix test` / `mix format` / `mix phx.server` |
 
 ## Production deployment

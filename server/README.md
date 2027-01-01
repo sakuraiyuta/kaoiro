@@ -55,18 +55,28 @@ mix test        # ExUnit
 mix phx.server  # localhost:4000
 ```
 
-ダッシュボードのソースは repo ルートの [`dashboard/`](../dashboard) にあり
-(issue #44)、`mix setup` には含めない(Node/pnpm の失敗が server ビルドを
-壊さないようにするため)。開発は Vite dev server(下記「ローカル開発」)を使う。
-`mix phx.server` で配信するときは、ダッシュボードと端末のログイン承認ページを
-先にビルドする。ビルドしていないと `/device` は 503 を返す。
+The dashboard and the device approval page use separate Svelte packages.
+`mix setup` installs Elixir dependencies. For the browser packages, run the
+following from `server/`:
 
 ```sh
-mix dashboard.setup   # cd ../dashboard && pnpm install
-mix dashboard.build   # 両方を server/priv/static に出力
+mix dashboard.setup   # Install both browser packages.
+mix dashboard.build   # Build both packages into priv/static.
 ```
 
-リリースイメージでは `Dockerfile` の node ステージが同等のビルドを行う。
+To build only `/device`, run `mix device_ui.setup` and `mix device_ui.build`.
+The package uses its own pnpm lockfile because the approval page must build
+without the dashboard. The root workspace serves the runner and has a
+different Vite toolchain. Keeping the Svelte page preserves the existing
+approval UI and its integration tests.
+
+`/device` returns 503 until its build exists. Running `pnpm build` inside
+`dashboard/` only rebuilds the dashboard, so a prior device build can still
+be served. The Dockerfile builds both packages from their locks and ignores
+local static build output.
+
+After building the device page, its focused Phoenix check is
+`mix test test/kaoiro_server_web/dashboard_toggle_test.exs --only device_ui_build`.
 
 ソケットエンドポイント: `/wrapper/websocket`(ラッパー)、
 `/client/websocket`(クライアント)、`/runner/websocket`(ランナー)。

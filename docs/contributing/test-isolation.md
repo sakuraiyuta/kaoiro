@@ -19,6 +19,9 @@ is the shared module
 and [`scripts/test-isolation/check.mjs`](../../scripts/test-isolation/check.mjs)
 makes loading it mandatory.
 
+The dashboard and `server/device-ui/` are separate Vitest packages. The
+isolation job installs both lockfiles so it can observe both canaries.
+
 ## Where tests run
 
 | Place | Host surfaces present | Role of the guard |

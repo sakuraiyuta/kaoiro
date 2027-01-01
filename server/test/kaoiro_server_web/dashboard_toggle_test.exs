@@ -245,7 +245,7 @@ defmodule KaoiroServerWeb.DashboardToggleTest do
     check_approval_page()
   end
 
-  @tag :dashboard_build
+  @tag :device_ui_build
   test "the built approval page references the served assets", do: check_approval_page()
 
   defp check_approval_page do

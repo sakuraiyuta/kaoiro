@@ -155,6 +155,7 @@ jobs:
           node-version: 22
       - run: pnpm install --frozen-lockfile
       - run: pnpm -C dashboard install --frozen-lockfile
+      - run: pnpm -C server/device-ui install --frozen-lockfile
       - run: pnpm -C wrapper build
       - run: pnpm -C runner build
       - run: node scripts/test-isolation/check.mjs
@@ -395,16 +396,24 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: dashboard/pnpm-lock.yaml
+          cache-dependency-path: |
+            dashboard/pnpm-lock.yaml
+            server/device-ui/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm test
       - run: pnpm build
+      - run: pnpm install --frozen-lockfile
+        working-directory: server/device-ui
+      - run: pnpm check
+        working-directory: server/device-ui
+      - run: pnpm test
+        working-directory: server/device-ui
+      - run: pnpm build
+        working-directory: server/device-ui
 
-  # Build context is the repository root (issue #70): the Dockerfile's node
-  # stage bundles the dashboard from /dashboard. Publishing waits on the
-  # registry decision (issue #140), so this only proves the image still
-  # builds.
+  # The server Dockerfile builds both web packages from the repository root
+  # (issue #70). This job builds and probes the image before any publishing.
   server-image:
     runs-on: ubuntu-26.04
     # Raised from 5 for the G56 boot-and-probe step below (issue 801); set
