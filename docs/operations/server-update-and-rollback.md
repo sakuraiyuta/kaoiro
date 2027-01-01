@@ -2,7 +2,7 @@
 title: Server update and rollback
 description: Updating an existing server deployment through the deploy CLI (kaoiro-server-deploy.mjs), preconditions, failure handling, and operational-success verification.
 status: accepted
-last_updated: 2027-01-01
+last_updated: 2027-01-02
 related: [deployment]
 ---
 
@@ -38,10 +38,18 @@ for moving an already-running deployment to a new version.
    record; a `-dirty` revision is not an accepted release identity.
 3. Open `/index.html` in the same browser and confirm that the legacy
    dashboard's host list contains the `host_id`.
-4. On a release that bundles both clients, check the redirect from `/`.
-   With `web` selected, expect `302` to `/web/index.html`. With an explicit
-   `dashboard`, expect `302` to `/index.html`. In either case, open
-   `/web/index.html` directly and confirm that kaoiro-client.web loads.
+4. On a release that bundles both clients, check where `/` goes:
+
+   ```sh
+   curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://<host>/
+   ```
+
+   Expect `302 https://<host>/web/index.html` if `web` is selected, or
+   `302 https://<host>/index.html` if `dashboard` is. If
+   `KAOIRO_DEFAULT_CLIENT` is unset or empty, the
+   [release's default](../reference/configuration/server.md#bundled-web-clients)
+   applies. In either case, open `/web/index.html` directly and confirm that
+   kaoiro-client.web loads.
 
 Codex uses only `app-server` ([Codex backend retirement](codex-backend-switch.md));
 the `exec` backend-switching and compatibility tool has been removed.
@@ -93,6 +101,9 @@ they complete the 4.6 migration.
 ### 4.2 Preconditions
 
 Satisfy all of the following before starting.
+
+- Building the image needs Docker Engine 25 or later and access to GitHub
+  releases during the build. See [Server installation](server-install.md).
 
 Codex runs on `app-server` only; hosts retaining `codex.backend` must omit it or
 set `"app-server"` (see [Codex backend retirement](codex-backend-switch.md)).
@@ -680,17 +691,29 @@ For the `status` command's output fields, the transaction phase table, and the c
 
 #### Change the default
 
-1. Once the update has finished, edit `server/.env` and set
-   `KAOIRO_DEFAULT_CLIENT=dashboard` or `KAOIRO_DEFAULT_CLIENT=web`.
-   Keep the copy recorded at the start of the update for rollback.
-2. From `server/`, use the same Compose project and files as the running
-   server. Recreate the service so it reads the edited file:
+Do this only while no update is prepared or in progress. Run
+`node server/deploy/kaoiro-server-deploy.mjs status` and check that
+`unfinishedTransaction` is `null`. Otherwise, finish that update or roll it
+back first. Preparing an update moves the `latest` image tag. Recreating the
+service then starts the new release outside its transaction, and neither
+`update` nor `rollback` can continue.
+
+To change it after preparing, roll back the prepared transaction and start again.
+
+1. Keep the exact `server/.env` from the start of the last update for
+   rollback. If you have no copy of it, make one now, before you edit the
+   file.
+2. In `server/.env`, set `KAOIRO_DEFAULT_CLIENT=dashboard` or
+   `KAOIRO_DEFAULT_CLIENT=web`.
+3. From `server/`, use the same Compose project and files as the running
+   server. This restarts the server, so check the **Action needed** list
+   first. Recreate the service so it reads the edited file:
 
    ```sh
    docker compose up -d --no-build --pull never --force-recreate kaoiro
    ```
 
-3. After the service is healthy, check the chosen redirect and both entries
+4. After the service is healthy, check the chosen redirect and both entries
    as described in [Connectivity checks](#3-connectivity-checks).
 
 ### 4.4 Failure handling
@@ -837,7 +860,8 @@ read them. If the contents differ, the CLI reports a changed Compose plan
 and refuses rollback before stopping any container.
 
 Use `--dry-run` to validate the journal and see whether the recorded phase
-calls for destructive recovery. The real destructive command also validates
+calls for destructive recovery. The preview does not compare server/.env, so
+it can succeed with the wrong copy. The real destructive command also validates
 the manifest and recovery artifacts. A v1 environment observation in the
 manifest causes a refusal before Docker mutation, even if the preview
 reported a destructive operation.
