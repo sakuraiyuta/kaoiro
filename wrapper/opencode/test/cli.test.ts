@@ -450,10 +450,13 @@ it.each([
     }));
     server.push("instruction", { version: "0", text: "fixture operator" });
     await vi.waitFor(() => {
-      const finals = events().filter(e =>
-        e.type === "state_change" && e.state === "waiting_input");
-      expect(finals.map(e => e.ext.turn_origin))
-        .toEqual([undefined, "peer", "peer", undefined]);
+      const frames = events();
+      const finals = frames.flatMap((e, i) =>
+        e.type === "result" ? [frames[i + 1]] : []);
+      expect(finals.map(e => [e?.state, e?.ext.turn_origin])).toEqual([
+        ["waiting_input", "peer"], ["waiting_input", "peer"],
+        ["waiting_input", undefined],
+      ]);
     });
   }
   expect(acks.mock.calls.at(-1)).toEqual([3]);

@@ -429,8 +429,9 @@ it("retires an interrupted question before the next turn", async () => {
     await vi.waitFor(() => expect(f.envelopes("result")).toHaveLength(2));
     await f.drain();
     expect(pending()).toBeUndefined();
-    expect(f.envelopes("state_change").filter(e => e.state === "waiting_input")
-      .slice(-2).map(e => e.ext.turn_origin)).toEqual([undefined, undefined]);
+    const waits = f.envelopes("state_change").filter(e => e.state === "waiting_input");
+    expect(waits.slice(-2).map(e => (e.ext as Record<string, unknown>).turn_origin))
+      .toEqual([undefined, undefined]);
     expect(f.turns()).toHaveLength(2);
   } finally { await f.close(); }
 });

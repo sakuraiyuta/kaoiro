@@ -802,10 +802,12 @@ it("puts a blank block before every text the operator did not write, and none be
     expect(guarded.some((blocks) => blocks[1]!.includes("2 pending inter-agent messages"))).toBe(true);
     await vi.waitFor(() => {
       const completed = cli.states.flatMap((e, i) =>
-        e.state === "done" ? [cli.states[i + 1]?.ext.turn_origin] : []);
-      expect(completed).toEqual([
-        undefined, undefined, undefined, undefined, undefined, "peer", "peer",
-      ]);
+        e.state === "done" ? [cli.states[i + 1]] : []);
+      const expected = prompts().map(blocks => blocks[1]?.startsWith(
+        "[Inter-agent message",
+      ) ? "peer" : undefined);
+      expect(completed.map(e => [e?.state, e?.ext.turn_origin]))
+        .toEqual(expected.map(origin => ["waiting_input", origin]));
     });
   } finally {
     await cli.close();
