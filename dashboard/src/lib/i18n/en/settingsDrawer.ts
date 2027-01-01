@@ -97,4 +97,5 @@ export const settingsDrawer = {
   processing: "Processing…",
   execute: "Run",
   logout: "Log out",
+  openWeb: "Open kaoiro://agents",
 } satisfies Messages["settingsDrawer"];

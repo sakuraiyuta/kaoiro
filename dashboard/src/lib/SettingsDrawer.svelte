@@ -26,6 +26,7 @@
 
   let {
     onClose,
+    webAvailable = false,
     onLogout = undefined,
     onOpenSessionLifecycle = undefined,
     connection = undefined,
@@ -43,6 +44,7 @@
     pushDevice,
   }: {
     onClose: () => void;
+    webAvailable?: boolean;
     onOpenSessionLifecycle?: ((agentId: string) => void) | undefined;
     /** Logout relay (phase-31 31-7): on smartphone the header hides its
      *  logout button, so the drawer carries the affordance. Rendered at
@@ -1234,6 +1236,9 @@
     </Modal>
   {/if}
 
+  {#if webAvailable}
+    <a href="/web/index.html">{msg().settingsDrawer.openWeb}</a>
+  {/if}
   {#if onLogout}
     <button
       type="button"

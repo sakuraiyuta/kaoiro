@@ -801,6 +801,7 @@
   // channel rejoin; timers and DOM handlers remain plain refs.
   let refreshTimer: ReturnType<typeof setInterval> | undefined;
   let destroyed = false;
+  let webAvailable = $state(false);
   // Handlers for tab-visibility / network-online wake-ups (issue #119).
   // Retained across startSession / endSession so removeEventListener can pair
   // the exact function references addEventListener registered.
@@ -2224,6 +2225,11 @@
   }
 
   onMount(() => {
+    void fetch("/web/index.html", { method: "HEAD", redirect: "manual" })
+      .then((response) => {
+        if (!destroyed) webAvailable = response.status === 200;
+      })
+      .catch(() => {});
     refreshServerHealth();
 
     registerNotificationWorker();
@@ -2591,6 +2597,7 @@
 
 {#if showSettings}
   <SettingsDrawer
+    {webAvailable}
     onClose={() => (showPushSettings = showSettings = false)}
     initialNotifications={showPushSettings}
     pushDevice={isOperator && pushUser !== undefined ? pushDevice : undefined}

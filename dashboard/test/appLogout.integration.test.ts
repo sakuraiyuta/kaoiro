@@ -23,6 +23,11 @@ vi.mock("../src/lib/protocol", async (importOriginal) => ({
 }));
 const App = (await import("../src/App.svelte")).default;
 
+if (typeof HTMLDialogElement.prototype.showModal !== "function") {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+}
+
 class Channel {
   static open = new Set<Channel>();
   static posts = 0;
@@ -42,6 +47,7 @@ let onTicket: () => Answer | Promise<Answer>;
 let onDelete: () => Answer | Promise<Answer>;
 let onNew: () => Answer | Promise<Answer>;
 let onRefresh: () => Answer;
+let onWeb: () => Answer | Promise<Answer>;
 let deletes: number;
 const tabs: Array<{ app: object; root: HTMLElement }> = [];
 
@@ -68,15 +74,35 @@ function held() {
 beforeEach(() => {
   links.length = 0; Channel.open.clear(); Channel.posts = 0; deletes = 0;
   onTicket = ticket; onDelete = () => answer({}, 204); onNew = answer; onRefresh = answer;
+  onWeb = () => answer({}, 404);
   vi.stubGlobal("BroadcastChannel", Channel);
   vi.stubGlobal("confirm", () => true);
   vi.stubGlobal("fetch", vi.fn(async (input: unknown, init?: { method?: string }) => {
+    if (String(input) === "/web/index.html" && init?.method === "HEAD") return onWeb();
     if (init?.method === "DELETE") { deletes++; return onDelete(); }
     if (String(input) === "/session/new") return onNew();
     if (String(input) === "/session/refresh") return onRefresh();
     return String(input).includes("/session/ticket") ? onTicket() : answer();
   }));
   Object.defineProperty(window, "matchMedia", { configurable: true, value: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) });
+});
+
+it.each([200, 404, 302])("shows the web link only for status 200 (%i)", async (status) => {
+  onWeb = () => answer({}, status);
+  const tab = openTab(); await settle();
+  tab.root.querySelector<HTMLButtonElement>("header button.settings-toggle")!.click();
+  await settle();
+  expect(!!tab.root.querySelector('a[href="/web/index.html"]')).toBe(status === 200);
+  expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === "/web/index.html"))
+    .toEqual([["/web/index.html", { method: "HEAD", redirect: "manual" }]]);
+});
+
+it("hides the web link when the check fails", async () => {
+  onWeb = () => Promise.reject(new Error("offline"));
+  const tab = openTab(); await settle();
+  tab.root.querySelector<HTMLButtonElement>("header button.settings-toggle")!.click();
+  await settle();
+  expect(tab.root.querySelector('a[href="/web/index.html"]')).toBeNull();
 });
 afterEach(async () => {
   for (const { app } of tabs.splice(0)) await unmount(app);

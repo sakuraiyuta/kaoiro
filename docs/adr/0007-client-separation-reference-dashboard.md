@@ -80,3 +80,8 @@ implementation and conformance verification.
 | Include the client in the main repository as well (monorepo) | Unsuitable for the growth of diverse clients; the core would become bloated |
 | No included client | High barrier to trying the system |
 | Adopt SvelteKit | SSR/routing mechanisms are excessive; a plain Vite SPA is sufficient |
+
+## Later decision
+
+[ADR-0096](0096-bundle-independent-web-client.md) adds a pinned release of an
+independently developed web client to the server image alongside the dashboard.

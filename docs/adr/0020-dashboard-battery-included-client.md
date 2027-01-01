@@ -67,3 +67,8 @@ Public policy: kaoiro aims to be “battery included,” so that a user can do m
 - Related ADRs: [0007](0007-client-separation-reference-dashboard.md) (client separation and bundled-client policy), [0012](0012-response-display-and-dashboard-scope.md) (this decision revises its boundary).
 - Tracking issues: interrupt / upload / skill completion (#34) / client update / model and effort selection / actual token count / confirmation of operation files.
 - Origin: my-idea-brief (scratch note “implement a full set of functions equivalent to the claude.ai GUI for dogfooding”).
+
+## Later decision
+
+[ADR-0096](0096-bundle-independent-web-client.md) retains battery-included
+operation and public-protocol use while bundling an independent web client.

@@ -97,4 +97,5 @@ export const settingsDrawer = {
   processing: "処理中…",
   execute: "実行",
   logout: "ログアウト",
+  openWeb: "kaoiro://agents を開く",
 };

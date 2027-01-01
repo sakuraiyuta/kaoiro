@@ -117,3 +117,10 @@ The operator removed the staged canary turn from the high-risk release
 procedure; see [issue #709](https://github.com/sakuraiyuta/kaoiro/issues/709#issuecomment-6648103777)
 and the [current procedure](../operations/high-risk-change-release.md#4-release-and-restore-the-fleet).
 The original decision above remains a historical record.
+
+## Later client decision
+
+[ADR-0096](0096-bundle-independent-web-client.md) gives the bundled independent
+web client its own version and source revision. The main-repository identity and
+[ADR-0069](0069-reduce-release-publication-and-native-state-protection.md)
+remain in force for their respective components.

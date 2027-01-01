@@ -85,6 +85,13 @@ records threats and mitigations before full operation or external release
    inspection and the inter-agent ACL in the
    [known gaps](security-boundaries.md#known-gaps-design-choices-and-not-yet-addressed).
 
+8. **Co-hosted clients share authority**: the dashboard and bundled
+   kaoiro-client.web share one origin and trust boundary. Separate paths and
+   content policies do not isolate cookies, localStorage, or same-origin
+   script authority. A compromise of either client can compromise the other.
+   This differs from the separately hosted client described in its
+   [ADR-0007](https://github.com/sakuraiyuta/kaoiro-client-ng/blob/develop/docs/adr/0007-own-origin-device-login.md).
+
 ### Mitigations
 
 | Mitigation | Status |

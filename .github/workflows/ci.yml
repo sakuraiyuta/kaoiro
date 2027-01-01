@@ -841,3 +841,42 @@ jobs:
             echo "- Release distribution: \`none\` (listeners checked across \`/proc/net/tcp\` and \`/proc/net/tcp6\`, port \`4000\` only)"
             echo "- Identity digest preserved across container recreation: \`${digest1}\`"
           } >> "$GITHUB_STEP_SUMMARY"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.20.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: dashboard/pnpm-lock.yaml
+      - name: Browser dependencies
+        working-directory: dashboard
+        run: pnpm install --frozen-lockfile
+      - name: Bundled client browser flow
+        shell: bash
+        run: |
+          set -euo pipefail
+          cname=kaoiro-bundled-browser
+          vol=kaoiro-bundled-browser-state
+          cleanup() {
+            docker rm -f "$cname" >/dev/null 2>&1 || true
+            docker volume rm "$vol" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker build --build-arg KAOIRO_PLAIN_HTTP=true \
+            --build-arg KAOIRO_BUILD_VERSION=2027.1.7 \
+            -f server/Dockerfile -t kaoiro-server:browser .
+          docker build --build-arg BASE=kaoiro-server:browser \
+            -t kaoiro-standalone-server:browser standalone/server
+          docker volume create "$vol" >/dev/null
+          docker run -d --name "$cname" -p 127.0.0.1:4000:4000 \
+            -v "$vol:/var/lib/kaoiro" -e PHX_HOST=localhost -e PORT=4000 \
+            -e RELEASE_DISTRIBUTION=none -e KAOIRO_STANDALONE=true \
+            -e KAOIRO_PLAIN_HTTP=true -e KAOIRO_DEFAULT_CLIENT=web \
+            kaoiro-standalone-server:browser >/dev/null
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4000/api/health >/dev/null; then break; fi
+            if [ "$attempt" = 60 ]; then exit 1; fi
+            sleep 1
+          done
+          node dashboard/test/bundled-client-image.mjs
