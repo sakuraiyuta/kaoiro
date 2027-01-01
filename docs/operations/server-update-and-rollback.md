@@ -102,9 +102,6 @@ they complete the 4.6 migration.
 
 Satisfy all of the following before starting.
 
-- Building the image needs Docker Engine 25 or later and access to GitHub
-  releases during the build. See [Server installation](server-install.md).
-
 Codex runs on `app-server` only; hosts retaining `codex.backend` must omit it or
 set `"app-server"` (see [Codex backend retirement](codex-backend-switch.md)).
 For code rollback preserving app-server, verify explicit app-server before
@@ -113,6 +110,8 @@ creation origin alone does not prevent that same-backend rollback; unknown or
 mixed current routing does. A failed reset can attempt the previous ID: stop
 and retain the established backend until the failure is resolved.
 
+- Building the image needs Docker Engine 25 or later and access to GitHub
+  releases during the build. See [Server installation](server-install.md).
 - **Choose the entry before recording the update settings.** An unset or
   empty `KAOIRO_DEFAULT_CLIENT` opens kaoiro-client.web after updating to a
   release that defaults to `web`. To keep the legacy dashboard at `/`, set
@@ -693,8 +692,10 @@ For the `status` command's output fields, the transaction phase table, and the c
 
 Do this only while no update is prepared or in progress. Run
 `node server/deploy/kaoiro-server-deploy.mjs status` and check that
-`unfinishedTransaction` is `null`. Otherwise, finish that update or roll it
-back first. Preparing an update moves the `latest` image tag. Recreating the
+`unfinishedTransaction` is `null`. If you use `--config` for updates, pass the
+same file here; otherwise `status` can miss a prepared update. If the value is
+not `null`, finish that update or roll it back first. Preparing an update moves
+the `latest` image tag. Recreating the
 service then starts the new release outside its transaction, and neither
 `update` nor `rollback` can continue.
 
@@ -860,7 +861,7 @@ read them. If the contents differ, the CLI reports a changed Compose plan
 and refuses rollback before stopping any container.
 
 Use `--dry-run` to validate the journal and see whether the recorded phase
-calls for destructive recovery. The preview does not compare server/.env, so
+calls for destructive recovery. The preview does not compare `server/.env`, so
 it can succeed with the wrong copy. The real destructive command also validates
 the manifest and recovery artifacts. A v1 environment observation in the
 manifest causes a refusal before Docker mutation, even if the preview
