@@ -48,11 +48,14 @@ defmodule KaoiroServer.ApplicationTest do
     File.mkdir_p!(entry)
 
     for root <- [dir, Path.join(dir, "missing")] do
-      assert_raise RuntimeError,
-                   ~r|KAOIRO_DEFAULT_CLIENT=web requires priv/static/web/index.html|,
-                   fn ->
-                     KaoiroServer.Application.verify_default_client!(root)
-                   end
+      error =
+        assert_raise RuntimeError,
+                     ~r|KAOIRO_DEFAULT_CLIENT=web requires priv/static/web/index.html|,
+                     fn ->
+                       KaoiroServer.Application.verify_default_client!(root)
+                     end
+
+      assert error.message =~ "Set KAOIRO_DEFAULT_CLIENT=dashboard"
     end
 
     File.rmdir!(entry)

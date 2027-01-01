@@ -43,7 +43,7 @@ defmodule KaoiroServer.RuntimeConfigProdTest do
     end
   end
 
-  test "KAOIRO_DEFAULT_CLIENT accepts only dashboard and web, with a blank default" do
+  test "KAOIRO_DEFAULT_CLIENT defaults to web only in production" do
     name = "KAOIRO_DEFAULT_CLIENT"
     previous = System.get_env(name)
 
@@ -54,16 +54,17 @@ defmodule KaoiroServer.RuntimeConfigProdTest do
     System.put_env("SECRET_KEY_BASE", @valid_secret)
     System.put_env("PHX_HOST", "example.org")
 
-    for {value, expected} <- [
-          {nil, :dashboard},
-          {"", :dashboard},
+    for {env, default} <- [prod: :web, dev: :dashboard, test: :dashboard],
+        {value, expected} <- [
+          {nil, default},
+          {"", default},
           {"dashboard", :dashboard},
           {"web", :web}
         ] do
       if value, do: System.put_env(name, value), else: System.delete_env(name)
 
-      assert Config.Reader.read!(@runtime_exs, env: :prod)[:kaoiro_server][:default_client] ==
-               expected
+      config = Config.Reader.read!(@runtime_exs, env: env)
+      assert config[:kaoiro_server][:default_client] == expected
     end
 
     for value <- ["WEB", " web", "other"] do

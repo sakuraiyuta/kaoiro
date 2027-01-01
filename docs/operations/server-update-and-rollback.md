@@ -30,13 +30,14 @@ for moving an already-running deployment to a new version.
 
 ## 3. Connectivity checks
 
-1. server: verify with `docker compose ps`; open the dashboard at
+1. server: verify with `docker compose ps`; sign in at
    `https://<host>/?token=<token from KAOIRO_CLIENT_TOKENS>`.
 2. runner: startup logs show `runner: host=<host_id> rev=<40-hex-sha> connecting
    to wss://...` without repeated disconnects (auth failure disconnects
    immediately as `unauthorized`). Check the running invocation's full startup
    record; a `-dirty` revision is not an accepted release identity.
-3. Confirm the host list in the dashboard contains the `host_id`.
+3. Open `/index.html` in the same browser and confirm that the legacy
+   dashboard's host list contains the `host_id`.
 
 Codex uses only `app-server` ([Codex backend retirement](codex-backend-switch.md));
 the `exec` backend-switching and compatibility tool has been removed.
@@ -97,12 +98,16 @@ creation origin alone does not prevent that same-backend rollback; unknown or
 mixed current routing does. A failed reset can attempt the previous ID: stop
 and retain the established backend until the failure is resolved.
 
-- **Switch clients only after the update succeeds.** Leave
-  `KAOIRO_DEFAULT_CLIENT` unchanged during the update. Rollback starts
+- **Choose the entry before recording the update settings.** An unset or
+  empty `KAOIRO_DEFAULT_CLIENT` opens kaoiro-client.web after updating to a
+  release that defaults to `web`. To keep the legacy dashboard at `/`, set
+  `KAOIRO_DEFAULT_CLIENT=dashboard` before starting the update. Leave the value
+  unchanged during the update. Rollback starts
   the old image with the settings recorded at update time. An image
   that supports this setting but lacks kaoiro-client.web cannot start
   with `web`.
-  Follow [client selection](../reference/configuration/server.md#bundled-web-clients)
+  To change the setting after the update, follow
+  [client selection](../reference/configuration/server.md#bundled-web-clients)
   as a separate step. Keep a private copy of `server/.env`
   before editing it. Rollback checks its hash and requires the exact bytes
   recorded at update time. Restore that copy first if you changed the file

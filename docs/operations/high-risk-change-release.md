@@ -328,8 +328,9 @@ What it does not cover:
      conversations by default, and reports that it returned none. A result
      with `conversations_incomplete: true` cannot show that none is open;
      read it again.
-   - The operator reads the server-wide list (dashboard settings drawer,
-     Administration tab, Conversations) and sees "No open conversations".
+   - The operator opens `/index.html` and reads the server-wide list (legacy
+     dashboard settings drawer, Administration tab, Conversations). It shows
+     "No open conversations".
    - If a peer's `done=true` does not arrive, the agent cannot end the
      conversation itself: `close_conversation` returns `conversation_active`
      until the peer's `done=true` is the last message. The operator closes it

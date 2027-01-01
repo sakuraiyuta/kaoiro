@@ -4,7 +4,7 @@
 #   cp .env.example .env   # set SECRET_KEY_BASE (mix phx.gen.secret) and
 #                          # KAOIRO_CLIENT_TOKENS (required, issue #28)
 #   docker compose up -d --build
-#   # dashboard: http://localhost:4000/?token=<KAOIRO_CLIENT_TOKENS token>
+#   # web client: http://localhost:4000/?token=<KAOIRO_CLIENT_TOKENS token>
 #
 # Deployment (gateway / another host) reuses this file as-is: adjust
 # .env (PHX_HOST, auth tokens) and put the service behind the central
@@ -46,8 +46,8 @@ services:
     # image runs in :prod, where unset token lists are fail-closed on
     # every socket (dev mode applies only to :dev/:test). Unset
     # KAOIRO_CLIENT_TOKENS (when OAuth is also unconfigured) rejects all
-    # dashboard connections — set it even for local use, then open the
-    # dashboard with ?token=<token>. Unset KAOIRO_RUNNER_TOKENS rejects
+    # browser connections — set it even for local use, then open the
+    # client with ?token=<token>. Unset KAOIRO_RUNNER_TOKENS rejects
     # every runner join (ADR-0023). Unset KAOIRO_WRAPPER_TOKENS disables
     # pre-registered pair auth so only server-minted signed tokens (the
     # runner spawn path, ADR-0024) authenticate and anything unsigned is

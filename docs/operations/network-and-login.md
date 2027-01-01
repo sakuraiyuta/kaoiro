@@ -14,8 +14,8 @@ mechanism and boundary norms are in
 [Authentication and authorization](../reference/security/authentication-authorization.md)
 and are linked here, not repeated.
 
-The server image includes kaoiro-client.web. To open it at `/`, set
-`KAOIRO_DEFAULT_CLIENT=web`; the default remains `dashboard`. Read the
+The server image opens kaoiro-client.web at `/` by default. To keep the legacy
+dashboard at `/`, set `KAOIRO_DEFAULT_CLIENT=dashboard`. Read the
 [configuration reference](../reference/configuration/server.md#bundled-web-clients)
 and [rollback precautions](server-update-and-rollback.md#42-preconditions)
 before changing the setting.

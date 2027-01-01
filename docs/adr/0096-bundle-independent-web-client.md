@@ -19,8 +19,10 @@ while preserving the independently developed client and its own releases.
 ## Decision
 
 The server image includes a fixed, checksum-pinned client release. The
-installation selects the entry at `/` using `KAOIRO_DEFAULT_CLIENT`; the
-existing dashboard remains the default. Both clients retain links to each
+installation selects the entry at `/` using `KAOIRO_DEFAULT_CLIENT`.
+Production releases default to kaoiro-client.web. An installation can select
+`dashboard` during the transition. Source development and tests default to the
+dashboard. Both clients retain links to each
 other, share the server's session, and use the public protocol. Device approval
 remains available independently of the chosen entry. Before removing the
 existing dashboard, its device approval source and dependencies must first be

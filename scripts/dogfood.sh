@@ -15,7 +15,7 @@
 #                      allowlist.
 #   wrapper          : spawned by runner from dist (same as dev.sh).
 #
-# Agents are launched from the dashboard (「+ 起動」), NOT from
+# Agents are started from the bundled client, NOT from
 # agent.*.json — the runner supervises them (ADR-0023/0024, issue #22).
 #
 # To pick up code changes: Ctrl-C, then re-run this script. Rebuilds
@@ -236,8 +236,9 @@ pids+=("$!")
 runner_pid=$!
 pids+=("$runner_pid")
 
-echo "dogfood: server+dashboard :4000 (docker) | runner (compiled, no watch)"
-echo "dogfood: open http://localhost:4000/?token=<KAOIRO_CLIENT_TOKENS token> and launch agents via「+ 起動」"
+echo "dogfood: server and web client :4000 (docker) | runner (compiled, no watch)"
+echo "dogfood: open http://localhost:4000/?token=<KAOIRO_CLIENT_TOKENS token>"
+echo "dogfood: in kaoiro-client.web, select Start an agent (エージェントを起動)"
 echo "dogfood: to pick up code changes, Ctrl-C and re-run scripts/dogfood.sh"
 echo "dogfood: logs -> $logdir/{stack,runner}.log (prev run kept as *.log.prev)"
 echo "dogfood: Ctrl-C stops the whole stack (runner + docker compose down)"

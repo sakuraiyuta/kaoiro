@@ -83,5 +83,5 @@ implementation and conformance verification.
 
 ## Later decision
 
-[ADR-0096](0096-bundle-independent-web-client.md) adds a pinned release of an
-independently developed web client to the server image alongside the dashboard.
+[ADR-0096](0096-bundle-independent-web-client.md) makes the pinned, independently
+developed kaoiro-client.web the release default alongside the legacy dashboard.

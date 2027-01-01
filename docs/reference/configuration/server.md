@@ -13,7 +13,7 @@ related: [deployment]
 | `SECRET_KEY_BASE` | Required | At least 64 bytes. Unset, empty or shorter raises at startup (fail-fast, [issue #2014](https://github.com/sakuraiyuta/kaoiro/issues/2014)). Generate with `mix phx.gen.secret` (64 characters) |
 | `PHX_HOST` | Required | Public hostname. Unset raises at startup (fail-fast, issue #134) |
 | `PORT` | Optional | Defaults to 4000 |
-| `KAOIRO_DEFAULT_CLIENT` | Optional | [Client opened at `/`](#bundled-web-clients). The default is `dashboard`; choose `web` to open kaoiro-client.web. |
+| `KAOIRO_DEFAULT_CLIENT` | Optional | [Client opened at `/`](#bundled-web-clients). Releases default to `web`. Set `dashboard` to keep the legacy dashboard. |
 | `KAOIRO_BIND_IP` | Optional | Effective only in :prod; defaults to all interfaces, which is normally fine (issue #134) |
 | `KAOIRO_STANDALONE` | Optional | Only `true` enables [standalone dashboard entry](../security/authentication-authorization.md#standalone-dashboard-entry) and refuses a Codex launch that names another sandbox or network value than the trial's fixed one ([ADR-0064 D6](../../adr/0064-codex-app-server-approval-requests.md#d6--the-standalone-trial-2026-12-17)), or an Antigravity or Grok launch that names another sandbox, approval or network value than the trial's one setting ([Antigravity](../deployment/standalone-trial.md#antigravitys-one-setting), [Grok](../deployment/standalone-trial.md#groks-one-setting)). Leave unset in regular deployments. |
 | `KAOIRO_CLIENT_TOKENS` | Required | `<token>:<role>,...` (role = `admin`/`operator`/`viewer`; `admin` is the only config-only bootstrap path for the first admin, ADR-0050 D2); unset rejects every client |
@@ -159,10 +159,11 @@ refuses to start when `web` is selected and `priv/static/web/index.html` is
 missing or is not a regular file.
 
 `KAOIRO_DEFAULT_CLIENT` selects the redirect from `/` after any login
-exchange. Unset, empty and `dashboard` open `/index.html`. The value `web`
-opens `/web/index.html`. Any other value stops startup. With static serving on,
-`/web` and `/web/` redirect to `/web/index.html` without the query or
-a login exchange. Missing files return 404. See the
+exchange. `web` opens `/web/index.html` and `dashboard` opens `/index.html`.
+An unset or empty value selects `web` in production releases and `dashboard`
+in development and tests. Any other value stops startup. With static serving
+on, `/web` and `/web/` redirect to `/web/index.html` without the query or a
+login exchange. Missing files return 404. See the
 [update and rollback precautions](../../operations/server-update-and-rollback.md#42-preconditions)
 before changing the setting.
 

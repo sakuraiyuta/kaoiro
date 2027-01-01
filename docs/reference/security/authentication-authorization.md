@@ -388,7 +388,8 @@ neither shared-token validation nor the role of an existing session.
   return page with the single-use, provider-bound OAuth2 `state` in the
   session. `device=1` takes precedence and selects `/device?resume=1#_`.
   Otherwise `client=web` selects `/web/index.html`. Missing or unknown client
-  values select `/index.html` even with `KAOIRO_DEFAULT_CLIENT=web`.
+  values select the legacy dashboard at `/index.html` regardless of
+  `KAOIRO_DEFAULT_CLIENT`.
 - `GET /auth/:provider/callback` ignores return parameters. It checks
   state, normalizes the identity, checks the allowlist, stores the identity
   on success and redirects to the saved page. Failures add `auth_error`

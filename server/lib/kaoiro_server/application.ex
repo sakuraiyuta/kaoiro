@@ -217,7 +217,8 @@ defmodule KaoiroServer.Application do
          Application.fetch_env!(:kaoiro_server, :default_client) == :web and
          not File.regular?(Path.join(static_root, "web/index.html")) do
       raise "KAOIRO_DEFAULT_CLIENT=web requires priv/static/web/index.html. " <>
-              "Unset KAOIRO_DEFAULT_CLIENT or install a build with kaoiro-client.web."
+              "Set KAOIRO_DEFAULT_CLIENT=dashboard or install a build " <>
+              "with kaoiro-client.web."
     end
 
     :ok
