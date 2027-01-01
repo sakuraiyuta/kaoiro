@@ -141,13 +141,26 @@ temporary dogfood investigation, set the key in the generated
 then goes to `tmp/dogfood-logs/runner.log`. The variable
 `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS` is no longer read.
 
-Each line of the wire log has the kind, the topic, the event and the ref of a
-message, then its payload. Ids and settings are written as they are, up to 256
-characters. All other text is written as its size, such as
-`"initial_prompt":"<812 bytes>"` or `"sessions":"<12 items>"`: instructions,
+The wire log has two sorts of lines. A `push` or `receive` line is about one
+message: its topic, its event, its refs if it has any, and its payload. A
+`transport` or `channel` line is about the connection: a short text, and a
+payload if Phoenix gives one.
+
+```text
+runner: phoenix push: runner:my-host sessions (5, 8) {"version":"0","host_id":"my-host","sessions":"<12 items>"}
+runner: phoenix receive: runner:my-host stop  {"version":"0","agent_id":"my-host.a"}
+runner: phoenix transport: close {}
+runner: phoenix channel: error runner:my-host {"source":"transport","reason":"connection_closed"}
+```
+
+In a payload, ids and settings are written as they are, up to 256 characters
+each. They are known by the name of their field, at any depth. All other text is
+written as its size, such as `"initial_prompt":"<812 bytes>"`: instructions,
 session summaries, display names, tokens, and the text of events and fields that
-the runner does not know. The comment of `createPhoenixWireLogger` in
-`runner/src/transport.ts` has the exact rule.
+the runner does not know. Text that a client puts under the name of an id or a
+setting is still written, also inside an object in one of these fields. The
+comment of `createPhoenixWireLogger` in `runner/src/transport.ts` has the exact
+rule.
 
 ## Host delivery ceilings and defaults
 

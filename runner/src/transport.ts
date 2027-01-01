@@ -311,13 +311,14 @@ function describePayload(event: string, data: unknown): string | undefined {
 /** Builds the Phoenix Socket logger. The filter owns ref correlation for
  * this one Socket instance.
  *
- * Text in a payload is written only for `IDS` and the fields in
- * `LOGGED_TEXT`, up to 256 characters. Other text, lists and objects are
- * written as their size; numbers, booleans and null stay. So instructions,
- * session summaries, display names and tokens are not written, and neither is
- * the text of an unknown event or field. `token=` (connect URL) and
- * Phoenix.Token signatures (`SFMyNTY.…`) are replaced in the whole line.
- * Not covered: text that a client puts into one of the listed fields. */
+ * Text in a payload is written only for the names in `IDS` and
+ * `LOGGED_TEXT`, at any depth, up to 256 characters each. Other text, lists
+ * and objects are written as their size; numbers, booleans and null stay. So
+ * instructions, session summaries, display names and tokens are not written,
+ * and neither is the text of an unknown event or field. `token=` (connect URL)
+ * and Phoenix.Token signatures (`SFMyNTY.…`) are replaced in the whole line.
+ * Not covered: text that a client puts into one of the listed fields, or under
+ * a listed name in an object there, as in `request_id: { request_id: "…" }`. */
 export function createPhoenixWireLogger(
   channelTopic: string,
   options: PhoenixWireLoggerOptions,
