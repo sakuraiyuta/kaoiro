@@ -34,7 +34,8 @@ to talk to it or read its replies. To see messages exchanged with other agents,
 check **Messages between agents**.
 
 The page follows your browser's language. Choose English or 日本語 in **Menu**
-to switch. The sign-in page and Menu link to the legacy dashboard.
+to switch. In the client that the server serves, the sign-in page and **Menu**
+link to the legacy dashboard.
 
 The legacy dashboard stays at `/index.html` until at least 2027-02-01 (JST).
 It gets fixes for serious security problems only.
@@ -47,8 +48,8 @@ It gets fixes for serious security problems only.
   and other items that need attention, with stopped agents first.
 - **Answer where you are asked** — read a question or tool request and respond;
   agents can also leave [questions for later](docs/reference/inter-agent/operator-questions.md).
-- **Follow the work** — read status lines, reports and work tables from agents
-  at their desks and in their conversations.
+- **Follow the work** — read what agents say they are working on at their desks
+  and in their conversations, and their reports and work tables at the desks.
 - **Conversations** — talk to an agent, attach files and read messages between
   agents. The legacy dashboard also has a merged timeline.
 - **Notifications** — choose which events notify or sound while a page is
