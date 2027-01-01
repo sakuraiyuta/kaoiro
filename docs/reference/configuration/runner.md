@@ -162,9 +162,9 @@ setting is still written, also inside an object in one of these fields. The
 comment of `createPhoenixWireLogger` in `runner/src/transport.ts` has the exact
 rule.
 
-The name of a field is written as `?` if it has more than 40 characters, or any
-that is not an English letter or `_`. If one object has several such fields, the
-line has a single `?`, with what is written for the last of them.
+The log keeps field names of 1 to 40 ASCII letters or underscores. It writes
+other names as `?`. Each object keeps only the last such field under `?`,
+independently of other objects on the same line.
 
 ## Host delivery ceilings and defaults
 

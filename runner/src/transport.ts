@@ -315,10 +315,11 @@ function describePayload(event: string, data: unknown): string | undefined {
  * `LOGGED_TEXT`, at any depth, up to 256 characters each. Other text, lists
  * and objects are written as their size; numbers, booleans and null stay. So
  * instructions, session summaries, display names and tokens are not written,
- * and neither is the text of an unknown event or field. A field name with
- * more than 40 characters, or any but letters and `_`, is written as `?`; of
- * several in one object, only the last value is left. `token=` (connect URL)
- * and Phoenix.Token signatures (`SFMyNTY.…`) are replaced in the whole line.
+ * and neither is the text of an unknown event or field. Field names of 1 to 40
+ * ASCII letters or underscores are kept; other names are written as `?`. Each
+ * object keeps only the last such field under `?`, independently of other
+ * objects on the same line. `token=` (connect URL) and Phoenix.Token signatures
+ * (`SFMyNTY.…`) are replaced in the whole line.
  * Not covered: text that a client puts into one of the listed fields, or under
  * a listed name in an object there, as in `request_id: { request_id: "…" }`. */
 export function createPhoenixWireLogger(
