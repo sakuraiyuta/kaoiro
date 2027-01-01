@@ -138,7 +138,7 @@ wrapper は常駐モードで動作する。起動後、server の join に成�
   `:dev` / `:test` はラッパー認証が無効(トークン不要)、**`:prod` は
   fail-closed**(ただし runner の spawn 経路が注入するサーバ署名トークンは
   通るため、runner 一本化の配備ならペア登録は不要 — issue #133)。
-- **ダッシュボード(クライアント)**: `KAOIRO_CLIENT_TOKENS` 未設定だと
+- **Web クライアント**: `KAOIRO_CLIENT_TOKENS` 未設定だと
   トークン認証は成立しない(fail-closed、issue #28)。トークンを設定する
   場合は `http://localhost:4000/?token=<token>` で開く。トークンを使わない
   運用は OAuth ログイン([ADR-0042](../docs/adr/0042-oauth-allowlist-login.md))

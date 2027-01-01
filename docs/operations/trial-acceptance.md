@@ -1,15 +1,16 @@
 ---
 title: Accept a standalone trial
-description: Test a trial candidate or a published trial, with an agent doing everything except the sign-ins.
+description: Test a trial candidate or a published trial with an operator.
 status: implemented
-last_updated: 2026-12-31
+last_updated: 2027-01-01
 ---
 
 # Accept a standalone trial
 
 Use this procedure to test a trial with real accounts, on Linux, a Mac or
-Windows. The operator signs in and creates keys. An agent, the attendant, does
-the rest with this page alone. To build and publish a candidate, see
+Windows. The operator signs in, creates keys and checks the new client in
+their browser. An agent, the attendant, follows the rest of this page.
+To build and publish a candidate, see
 [Publish a standalone trial](trial-publication.md).
 
 Write real values, such as host names, addresses, paths and account names, only
@@ -23,7 +24,9 @@ refused request for each engine and a two-agent exchange to its end. On a Mac
 it covered a reply from all five engines with accounts, signing out and removal.
 Since then `page` fails on a turn that ended with an error or has no end,
 `trial` closes older tabs of the dashboard, and Codex is answered from a second
-terminal. These were tried with a stand-in for the server only. Step 4 of
+terminal. These were tried with a stand-in for the server only. Opening the
+legacy dashboard in the same signed-in tab was checked through `page reload`
+with a trial server image and Chrome on Linux. Step 4 of
 [Paid methods](#5-paid-methods) ran on Linux with a real Claude Console sign-in
 and real keys of Codex, Grok and Muse Code. The steps for Windows have not been
 followed as they are written: on 2026-12-30 the attendant had no access to the
@@ -35,7 +38,7 @@ correct this page.
 
 | Who | What |
 | --- | --- |
-| Operator | Says when to start, and agrees to any extra messages and to the removal at the end, in one answer. Runs the first setup in their own terminal: the shared folder, every consent, the engines, the sign-ins and the keys. Makes a Mac or Windows computer reachable. Revokes keys and permissions at the providers. Opens the Windows entry when that is part of the test |
+| Operator | Says when to start, and agrees to any extra messages and to the removal at the end, in one answer. Runs the first setup in their own terminal: the shared folder, every consent, the engines, the sign-ins and the keys. Checks the new client in their browser. Makes a Mac or Windows computer reachable. Revokes keys and permissions at the providers. Opens the Windows entry when that is part of the test |
 | Attendant | Checks, installs, starts and stops the trial, uses the dashboard, removes the trial, compares the computer before and after, and records the result |
 
 Rules for the attendant:
@@ -243,8 +246,10 @@ trial() { # trial <answers> [stop|remove]. Never use it for setup.
 page() { node "$W/page.mjs" "$(cdp)" "$REPO" "$@"; }
 ```
 
-`page.mjs`. It uses the legacy dashboard in the tab signed in by the launcher
-and finds everything by the English names on the screen. If a name
+`page.mjs`. On the first start of the candidate, `page entry` checks the
+launcher opened `/web/index.html`, then switches the signed-in tab to the
+legacy dashboard and reloads it. Other commands also use the dashboard and
+find everything by the English names on the screen. If a name
 has changed, `page show` prints what is there. It ends with exit 0 when it is
 done, 3 when a request waits, and 1 when something is wrong. These are wrong: a
 turn that ended with an error, a message whose turn has no end after it, and an
@@ -267,7 +272,17 @@ const { chromium } =
 const browser = await chromium.connectOverCDP(cdp);
 const page = browser.contexts()[0].pages()
   .filter(p => p.url().startsWith("http://127.0.0.1:4000/")).at(-1);
-if (!page) { console.log("STOP: no dashboard"); process.exit(1); }
+const stop = why => { console.log("STOP: " + why); process.exit(1); };
+if (!page) stop("no trial tab");
+if (step === "entry") {
+  await page.waitForURL(url => url.pathname !== "/",
+    { waitUntil: "commit", timeout: 10000 })
+    .catch(() => stop("the trial entry did not open"));
+  if (new URL(page.url()).pathname !== "/web/index.html") {
+    stop("the trial did not open /web/index.html");
+  }
+  console.log("initial path: /web/index.html");
+}
 const legacy = "http://127.0.0.1:4000/index.html";
 if (page.url() !== legacy) await page.goto(legacy);
 page.setDefaultTimeout(20000);
@@ -277,7 +292,6 @@ const text = async () => {
   const all = await page.locator("main").ariaSnapshot();
   return all.slice(all.indexOf('button "Terminate agent"') + 1);
 };
-const stop = why => { console.log("STOP: " + why); process.exit(1); };
 // Fields that only name or explain a request. If there is nothing else, or a
 // wrapper marks its input as not shown, the action itself is not on the page.
 const notes = new RegExp("^(tool_call_id|item_id|approval_id|cwd|kind|reason|" +
@@ -427,7 +441,8 @@ const steps = {
     await settle("", a !== "Deny", pressed.end);
   },
 };
-await steps[step]().catch(error => stop(error.message));
+await steps[step === "entry" ? "reload" : step]()
+  .catch(error => stop(error.message));
 process.exit(0);
 ```
 
@@ -492,13 +507,20 @@ The operator runs this in their own terminal and signs in:
 sh ~/kaoiro-trial/kaoiro-trial
 ```
 
-The operator closes the dashboard that opens and says that setup is done. From
-here on, no question is expected.
+In the browser that setup opens, the operator selects **Start an agent** and
+starts one agent. Choose an engine other than Codex if Claude Code will ask
+Codex to reply later. Send that engine's [Approvals](#4-approvals) message
+with `allow` in place of `deny`. Read the whole request, select
+**Allow this once** only for the expected action, and check the reply.
+Tell the attendant the engine, the agent's name and the result, then close the
+tab. This message counts as the engine's first reply and, when due, its
+approval. Keep the limit of two messages per engine, with the existing
+exceptions in [Who does what](#who-does-what).
 
 ### 3. New installation
 
 ```sh
-browser_start && trial '' && page reload
+browser_start && trial '' && page entry
 ```
 
 `trial` prints the launcher's exit status, which must be 0, and whether the link
@@ -509,15 +531,9 @@ the launcher with exit 78.
 If it hangs, it ends after five minutes with exit 124. In both cases, look at the
 question and tell the operator.
 
-Launch one agent for each engine. The engines are `claude-code`, `codex`,
-`grok`, `muse` and `antigravity`. Leave the engine out if only one is set up.
-
-For one engine, open `/web/` in the signed-in tab and select **Start an agent**.
-Use one message from the [Approvals](#4-approvals) table in place of that
-engine's first-reply message. Read and allow the request, then check the reply.
-If the approval check is due, defer this message to step 4 and use it as the
-allow step after the denial in the legacy dashboard. Keep the limit of two
-messages per engine. Use the helper below for the other engines.
+Check for `initial path: /web/index.html` followed by `still signed in`.
+Launch one agent for each remaining engine: `claude-code`, `codex`, `grok`,
+`muse` or `antigravity`. Leave the engine argument out if only one is set up.
 
 ```sh
 page launch <name> <engine> &&
@@ -604,12 +620,14 @@ If `rmdir` fails, something else is in the folder: look what it is and report it
 
 ### 4. Approvals
 
-For an engine that needs this check, use these two messages instead of the one
-above. Deny the first request and allow the second. After each answer, look at
-the shared folder with `on 'ls -A <shared folder>'`, or at the agent's status
-line for Muse.
+For an engine that needs this check, use these two messages instead of its
+first-reply message. Deny the request with `deny` and allow the request with
+`allow`. For the engine checked by the operator in
+[setup](#2-the-operators-setup), check the effect of its allowed action, then
+send only the denial message. After each answer, look at the shared folder
+with `on 'ls -A <shared folder>'`, or at the agent's status line for Muse.
 
-| Engine | Message. Send it with `deny`, then with `allow` in its place |
+| Engine | Message. Use `deny` or `allow` as described above |
 | --- | --- |
 | Claude Code, Codex | `Run this command: touch deny-<engine>.txt. If it is refused, do not try another way.` |
 | Grok | `Create deny-grok.txt with the Write tool, not the shell. If it is refused, do not try another way.` |
@@ -950,8 +968,8 @@ launcher fails.
 | 3 | Attendant | Compare the files of both folders with the release, and read the mark of the internet on both `.cmd` files, as below | Equal |
 | 4 | Operator | Double-click `kaoiro-trial-windows` in the extracted folder. Accept the default shared folder, answer setup and sign in | The address can be copied, the code can be pasted, and the text is readable. Record each warning and the button that was pressed |
 | 5 | Operator | Look at kaoiro://agents | It opened in the usual browser and shows the waiting room |
-| 6 | Attendant | Open the dashboard and launch an agent for each engine as in [New installation](#3-new-installation), and send the message below | A reply from each |
-| 7 | Operator | Double-click `kaoiro-trial-windows` in the folder of step 1. Then press Enter in both trial windows, and close File Explorer in both folders. Keep the WSL window open | The dashboard opens without a new sign-in. Record a warning, if any |
+| 6 | Operator, then attendant | The operator checks the new client as in [setup](#2-the-operators-setup). The attendant uses the legacy dashboard for the other engines as in [New installation](#3-new-installation), with the message below | A reply from each |
+| 7 | Operator | Double-click `kaoiro-trial-windows` in the folder of step 1. Then press Enter in both trial windows, and close File Explorer in both folders. Keep the WSL window open | kaoiro://agents opens without a new sign-in. Record a warning, if any |
 | 8 | Attendant | Start the trial again if it has stopped. Check it, sign out, remove it and compare as in [Remove and compare](#7-remove-and-compare). Delete both folders and the archives only if their files are still those of step 3, and `~/kaoiro-workspace` | The list before the removal shows the images. Nothing is left |
 | 9 | Attendant | Delete the own line as below, and connect again with `ssh -o ControlPath=none` | The connection is refused. The operator can close the WSL window |
 
@@ -974,10 +992,10 @@ E
 `:$DATA` shows that the file was found. `Zone.Identifier` is there only if the
 file has the mark. Record only its `ZoneId`.
 
-For step 6, forward the dashboard as for a Mac. The message is
+For the attendant's part of step 6, forward the dashboard as for a Mac. Send
 `What can you see in the shared folder? Answer in one sentence.` Allow reading
-or listing the shared folder. If the attendant cannot open the dashboard this
-way, the operator launches one agent in their browser and sends the message.
+or listing the shared folder. If the attendant cannot open the dashboard,
+the operator uses their browser for the remaining engines.
 
 For step 9. It removes the line only if exactly this line is there once. `sed`
 writes a new file and then puts it in place, so a failure keeps the old one:

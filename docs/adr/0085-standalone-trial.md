@@ -163,6 +163,9 @@ exchange. Rejection grants no session and preserves an existing one.
 If signed out, tell the trial user on screen to run the launcher again.
 Do not ask for a token the user never received.
 
+**Later decision.** With [ADR-0096](0096-bundle-independent-web-client.md), the
+exchange redirects to the configured client, `/web/index.html` by default.
+
 The browser or OS may retain the URL. Anyone who obtains a live code
 could use it first. Keep codes and credentials out of logs. The server
 [unit](https://github.com/sakuraiyuta/kaoiro/issues/1666) covers the

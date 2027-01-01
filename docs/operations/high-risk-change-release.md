@@ -2,7 +2,7 @@
 title: High-risk change release
 description: How to tell whether a change can stop the agents that would fix it, what to prepare first, the production-shape start gate for the runner, closing open conversations before the stop, bulk restoration, and recovery when every agent has stopped.
 status: accepted
-last_updated: 2026-12-28
+last_updated: 2027-01-01
 related: [deployment]
 ---
 

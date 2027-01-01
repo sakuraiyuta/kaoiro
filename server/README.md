@@ -109,15 +109,14 @@ point. See
 
 ### 認証(必読、issue #28)
 
-接続認証はトークン + role(ADR-0011)で、ダッシュボードだけは OAuth 個人認証
+接続認証はトークン + role(ADR-0011)で、Web クライアントは OAuth 個人認証
 との**併存**([ADR-0042](../docs/adr/0042-oauth-allowlist-login.md))。
 **未設定時の挙動は socket で異なる**:
 
 - **`KAOIRO_CLIENT_TOKENS` 未設定 → トークン認証は成立しない(fail-closed)**。
   誤設定で operator が無防備に公開される事故を防ぐため、無認証では稼働しない。
-  この状態で入れるのは OAuth ログインを構成した場合だけで、**どちらも未構成
-  ならダッシュボードは繋がらず空表示になる**(ローカル開発・デモは通常
-  トークンを設定する)。有効な認証手段はダッシュボードが
+  通常の Web ログインでは、トークンと OAuth の両方が未構成なら接続できない
+  (ローカル開発・デモは通常トークンを設定する)。有効な認証手段はクライアントが
   `GET /session/auth-methods` で取得して入力欄を出し分ける。
 - **`KAOIRO_WRAPPER_TOKENS` 未設定 → リリース(`:prod`)は、サーバが発行した
   署名トークン(runner の spawn 経路が注入、ADR-0024)以外のラッパーを拒否
@@ -158,7 +157,7 @@ it with mode 0600 when absent and append its host pair to the server value.
 `KAOIRO_CLIENT_TOKENS=<hex>:operator`。`KAOIRO_WRAPPER_TOKENS` は逆順で
 `<agent_id>:<token>`。
 
-ダッシュボードへは `http://localhost:4000/?token=<hex>` で入る(`<token>`
+Web クライアントへは `http://localhost:4000/?token=<hex>` で入る(`<token>`
 部分のみ、role は含めない)。サーバは初回に `?token=` を検証して **httpOnly +
 暗号化 session cookie に交換**し、アドレスバーからは即座に消える(ADR-0013)。
 **以降はリロード・ブラウザ再起動でも cookie が認証を保持する**(開いている間は
@@ -193,12 +192,12 @@ cp .env.example .env
 # .env を編集:
 #   SECRET_KEY_BASE       … `mix phx.gen.secret` で生成(64 バイト未満や空だと
 #                           起動しない)
-#   KAOIRO_CLIENT_TOKENS  … 必須(未設定だとダッシュボードが接続拒否される)
+#   KAOIRO_CLIENT_TOKENS  … 必須(未設定だとトークンでログインできない)
 #   KAOIRO_WRAPPER_TOKENS … 手動起動のラッパーを使うなら必須(未設定だと
 #                           runner が発行する署名トークン以外を拒否)
 #   KAOIRO_RUNNER_TOKENS  … 必須(未設定だとリリースが全ランナーを拒否)
 docker compose up -d --build
-# ダッシュボード: http://localhost:4000/?token=<KAOIRO_CLIENT_TOKENS の token>
+# Web クライアント: http://localhost:4000/?token=<KAOIRO_CLIENT_TOKENS の token>
 ```
 
 `.env` を変更したら `docker compose up -d`(`restart` では env_file が再読込

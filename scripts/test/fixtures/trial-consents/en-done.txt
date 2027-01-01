@@ -9,20 +9,20 @@ anyone.
 
 Try this first
   1. Select "Start an agent".
-  2. Choose a persona you like and launch an agent.
+  2. Choose a Persona you like, then select "Start".
      A persona is how an agent looks and talks.
   3. Send "Tell me what you can see in the folder."
-  4. When a request appears, read it and select "Allow" or
-     "Deny".
+  4. Read the permission request and select
+     "Allow this once" or "Deny".
 
 Once you are used to it, you can also
-  Launch two or more agents and let them discuss and share
+  Start two or more agents and let them discuss and share
   work. AIs of different companies, such as Claude Code and
   Codex, can talk to each other too.
-  Make one agent the director. It hands out the work and
-  collects the results, and you only need to talk to it.
-  Create rooms to separate agents by task or team. Agents
-  exchange messages only within the same room.
+  Choose a lead to hand out work and collect the results.
+  You only need to talk to the lead.
+  Create desks to separate agents by task or team. Agents
+  exchange messages only within the same desk.
 https://sakuraiyuta.github.io/kaoiro/features.html#collaboration
 
 How to use, stop, change and remove the trial:
