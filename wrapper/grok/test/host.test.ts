@@ -526,6 +526,43 @@ describe("state_change publication", () => {
     await host.send("chunks");
     expect(states(envelopes, start)).toEqual(["sending", "thinking", "done", "waiting_input"]);
   });
+  it.each([
+    ["peer", "chunks"], ["question", "wire:call:q ask:q await:q"],
+    ["unknown receipt", "no-prompt-id"], ["interrupt", "hold-chunks"],
+  ] as const)(
+    "keeps one completion for %s and does not copy its origin", async (mode, input) => {
+      let activeHost: GrokHost;
+      const decidePermission = vi.fn(async () => {
+        activeHost.setPendingQuestion(pendingQuestion);
+        activeHost.setPendingQuestion(null);
+        return { allow: true };
+      });
+      const { host, envelopes } = await started({ decidePermission });
+      activeHost = host;
+      const received = vi.spyOn(events, "updateEvents");
+      const start = envelopes.length;
+      const turn = host.send(input, undefined, ["cid"]);
+      if (mode === "interrupt") {
+        await waitForHeldChunks(received);
+        await host.interrupt();
+      }
+      await turn;
+      if (mode === "question") expect(decidePermission).toHaveBeenCalledOnce();
+      if (mode === "interrupt") {
+        expect(envelopes.find(e => e.type === "result")?.ext.interrupted).toBe(true);
+      }
+      const waits = (from: number) => envelopes.slice(from)
+        .filter(e => e.type === "state_change" && e.state === "waiting_input")
+        .map(e => e.ext.turn_origin);
+      expect(waits(start)).toEqual([mode === "peer" ? "peer" : undefined]);
+      const rename = envelopes.length;
+      host.renameDisplayName("Renamed", 1);
+      expect(waits(rename)).toEqual([undefined]);
+      const next = envelopes.length;
+      await host.send("next");
+      expect(waits(next)).toEqual([undefined]);
+    },
+  );
   it("still publishes a rename, which changes only the envelope header", async () => {
     const { host, envelopes } = await started();
     const start = envelopes.length;

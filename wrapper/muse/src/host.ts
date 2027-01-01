@@ -91,6 +91,7 @@ interface Turn {
   attachments?: StagedRecord;
   token: string;
   conversations: string[];
+  questionOpened?: boolean;
   resolve: () => void;
   reject: (error: Error) => void;
 }
@@ -270,14 +271,17 @@ export class MuseHost implements EngineAdapter {
     };
   }
 
-  #state(state: MachineState["state"]) {
+  #state(state: MachineState["state"], peerResult = false) {
     this.#machine = { ...this.#machine, state };
     const envelope = makeStateChange(
       this.#options.config,
       state,
       new Date().toISOString(),
       {},
-      this.statusExtSnapshot(),
+      {
+        ...this.statusExtSnapshot(),
+        ...(peerResult ? { turn_origin: "peer" } : {}),
+      },
     );
     this.#options.send(envelope);
   }
@@ -289,7 +293,7 @@ export class MuseHost implements EngineAdapter {
     if (this.#started && !this.#closing) this.#state(this.state);
   }
 
-  #event(event: AdapterEvent) {
+  #event(event: AdapterEvent, peerResult = false) {
     const { next, emitted } = stepState(this.#machine, event);
     this.#machine = next;
     for (const state of emitted) {
@@ -299,6 +303,8 @@ export class MuseHost implements EngineAdapter {
           : this.#pendingQuestion
             ? "waiting_question"
             : state,
+        peerResult && state === "waiting_input" &&
+          this.#pendingPermission === null && this.#pendingQuestion === null,
       );
     }
   }
@@ -671,6 +677,7 @@ export class MuseHost implements EngineAdapter {
     }
     this.#options.onTurnStart?.({ turnToken: turn.token });
     this.#progress();
+    let peerResult = false;
     let error: Error | undefined;
     let settled: { authoritative: boolean; why?: string } = {
       authoritative: false,
@@ -690,10 +697,9 @@ export class MuseHost implements EngineAdapter {
       settled = interrupted
         ? { authoritative: false, why: "the turn was interrupted" }
         : { authoritative: true };
-      this.#event({
-        kind: "result",
-        subtype: "success",
-      });
+      peerResult = !interrupted && turn.conversations.length > 0 &&
+        !turn.questionOpened;
+      this.#event({ kind: "result", subtype: "success" }, peerResult);
       this.#options.send(
         makeResult(
           this.#options.config,
@@ -738,7 +744,7 @@ export class MuseHost implements EngineAdapter {
           : settled,
       });
       if (!this.#closing) {
-        this.#state("waiting_input");
+        this.#state("waiting_input", peerResult);
         this.#rateLimits?.read();
       }
     }
@@ -956,6 +962,7 @@ export class MuseHost implements EngineAdapter {
     this.#pendingQuestion = pending;
     if (!this.#active) return;
     if (pending) {
+      this.#active.questionOpened = true;
       clearTimeout(this.#timer);
       this.#event({ kind: "question_request" });
     } else {

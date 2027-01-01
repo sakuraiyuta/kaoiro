@@ -446,6 +446,7 @@ export class CodexHost implements EngineAdapter {
   }
   #appRuntime: AppServerHostRuntime | null = null;
   #appTurnToken: string | null = null;
+  #peerTurn = false;
   #startupSettingsUncommitted = true;
   #appFailure: unknown = null;
   #historyJob: AppServerHistoryJob | null = null;
@@ -1260,6 +1261,7 @@ export class CodexHost implements EngineAdapter {
    *  is the only signal that a question dialog opened/closed. */
   setPendingQuestion(pending: PendingQuestionExt | null): void {
     this.#pendingQuestion = pending;
+    if (pending) this.#peerTurn = false;
     this.#appServerWaitChanged?.();
     this.#apply({
       kind: pending !== null ? "question_request" : "question_resolved",
@@ -1366,7 +1368,7 @@ export class CodexHost implements EngineAdapter {
           this.#options.onLog?.(makeLog(this.#config, this.state, this.#now(),
             { kind: "user", text: turn.input }));
         } else if (isPeerRoot(turn)) this.#peerDue = false;
-        await this.#runAppServerTurn(turn);
+        await this.#runAppServerTurn(turn, isPeerRoot(turn));
       }
     } finally {
       if (this.#gcTimer !== null) clearInterval(this.#gcTimer);
@@ -1463,7 +1465,7 @@ export class CodexHost implements EngineAdapter {
 
   async #runAppServerTurn({
     input, tempDir, conversationIds = [], turnToken = randomUUID(), questionId,
-  }: QueuedTurn): Promise<void> {
+  }: QueuedTurn, peerRoot: boolean): Promise<void> {
     const runtime = this.#appRuntime!;
     this.#turnAbandoned = null;
     const gate: PermissionDispatchWait = { generation: this.#lifecycleGeneration, deadline: null, blocked: null };
@@ -1472,6 +1474,7 @@ export class CodexHost implements EngineAdapter {
     let effortFromStartup = false;
     let pending = { model: this.#modelPending, effort: this.#effortPending, effortReset: this.#effortResetPending };
     this.#appTurnToken = turnToken;
+    this.#peerTurn = peerRoot;
     let acknowledged = false, protectedWork = false;
     const modelWaiting = () => acknowledged && !protectedWork &&
       this.#pendingPermission === null && this.#pendingQuestion === null;
@@ -1486,12 +1489,21 @@ export class CodexHost implements EngineAdapter {
       this.#appTurnToken = null;this.#endTurnScope();
       if (started && !this.#watchdogFailStopped) this.#options.onTurnBoundary?.({ turnToken });
     };
-    const settle = (payload: ResultPayload, info: Parameters<NonNullable<CodexHostOptions["onTurnEnd"]>>[0]) => {
+    const settle = (
+      payload: ResultPayload,
+      info: Parameters<NonNullable<CodexHostOptions["onTurnEnd"]>>[0],
+      peerResult = false,
+    ) => {
       if (settled || this.#watchdogFailStopped) return;
       settled = true;
       try {
         try { this.#emitResult(payload); }
-        finally { this.#apply({ kind: "result", subtype: payload.is_error ? "error_during_execution" : "success" }); }
+        finally {
+          this.#apply({
+            kind: "result",
+            subtype: payload.is_error ? "error_during_execution" : "success",
+          }, peerResult);
+        }
       }
       finally {
         if (this.#appFailure !== null) { this.#machine = initialMachineState("error");this.#emitState("error"); }
@@ -1597,7 +1609,8 @@ export class CodexHost implements EngineAdapter {
         ...(terminalType === undefined ? {} : { terminal: terminalType }),
         ...(terminal.status === "completed" ? {} : { error: { detail: terminal.payload.error_detail ?? "App-server turn failed", ...(terminal.status === "interrupted" ? { reason: watchdogInterrupted ? "watchdog_interrupted" : "interrupted" } : {}) } }),
         ...(this.#turnAbandoned === null ? {} : { abandoned: this.#turnAbandoned }),
-      });
+      }, acknowledged && this.#peerTurn && conversationIds.length > 0 &&
+        terminal.status !== "interrupted");
     } catch (error) {
       this.#contextMeter.fail(turnToken);
       endBoundary();
@@ -1631,6 +1644,7 @@ export class CodexHost implements EngineAdapter {
       }
       if (runtime.closed || error instanceof AppServerConnectionError) this.#stopAppServer(error);
     } finally {
+      this.#peerTurn = false;
       this.#endSteers(turnToken, "X");
       this.#endTurnScope();this.#turnScope = null;this.#activeTurnToken = null;this.#activeTurnConversationIds = [];this.#appTurnToken = null;
       try { if (tempDir !== undefined) await this.#cleanupTempDir(tempDir); }
@@ -1945,6 +1959,7 @@ export class CodexHost implements EngineAdapter {
     this.#steerWritesByToken.set(token, (this.#steerWritesByToken.get(token) ?? 0) + 1);
     if (ia !== undefined) this.#iaSteerWritesByToken.set(token, (this.#iaSteerWritesByToken.get(token) ?? 0) + 1);
     if (overtakes) this.#iaOvertakesByToken.set(token, (this.#iaOvertakesByToken.get(token) ?? 0) + 1);
+    if (ia === undefined) this.#peerTurn = false;
     ia?.onAdmit(token, id);
     return null;
   }
@@ -2172,16 +2187,16 @@ export class CodexHost implements EngineAdapter {
     }
   }
 
-  #apply(event: AdapterEvent): void {
+  #apply(event: AdapterEvent, peerResult = false): void {
     if (event.kind === "user_send" && this.#machine.state === "waiting_permission") return;
     const { next, emitted } = stepState(this.#machine, event);
     this.#machine = next;
     for (const state of emitted) {
-      this.#emitState(state);
+      this.#emitState(state, peerResult && state === "waiting_input");
     }
   }
 
-  #emitState(state: KaoiroState): void {
+  #emitState(state: KaoiroState, peerResult = false): void {
     const once = this.#effortResetOnce || this.#switchErrorOnce !== null;
     const ts = this.#now();
     const envelope = makeStateChange(
@@ -2189,7 +2204,10 @@ export class CodexHost implements EngineAdapter {
       state,
       ts,
       {},
-      this.#statusExt(true),
+      {
+        ...this.#statusExt(true),
+        ...(peerResult ? { turn_origin: "peer" } : {}),
+      },
     );
     const nowMs = Date.parse(ts);
     if (!this.#stateDedup.shouldPublish(envelope, Number.isFinite(nowMs) ? nowMs : Date.now(), once)) return;

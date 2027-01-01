@@ -699,6 +699,7 @@ interface QueuedTurn {
   urgent?: boolean;
   inputEnvelopes?: readonly Envelope[];
   operatorFolded?: boolean;
+  turnOriginUncertain?: boolean;
   resumeId?: string;
   questionId?: string;
   /** issue #1564: an assistant, tool-result or stream frame arrived while this
@@ -2199,6 +2200,21 @@ export class AgentHost implements EngineAdapter {
     return record.identity === resultIdentity(message) ? "duplicate" : "conflict";
   }
 
+  #isPeerResult(message: SDKMessage): boolean {
+    const turn = this.#activeTurn;
+    return message.type === "result" && message.origin === undefined &&
+      turn !== null && turn.kind !== "sdk_notification" &&
+      turn.inputSource === "peer" && !turn.operatorFolded && !turn.interrupted &&
+      !turn.turnOriginUncertain && this.#pendingPushedReceipt === null &&
+      this.#foreignOccupancy === null && !this.#intervalAmbiguous &&
+      !this.#unattributedTerminalFrozen &&
+      this.#matchRetiredResult(message) === "none" &&
+      this.#resultIndexAdvances(message) &&
+      [...this.#promptOwners.values()].some(owner =>
+        owner.kind === "wrapper_input" && !owner.tainted &&
+        owner.token === turn.turnToken && owner.sessionId === message.session_id);
+  }
+
   /** The run's index boundary only moves up: a stale result must not lower it. */
   #noteResultIndex(message: SDKMessage): void {
     if (message.type === "result" && typeof message.result_index === "number" &&
@@ -2566,6 +2582,10 @@ export class AgentHost implements EngineAdapter {
    *  carries ext.pending_question, and clears it on resolve / cancel / close. */
   setPendingQuestion(pending: PendingQuestionExt | null): void {
     this.#pendingQuestion = pending;
+    const turn = this.#activeTurn;
+    if (pending && turn && turn.kind !== "sdk_notification") {
+      turn.turnOriginUncertain = true;
+    }
   }
 
   /** Updates #cwd from a CwdChanged hook (#64) so the next state_change
@@ -2847,6 +2867,10 @@ export class AgentHost implements EngineAdapter {
       (this.#intervalSession === null || this.#intervalSession === input.session_id);
     this.#noteIntervalSession(input.session_id);
     if (owner) {
+      if (!wrapperMatch && active && active.kind !== "sdk_notification" &&
+          owner.token === active.turnToken) {
+        active.turnOriginUncertain = true;
+      }
       if (this.#options.nativeContinuations && !wrapperMatch) {
         this.#reserveNativeFold(input.prompt, input.prompt_id);
         return;
@@ -3660,7 +3684,8 @@ export class AgentHost implements EngineAdapter {
         const events = sdkMessageToEvents(message);
         this.#noteModelFrame(message, events);
         this.#observeRootFrame(message, events, knownBeforeFrame);
-        for (const event of events) this.#apply(event);
+        const peerResult = this.#isPeerResult(message);
+        for (const event of events) this.#apply(event, peerResult);
         for (const entry of sdkMessageToLogs(message)) this.#emitLog(entry);
         // Subagent/workflow task lifecycle (issue #170, ADR-0019 F2 / ADR-0047
         // F1) — deliberately does NOT feed #apply()/state derivation above:
@@ -4135,7 +4160,7 @@ export class AgentHost implements EngineAdapter {
     }
   }
 
-  #apply(event: AdapterEvent): void {
+  #apply(event: AdapterEvent, peerResult = false): void {
     // The SDK stream still has to be consumed after a watchdog fail-stop so a
     // late ResultMessage/EOF can settle its exact token. Its ordinary state
     // transitions must not overwrite the operator-visible sticky error,
@@ -4144,7 +4169,7 @@ export class AgentHost implements EngineAdapter {
     const { next, emitted } = stepState(this.#machine, event);
     this.#machine = next;
     for (const state of emitted) {
-      this.#emitState(state);
+      this.#emitState(state, peerResult && state === "waiting_input");
     }
   }
 
@@ -4164,7 +4189,7 @@ export class AgentHost implements EngineAdapter {
     );
   }
 
-  #emitState(state: KaoiroState): void {
+  #emitState(state: KaoiroState, peerResult = false): void {
     this.#assertTurnBackedState(state);
     this.#options.onState(
       makeStateChange(
@@ -4172,7 +4197,10 @@ export class AgentHost implements EngineAdapter {
         state,
         this.#now(),
         {},
-        this.#statusExt(true),
+        {
+          ...this.#statusExt(true),
+          ...(peerResult ? { turn_origin: "peer" } : {}),
+        },
       ),
     );
   }

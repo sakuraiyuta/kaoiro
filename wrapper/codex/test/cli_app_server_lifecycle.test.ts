@@ -429,6 +429,9 @@ it("retires an interrupted question before the next turn", async () => {
     await vi.waitFor(() => expect(f.envelopes("result")).toHaveLength(2));
     await f.drain();
     expect(pending()).toBeUndefined();
+    const waits = f.envelopes("state_change").filter(e => e.state === "waiting_input");
+    expect(waits.slice(-2).map(e => (e.ext as Record<string, unknown>).turn_origin))
+      .toEqual([undefined, undefined]);
     expect(f.turns()).toHaveLength(2);
   } finally { await f.close(); }
 });
@@ -471,6 +474,8 @@ describe("delivery stages when turn/start may or may not have been delivered", (
       await vi.waitFor(() => expect(stages(f.stageReports(1))).toEqual(["submitted", "settled"]), { timeout: 10_000 });
       expect(f.stageReports(1).find(report => report.stage === "submitted")).toMatchObject({ handoff: "turn_start_accepted" });
       expect(f.stageReports(1).find(report => report.stage === "settled")).toMatchObject({ reason: "turn_end" });
+      await vi.waitFor(() => expect(f.envelopes("state_change").at(-1))
+        .toMatchObject({ state: "waiting_input", ext: { turn_origin: "peer" } }));
     } finally { await f.close(); }
   });
 });

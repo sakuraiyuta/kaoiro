@@ -756,6 +756,9 @@ it("retires the exact sequence of an older start failure, and a later input's AC
     await vi.waitFor(() => {
       const seen = cli.states.map((state) => state.state);
       expect(seen.includes("done") && seen.at(-1) === "waiting_input").toBe(true);
+      expect(cli.states[seen.lastIndexOf("done") + 1]).toMatchObject({
+        state: "waiting_input", ext: { turn_origin: "peer" },
+      });
     }, { timeout: 10_000 });
     // The retirement reply is held: the later sequence is not acknowledged
     // past the unresolved one. This holds with or without the fix.
@@ -797,6 +800,15 @@ it("puts a blank block before every text the operator did not write, and none be
       "[kaoiro] The session reset you requested",
     ]);
     expect(guarded.some((blocks) => blocks[1]!.includes("2 pending inter-agent messages"))).toBe(true);
+    await vi.waitFor(() => {
+      const completed = cli.states.flatMap((e, i) =>
+        e.state === "done" ? [cli.states[i + 1]] : []);
+      const expected = prompts().map(blocks => blocks[1]?.startsWith(
+        "[Inter-agent message",
+      ) ? "peer" : undefined);
+      expect(completed.map(e => [e?.state, e?.ext.turn_origin]))
+        .toEqual(expected.map(origin => ["waiting_input", origin]));
+    });
   } finally {
     await cli.close();
     rmSync(scratch, { force: true, recursive: true });

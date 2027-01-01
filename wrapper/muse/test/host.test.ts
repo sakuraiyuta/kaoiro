@@ -715,6 +715,36 @@ describe("muse host", () => {
       .toMatchObject({ text: "allowed" });
   });
 
+  it.each([
+    ["peer", "hello"], ["question", "permission"], ["interrupt", "sleep"],
+  ] as const)("sets the first completion after %s input", async (mode, input) => {
+    let activeHost: MuseHost;
+    const decidePermission = vi.fn(async () => {
+      activeHost.setPendingQuestion({ request_id: "q", questions: [], ts: "now" });
+      activeHost.setPendingQuestion(null);
+      return { allow: true };
+    });
+    const { host, envelopes } = await started({ decidePermission });
+    activeHost = host;
+    const start = envelopes.length;
+    const turn = host.send(input, undefined, ["cid"]);
+    if (mode === "interrupt") {
+      await vi.waitFor(() => expect(host.state).toBe("tool_running"));
+      await host.interrupt();
+    }
+    await turn;
+    if (mode === "question") expect(decidePermission).toHaveBeenCalledOnce();
+    if (mode === "interrupt") {
+      expect(envelopes.find(e => e.type === "result")?.ext.interrupted).toBe(true);
+    }
+    const waits = envelopes.slice(start)
+      .filter(e => e.type === "state_change" && e.state === "waiting_input");
+    const expected = mode === "peer" ? "peer" : undefined;
+    expect(waits.map(e => e.ext.turn_origin)).toEqual([expected, expected]);
+    host.renameDisplayName("Renamed", 1);
+    expect(envelopes.at(-1)?.ext.turn_origin).toBeUndefined();
+  });
+
   it("clears overlapping permission and question wait states", async () => {
     const { host } = await started();
     const turn = host.send("sleep");

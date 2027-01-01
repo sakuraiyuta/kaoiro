@@ -9530,11 +9530,12 @@ describe("AgentHost phase-2 pushed input receipts", () => {
   it.each(["other work", "operator"] as const)("revokes yield eligibility when %s folds during claim", async source => {
     const ready = deferred();
     const releaseHook = deferred();
+    const states: Envelope[] = [];
     const workEnvelope = (workId: string) => ({ payload: { work: { work_id: workId } } }) as unknown as Envelope;
     const work = workEnvelope("W1");
     const other = workEnvelope("W2");
     const host = new AgentHost(config, {
-      onState: () => {}, deliveryPolicy: legacyDeliveryPolicy(),
+      onState: e => states.push(e), deliveryPolicy: legacyDeliveryPolicy(),
       queryFn: makeQueryFn(({ prompt, options }) => asQuery((async function* () {
         const input = prompt[Symbol.asyncIterator]();
         const signal = { signal: new AbortController().signal };
@@ -9549,7 +9550,7 @@ describe("AgentHost phase-2 pushed input receipts", () => {
         await options.hooks!.UserPromptSubmit!.at(-1)!.hooks[0]!({
           hook_event_name: "UserPromptSubmit", session_id: "s", prompt_id: "root", prompt: pushed.message.content as string,
         } as never, undefined, signal);
-        yield result("success", { result: "done" });
+        yield result("success", { result: "done", result_index: 0, session_id: "s" });
       })())),
     });
     const running = host.run();
@@ -9565,6 +9566,9 @@ describe("AgentHost phase-2 pushed input receipts", () => {
       expect(await wait).toBe(true);
       expect(host.yieldEligibility("W1")).toBe("mixed_turn");
       await running;
+      const end = states.find(e => e.state === "waiting_input");
+      expect(end?.state).toBe("waiting_input");
+      expect(end?.ext.turn_origin).toBe(source === "operator" ? undefined : "peer");
     } finally { releaseHook.resolve(); host.close(); await running; }
   });
 
@@ -9572,8 +9576,9 @@ describe("AgentHost phase-2 pushed input receipts", () => {
     const ready = deferred();
     const pushedSeen = deferred();
     const releaseHook = deferred();
+    const states: Envelope[] = [];
     const host = new AgentHost(config, {
-      onState: () => {}, deliveryPolicy: legacyDeliveryPolicy(),
+      onState: e => states.push(e), deliveryPolicy: legacyDeliveryPolicy(),
       queryFn: makeQueryFn(({ prompt, options }) => asQuery((async function* () {
         const input = prompt[Symbol.asyncIterator]();
         const signal = { signal: new AbortController().signal };
@@ -9586,7 +9591,9 @@ describe("AgentHost phase-2 pushed input receipts", () => {
         const pushed = (await input.next()).value!;
         pushedSeen.resolve();
         if (scenario === "owner retired") {
-          yield result("success", { result: "T done" });
+          yield result("success", {
+            result: "T done", session_id: "s", result_index: 0,
+          });
           await releaseHook.promise;
         }
         else {
@@ -9600,7 +9607,7 @@ describe("AgentHost phase-2 pushed input receipts", () => {
     });
     const running = host.run();
     try {
-      await host.send("T");
+      await host.send("T", undefined, ["peer-cid"], "peer", { source: "peer" });
       await ready.promise;
       const token = host.activeInterAgentTurnToken()!;
       expect(host.pushLiveInput({ kind: "fold", text: id => `fold_id: ${id}`, envelopes: [], conversationIds: [] })).toMatchObject({ kind: "pushed" });
@@ -9608,6 +9615,9 @@ describe("AgentHost phase-2 pushed input receipts", () => {
       await pushedSeen.promise;
       if (scenario === "owner retired") {
         expect(await Promise.race([waited, new Promise(resolve => setTimeout(() => resolve("late"), 50))])).toBe(false);
+        const end = states.find(e => e.state === "waiting_input");
+        expect(end?.state).toBe("waiting_input");
+        expect(end?.ext.turn_origin).toBeUndefined();
       } else expect(await waited).toBe(false);
       releaseHook.resolve();
       host.close();
