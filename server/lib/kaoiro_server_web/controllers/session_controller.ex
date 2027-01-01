@@ -11,9 +11,9 @@ defmodule KaoiroServerWeb.SessionController do
     to re-emit the cookie with a fresh max_age, so an open tab lasts until
     the login is thirty days old (issue #941) while a closed tab expires
     max_age after its last refresh. Both re-validate the token, so a
-    revoked token stops authenticating (and the stale session is dropped)
-    immediately; on a revoked token it also force-disconnects the live
-    socket (issue #47).
+    revoked token stops authenticating immediately; a 401 leaves the cookie
+    unchanged so it cannot overwrite a newer login. A revoked token also
+    force-disconnects the live socket (issue #47).
   - `delete` (`DELETE /session`): explicit logout — empties the cookie and
     force-disconnects the user's live socket(s) (issue #47).
   - `auth_methods` (`GET /session/auth-methods`): tells the login screen
@@ -67,7 +67,6 @@ defmodule KaoiroServerWeb.SessionController do
 
           :error ->
             conn
-            |> clear_session()
             |> put_status(:unauthorized)
             |> json(%{error: "unauthorized"})
         end
@@ -205,17 +204,9 @@ defmodule KaoiroServerWeb.SessionController do
         |> send_resp(:no_content, "")
 
       :error ->
-        # Invalid/revoked: empty the session so the stale credential stops
-        # authenticating (the cookie is re-emitted empty), and force-drop
-        # any live socket still bound to it so revocation takes effect
-        # immediately, not at the next reconnect (issue #47). For an OAuth
-        # session that is what makes an allow-list line removal land on a
-        # connected operator.
+        # A refusal must not overwrite a newer login's cookie.
         disconnect_sockets(conn)
-
-        conn
-        |> clear_session()
-        |> send_resp(:unauthorized, "")
+        send_resp(conn, :unauthorized, "")
     end
   end
 
@@ -223,7 +214,12 @@ defmodule KaoiroServerWeb.SessionController do
   # the user's live socket(s) so an operator session ends at once rather
   # than lingering until the token expires or the tab reconnects (#47).
   def delete(conn, _params) do
-    disconnect_sockets(conn)
+    disconnect? =
+      not SessionCredential.login_expired?(conn) and not SessionCredential.logged_out?(conn)
+
+    # A disconnected tab can request a new ticket immediately.
+    SessionCredential.log_out(conn)
+    if disconnect?, do: broadcast_disconnect(conn)
 
     conn
     |> KaoiroServerWeb.PushController.logout()
@@ -276,14 +272,17 @@ defmodule KaoiroServerWeb.SessionController do
   # nothing. Neither does a login that only got too old (issue #941): the
   # id is shared by every session of the identity, and a newer one is valid.
   defp disconnect_sockets(conn) do
-    unless SessionCredential.login_expired?(conn) do
-      [
-        Auth.socket_id(get_session(conn, "client_token")),
-        identity_socket_id(get_session(conn, "oauth_identity"))
-      ]
-      |> Enum.reject(&is_nil/1)
-      |> Enum.each(&KaoiroServerWeb.Endpoint.broadcast(&1, "disconnect", %{}))
-    end
+    unless SessionCredential.login_expired?(conn) or SessionCredential.logged_out?(conn),
+      do: broadcast_disconnect(conn)
+  end
+
+  defp broadcast_disconnect(conn) do
+    [
+      Auth.socket_id(get_session(conn, "client_token")),
+      identity_socket_id(get_session(conn, "oauth_identity"))
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.each(&KaoiroServerWeb.Endpoint.broadcast(&1, "disconnect", %{}))
   end
 
   defp identity_socket_id(%{provider: provider, uid: uid}),

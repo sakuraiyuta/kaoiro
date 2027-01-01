@@ -556,6 +556,15 @@ record that holds the key. Rules that compared engine names instead could widen
 or narrow another engine. If an older server left the key on another engine, it
 is not applied, and the next accepted report with a session ID removes it.
 
+#### F4 Addendum — Sessions of agents that were started fresh
+
+The local lock held only the IDs that an agent was resumed with, so a second
+agent could open the session of an agent that was started fresh
+([issue #2219](https://github.com/sakuraiyuta/kaoiro/issues/2219)). The runner
+now keeps no set of locked IDs: it compares the ID with its other agents right
+before each launch, so nothing has to be released. For what it covers, see
+[Runner control](../reference/protocol/runner-control.md#duplicate-start-prevention).
+
 ### History source (A4)
 
 The **source of truth for conversation history is the SDK JSONL on the wrapper

@@ -157,14 +157,21 @@ defmodule KaoiroServerWeb.SessionLifetimeTest do
   end
 
   describe "an expired session ends alone" do
-    test "refresh and logout clear it and drop no socket of the identity" do
+    test "refresh preserves the cookie, logout clears it, neither drops sockets" do
       topics = [Auth.socket_id("tok-op"), Auth.oauth_socket_id("nextcloud", "ao")]
       Enum.each(topics, &Endpoint.subscribe/1)
 
       for credential <- [@token, @oauth], old <- [signed_in(credential, @limit), credential] do
         fresh = session(signed_in(credential))
-        refresh = get(session(old), "/session/refresh")
-        assert {refresh.status, get_session(refresh)} == {401, %{}}
+
+        refresh =
+          get(
+            Map.update!(session(old), :private, &Map.delete(&1, :plug_session_info)),
+            "/session/refresh"
+          )
+
+        assert {refresh.status, get_session(refresh)} == {401, old}
+        assert Enum.empty?(get_resp_header(refresh, "set-cookie"))
         logout = delete(session(old), "/session")
         assert {logout.status, get_session(logout)} == {204, %{}}
         assert get(fresh, "/session/refresh").status == 204

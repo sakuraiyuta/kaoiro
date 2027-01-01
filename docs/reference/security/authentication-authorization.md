@@ -284,9 +284,10 @@ neither shared-token validation nor the role of an existing session.
 - The three days are the cookie's `max_age`. Only the browser applies them; the
   server checks the credential and `login_at`.
 - A login that is only too old gets the same 401 as a revoked one, and its cookie
-  is cleared. It disconnects no socket, on refresh or on logout: the same person
-  can have a newer login elsewhere. A revoked credential disconnects them at any
-  age.
+  is left unchanged by a refresh or ticket 401. It disconnects no socket, on
+  refresh or on logout: the same person can have a newer login elsewhere. A
+  revoked credential disconnects them at any age. If its permission returns
+  within the cookie lifetime, the old cookie can authenticate again.
 - An open dashboard returns to the login form, with one line that says the login
   has ended, when it handles a 401: when the server ends its connection at the
   thirty days, at its next periodic refresh (every twelve hours), at a reconnect,
@@ -327,9 +328,11 @@ neither shared-token validation nor the role of an existing session.
 - After a forced disconnect the dashboard asks for a new ticket, as after any
   other close. A revoked credential gets 401 and the login form; a changed role
   reconnects with the new role.
-- Logout ends one browser's session, and the server keeps no list of sessions.
-  The cookie works until the browser handles the answer to `DELETE /session`,
-  so the page tells the other tabs of that browser to return to the login form,
+- Each new login gets a random ID. Logout remembers that ID in server memory
+  until the login expires, and clears the cookie in the `DELETE /session` reply.
+  Persona, device approval, Push, refresh and ticket requests with that ID
+  are refused without disconnecting another login. The page tells the other
+  tabs of that browser to return to the login form,
   before the request and again when it succeeds (`BroadcastChannel`). The second
   notice also ends a tab that logged in again in between. In most cases the
   answer removed that tab's new cookie too; if not, a reload brings it back.
@@ -339,10 +342,19 @@ neither shared-token validation nor the role of an existing session.
   queued (the removal is then dropped without a log), or if a registration
   request of that login, for example from another tab, is handled after the
   removal. Its push carries no content.
-- What logout does not end: another browser or device with its own cookie, which
-  reconnects by itself; any tab after a reload if `DELETE /session` failed; and,
-  in a browser without `BroadcastChannel`, a tab that gets a ticket before the
-  answer arrives.
+- If `DELETE /session` never reaches the server, the login stays active; a
+  reload brings it back after the page has shown the login form.
+- Logout does not revoke another login, although its credential-wide socket
+  disconnect can briefly disconnect other browsers. An already issued ticket,
+  device bearer, raw shared token and Push lease are unchanged. Old cookies
+  without a login ID can return after a delayed refresh for up to 30 days.
+- The memory record is per server, limited to 10,000 IDs, and lost on a server
+  or table-owner restart. Eviction, expiry cleanup followed by a backward clock
+  step, or a request to another server can let a restored cookie work again.
+  A cookie can remain if the DELETE reply is lost, or return through a delayed
+  refresh, Push registration or OAuth response. The existing three-day sliding
+  and 30-day login limits still apply. A delayed old refresh or DELETE reply
+  can overwrite or clear a newer login, requiring login again.
 - Socket IDs are SHA-256 hashes from `Auth.socket_id/1` (IDs for revoke; raw
   tokens are never retained).
 - A session always holds exactly one credential. Token login (`POST /session/new`)
@@ -385,9 +397,8 @@ neither shared-token validation nor the role of an existing session.
   Without a pending login, the callback returns `invalid_state` to the
   [configured default client](../configuration/server.md#bundled-web-clients)
   or, with static serving off, to `/device?auth_error=invalid_state#_`.
-  Only a successful start replaces a pending login. Opening the dashboard
-  or `/device` in another tab while logged out can also clear the session.
-  If this happens, start again in the original tab.
+  Only a successful start replaces a pending login. Refresh and ticket 401
+  responses in another tab do not clear the pending OAuth session.
 - The allowlist (`KaoiroServer.OAuthAllowlist`) is text in
   `provider:identifier[:role]` form. Omitted role means viewer; `#` and blank
   lines are ignored; malformed lines warn and skip (fail-visible). It is **parsed

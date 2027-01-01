@@ -1,5 +1,7 @@
 import "../../scripts/test/fixtures/test-isolation.mjs";
+import type { RunnerSessions, SessionMeta } from "@kaoiro/protocol";
 import { ServerLink } from "@kaoiro/wrapper-core";
+import { Channel } from "phoenix";
 import { describe, expect, it, vi } from "vitest";
 import { RunnerLink } from "../src/transport.js";
 import { startPhoenixOutageServer } from "./phoenixOutageServer.js";
@@ -32,10 +34,11 @@ type OutageServer = Awaited<ReturnType<typeof startPhoenixOutageServer>>;
 
 async function withRunner(
   run: (server: OutageServer, link: RunnerLink) => Promise<void>,
+  onStop = (_payload: unknown) => {},
 ) {
   const server = await startPhoenixOutageServer();
   const link = new RunnerLink(server.url("/runner"), register.host_id, {
-    register, heartbeatMs: 60_000, logHeartbeats: () => false,
+    register, heartbeatMs: 60_000, logHeartbeats: () => false, onStop,
   });
   try {
     expect(await waitUntil(() => server.count("register") === 1, 5_000))
@@ -43,6 +46,144 @@ async function withRunner(
     await run(server, link);
   } finally { link.close(); await server.close(); }
 }
+
+describe("session reports", () => {
+  // external_size: 120 empty, 125 before the rows, 20 for truncated.
+  const base = {
+    version: "0", host_id: register.host_id, cwd: "/日1234567890",
+    engine: "claude-code",
+  } as const;
+  const rows = Array.from({ length: 1000 }, (_, i) => ({
+    session_id: String(i).padStart(36, "0"),
+    mtime: new Date(i * 1000).toISOString(),
+  }));
+  const large = "x".repeat(65_536);
+
+  it("sends the newest prefix only on overflow", async () =>
+    withRunner(async (server, link) => {
+      const expected: RunnerSessions[] = [];
+      const sizes = [[0, 653], [60, 220], [100, 156]] as const;
+      for (const [length, count] of sizes) {
+        const sessions = rows.map(row => length === 0 ? row :
+          { ...row, summary: "あ".repeat(length) });
+        const newest = sessions.slice(-count).reverse();
+        link.sendSessions({ ...base, sessions });
+        expected.push({ ...base, sessions: newest, truncated: true });
+      }
+      // Exactly 65,536 decoded bytes. JSON escapes do not count.
+      // 116 + 654 * 100 + 17 for the summary field + 3 for its value.
+      const last = { ...rows[653]!, summary: '"\\\n' };
+      const exact = {
+        ...base, cwd: "/日1", sessions: [...rows.slice(0, 653), last],
+      };
+      link.sendSessions(exact);
+      expected.push(exact);
+      for (const extra of [91, 92]) {
+        const cwd = base.cwd + "x".repeat(extra);
+        link.sendSessions({ ...base, cwd, sessions: rows });
+        const sessions = rows.slice(extra === 91 ? -653 : -652).reverse();
+        expected.push({ ...base, cwd, sessions, truncated: true });
+      }
+      expect(await waitUntil(() => server.count("sessions") === 6, 5000))
+        .toBe(true);
+      expect(server.events.filter(e => e.event === "sessions")
+        .map(e => e.payload)).toEqual(expected);
+    }));
+
+  it("logs no summary, and sends and receives when the log fails", async () => {
+    const lines: string[] = [];
+    const output = vi.spyOn(process.stderr, "write").mockImplementation((line) => {
+      lines.push(String(line));
+      if (String(line).startsWith("runner: phoenix")) throw new Error("no log");
+      return true;
+    });
+    const row = { session_id: "s", summary: "what somebody wrote" };
+    const onStop = vi.fn();
+    try {
+      await withRunner(async (server, link) => {
+        link.sendSessions({ ...base, sessions: [row, row], truncated: true });
+        server.send("runner:outage-host", "stop");
+        expect(await waitUntil(() => server.count("sessions") === 1 &&
+          onStop.mock.calls.length === 1, 5_000)).toBe(true);
+      }, onStop);
+    } finally { output.mockRestore(); }
+    expect(lines.join("")).toMatch(
+      /push: runner:outage-host sessions \(\d+, \d+\) .*"sessions":"<2 items>"/);
+    expect(lines.join("")).toContain('"<2 items>","truncated":true');
+    expect(lines.join("")).not.toContain(row.summary);
+  });
+
+  it("sends only the newest row when its summary is too large", async () =>
+    withRunner(async (server, link) => {
+      const sessions = [rows[0]!, { ...rows[1]!, summary: large }];
+      link.sendSessions({ ...base, sessions });
+      expect(await waitUntil(() => server.count("sessions") === 1, 5000))
+        .toBe(true);
+      expect(server.events.find(e => e.event === "sessions")?.payload)
+        .toEqual({ ...base, sessions: [rows[1]!], truncated: true });
+    }));
+
+  it("keeps ties stable and sheds only oversized metadata", async () =>
+    withRunner(async (server, link) => {
+      const { engine, ...plain } = base;
+      const missing = { session_id: "missing" };
+      const invalid = { session_id: "bad", mtime: "unknown" };
+      const tie = { session_id: "tie", mtime: "1970-01-01T01:00:00+01:00" };
+      const big = { session_id: "big", summary: large };
+      const sessions = [
+        missing, rows[0]!, invalid, tie, rows[1]!, big, { session_id: "later" },
+      ];
+      const pairs: [SessionMeta[], SessionMeta[]][] = [
+        [sessions, [rows[1]!, rows[0]!, tie, missing, invalid]],
+        [[{ ...rows[0]!, summary: large }], [rows[0]!]],
+        [[{ ...big, mtime: large }], [{ session_id: "big" }]],
+        [[{ session_id: large }], []],
+      ];
+      for (const [input] of pairs) {
+        link.sendSessions({ ...plain, sessions: input });
+      }
+      expect(await waitUntil(() => server.count("sessions") === 4, 5000))
+        .toBe(true);
+      expect(server.events.filter(e => e.event === "sessions")
+        .map(e => e.payload)).toEqual(pairs.map(([, kept]) =>
+          ({ ...plain, sessions: kept, truncated: true })));
+    }));
+
+  it("reserves the flag on an empty list and logs a rejection once", async () =>
+    withRunner(async (server, link) => {
+      const output = vi.spyOn(process.stderr, "write");
+      const original = Channel.prototype.push;
+      const push = vi.spyOn(Channel.prototype, "push");
+      try {
+        const cwd = base.cwd + "x".repeat(65_536 - 140);
+        link.sendSessions({ ...base, cwd: cwd + "x", sessions: rows });
+        expect(push).not.toHaveBeenCalled();
+        expect(output).toHaveBeenCalledWith(
+          "runner: sessions envelope too large\n",
+        );
+        link.sendSessions({ ...base, cwd, sessions: rows });
+        expect(await waitUntil(() => server.count("sessions") === 1, 5000))
+          .toBe(true);
+        expect(server.events.find(e => e.event === "sessions")?.payload)
+          .toEqual({ ...base, cwd, sessions: [], truncated: true });
+        push.mockImplementationOnce(function (this: Channel, ...args) {
+          const sent = original.apply(this, args);
+          vi.spyOn(sent, "receive").mockImplementation((status, callback) => {
+            if (status === "error") callback({ reason: "private detail" });
+            return sent;
+          });
+          return sent;
+        });
+        output.mockClear();
+        link.sendSessions({ ...base, sessions: [] });
+        expect(output.mock.calls.filter(([line]) =>
+          String(line).startsWith("runner: sessions"))).toEqual([
+          ["runner: sessions rejected by server\n"],
+        ]);
+        expect(push).toHaveBeenCalledTimes(2);
+      } finally { push.mockRestore(); output.mockRestore(); }
+    }));
+});
 
 describe("runner reconnect boundaries", () => {
   it("registers current settings once after a channel-only rejoin", async () =>

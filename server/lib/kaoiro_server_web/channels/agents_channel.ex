@@ -58,7 +58,8 @@ defmodule KaoiroServerWeb.AgentsChannel do
   `runner:<host_id>` without interpreting the payload (host/agent-agnostic,
   like the wrapper relay). `spawn` additionally rejects an `agent_id` that
   is already running (server-stage dedup, the runner-local lock being the
-  second stage, issue #68). `enumerate_sessions` also resolves `cwd` from
+  second stage, issue #68). `enumerate_sessions` uses the agent's saved
+  engine for detail requests and resolves `cwd` from
   the agent's SessionPointer when the client omits it (detail-view path —
   the wrapper may not yet have reported ext.cwd), so the runner still
   receives the `{cwd}` shape it expects. `resume_session` swaps a live
@@ -1651,12 +1652,12 @@ defmodule KaoiroServerWeb.AgentsChannel do
     # `cwd` may be omitted when the client only knows an `agent_id` (detail
     # view: the wrapper may not yet have reported ext.cwd, but the server
     # holds a SessionPointer seeded at spawn time). Resolve it here so the
-    # runner still receives the `{host_id, cwd}` shape it expects.
+    # runner always receives a `cwd`.
     with :ok <- require_operator(socket, payload, "enumerate_sessions", "relaying"),
          {:ok, host_id} <- fetch_host_id(payload),
          {:ok, host} <- fetch_host(host_id),
-         {:ok, scoped} <- scope_enumeration(host_id, payload),
-         {:ok, _engine} <- fetch_allowed_engine(host, scoped, :enumerate),
+         {:ok, scoped, recorded} <- scope_enumeration(host_id, payload),
+         {:ok, _engine} <- enumeration_engine(host, scoped, recorded),
          {:ok, enriched} <- resolve_enumerate_cwd(scoped) do
       relay_to_runner(socket, enriched, host_id, "enumerate_sessions")
     else
@@ -3907,13 +3908,16 @@ defmodule KaoiroServerWeb.AgentsChannel do
   defp validate_external_picks(_operation, _row, _payload), do: :ok
 
   defp scope_enumeration(host_id, %{"agent_id" => id} = payload) when is_binary(id) do
-    with {:ok, engine} <- SessionPointers.external_launch(id) do
+    with {:ok, pointer} <- SessionPointers.fetch(id) do
+      # Pre-engine pointers resume with the runner's Claude Code default.
+      engine = pointer && (pointer.engine || "claude-code")
+
       cond do
-        is_nil(engine) ->
-          {:ok, payload}
+        is_nil(pointer) ->
+          {:ok, payload, nil}
 
         host_id_of(id) == host_id and Map.get(payload, "engine", engine) == engine ->
-          {:ok, Map.put(payload, "engine", engine)}
+          {:ok, maybe_put_engine(payload, pointer.engine), pointer.engine}
 
         true ->
           {:error, :engine_not_supported}
@@ -3921,7 +3925,15 @@ defmodule KaoiroServerWeb.AgentsChannel do
     end
   end
 
-  defp scope_enumeration(_host_id, payload), do: {:ok, payload}
+  defp scope_enumeration(_host_id, payload), do: {:ok, payload, nil}
+
+  # Older runners declare no capabilities. Trust only a saved bundled
+  # engine for this lookup, never a client-supplied engine on its own.
+  defp enumeration_engine(host, payload, recorded) do
+    if host.capabilities == [] and ExternalEngine.bundled?(recorded),
+      do: {:ok, recorded},
+      else: fetch_allowed_engine(host, payload, :enumerate)
+  end
 
   defp require_live_resume(false, _id), do: :ok
 

@@ -17,6 +17,7 @@ const cases = [
   { name: "restart-live", restart: true, plan: [{ hold: true, rec: live("R1") }, { hold: true }], count: 2, target: "R1" },
   { name: "restart-blocked", restart: true, plan: [{ hold: true, rec: { state: "blocked", reason: "watchdog" } }], count: 1 },
   { name: "reset-then-restart", mode: "new", restart: true, plan: [{ hold: true }, { hold: true, rec: live("AFTER2") }, { hold: true }], count: 3, target: "AFTER2" },
+  { name: "session-in-use", other: true, plan: [{ hold: true, rec: live("S") }, { hold: true }], count: 2, target: "S" },
 ] as const;
 let launcher: ReturnType<typeof makeLauncher> | undefined;
 
@@ -42,6 +43,13 @@ it.each(cases)("composes real Supervisor and launcher: $name", async scenario =>
       await wait(() => launches().length >= 2);
       expect(launches()[1]?.resume).toBeNull(); expect(launches()[1]?.kind).toBeNull();
       expect(resets).toContainEqual(expect.objectContaining({ ok: true, request_id: "reset" }));
+    }
+    if ("other" in scenario) {
+      const other = { ...message, agent_id: "fixture.other", resume_session_id: "S" };
+      sup.handleSpawn(other);
+      expect(results.at(-1)).toMatchObject({ agent_id: other.agent_id, ok: false, reason: "already_running" });
+      sup.handleStop(message); await wait(() => exited.has(children[0]!));
+      sup.handleSpawn(other);
     }
     if ("restart" in scenario) sup.handleRestart({ agent_id: message.agent_id, request_id: "restart" });
     if (scenario.name === "wrapper-79") await wait(() => exited.has(children[0]!));

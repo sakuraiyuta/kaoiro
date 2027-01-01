@@ -8298,6 +8298,117 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
   end
 
   describe "enumerate_sessions cwd 補完 (詳細画面)" do
+    test "detail enumeration and disconnected resume use the same bundled engine" do
+      host = "enum-bundled"
+      engines = ~w(claude-code codex antigravity grok muse)
+      register_host(host, capabilities: engines)
+      @endpoint.subscribe("runner:" <> host)
+      operator = join_as(:operator)
+
+      for engine <- engines do
+        payload = Map.put(launch(host, engine), "version", "0")
+        cwd = payload["cwd"]
+        id = start_launch(operator, payload)
+        request = %{"version" => "0", "host_id" => host, "agent_id" => id}
+        assert_reply push(operator, "enumerate_sessions", request), :ok
+
+        assert_broadcast "enumerate_sessions", %{
+          "agent_id" => ^id,
+          "engine" => ^engine,
+          "cwd" => ^cwd
+        }
+
+        pick = %{"version" => "0", "agent_id" => id, "session_id" => "selected"}
+        assert_reply push(operator, "resume_session", pick), :ok
+
+        assert_broadcast "spawn", %{
+          "agent_id" => ^id,
+          "engine" => ^engine,
+          "resume_session_id" => "selected"
+        }
+      end
+    end
+
+    test "only saved bundled engines can be listed without capabilities" do
+      host = "enum-legacy"
+      other = "enum-legacy-other"
+      register_host(host)
+      @endpoint.subscribe("runner:" <> host)
+      @endpoint.subscribe("runner:" <> other)
+      operator = join_as(:operator)
+      start = Map.put(launch(host, "codex"), "version", "0")
+      id = start_launch(operator, start)
+      detail = %{"version" => "0", "host_id" => host, "agent_id" => id}
+
+      register_host(host, capabilities: [])
+      register_host(other, capabilities: [])
+
+      for request <- [detail, Map.put(detail, "engine", "codex")] do
+        assert_reply push(operator, "enumerate_sessions", request), :ok
+        assert_broadcast "enumerate_sessions", %{"agent_id" => ^id, "engine" => "codex"}
+      end
+
+      external = host <> ".external"
+      SessionPointers.record(external, nil, start["cwd"], "sample-engine")
+      assert %{engine: "sample-engine"} = SessionPointers.get(external)
+      launch_list = Map.delete(start, "persona")
+      agent = Map.delete(detail, "host_id")
+
+      for {event, request} <- [
+            {"spawn", start},
+            {"restore", agent},
+            {"resume_session", Map.put(agent, "session_id", "selected")},
+            {"enumerate_sessions", %{detail | "agent_id" => external}},
+            {"enumerate_sessions", launch_list},
+            {"enumerate_sessions", Map.put(launch_list, "agent_id", host <> ".unknown")},
+            {"enumerate_sessions", Map.put(detail, "engine", "claude-code")},
+            {"enumerate_sessions", %{detail | "host_id" => other}}
+          ] do
+        assert_reply push(operator, event, request), :error, %{reason: "engine_not_supported"}
+      end
+
+      refute_broadcast "enumerate_sessions", _
+      refute_broadcast "spawn", _
+    end
+
+    test "an explicit cwd cannot override the recorded engine or host" do
+      host = "enum-source"
+      other = "enum-other"
+
+      for name <- [host, other] do
+        register_host(name)
+        @endpoint.subscribe("runner:" <> name)
+      end
+
+      operator = join_as(:operator)
+      id = start_launch(operator, Map.put(launch(host, "codex"), "version", "0"))
+
+      request = %{
+        "version" => "0",
+        "host_id" => host,
+        "agent_id" => id,
+        "cwd" => "/other",
+        "engine" => "codex"
+      }
+
+      assert_reply push(operator, "enumerate_sessions", request), :ok
+      assert_broadcast "enumerate_sessions", %{"engine" => "codex", "cwd" => "/other"}
+
+      for bad <- [%{request | "engine" => "claude-code"}, %{request | "host_id" => other}] do
+        assert_reply push(operator, "enumerate_sessions", bad), :error, %{
+          reason: "engine_not_supported"
+        }
+      end
+
+      register_host(host, capabilities: ["claude-code"])
+
+      assert_reply push(operator, "enumerate_sessions", Map.delete(request, "engine")), :error, %{
+        reason: "engine_not_supported"
+      }
+
+      refute_broadcast "enumerate_sessions", _
+    end
+
     test "cwd 省略 + agent_id 指定は SessionPointers から cwd を補完して runner へ中継" do
       host_id = "lab-pc-enum"
       agent_id = "lab-pc-enum.a"
@@ -8307,6 +8418,8 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       SessionPointers.get(agent_id)
       @endpoint.subscribe("runner:" <> host_id)
       socket = join_as(:operator)
+
+      register_host(host_id, capabilities: [])
 
       ref =
         push(socket, "enumerate_sessions", %{
@@ -8319,6 +8432,28 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       assert payload["cwd"] == "/home/user/proj"
       assert payload["agent_id"] == agent_id
       refute Map.has_key?(payload, "host_id")
+      refute Map.has_key?(payload, "engine")
+
+      legacy = %{
+        "version" => "0",
+        "host_id" => host_id,
+        "agent_id" => agent_id,
+        "engine" => "claude-code"
+      }
+
+      assert_reply push(socket, "enumerate_sessions", legacy), :error, %{
+        reason: "engine_not_supported"
+      }
+
+      register_host(host_id)
+      assert_reply push(socket, "enumerate_sessions", legacy), :ok
+      assert_broadcast "enumerate_sessions", %{"engine" => "claude-code"}
+
+      other = %{legacy | "engine" => "codex"}
+
+      assert_reply push(socket, "enumerate_sessions", other), :error, %{
+        reason: "engine_not_supported"
+      }
     end
 
     test "cwd 明示指定は補完せずそのまま中継 (LaunchDialog 経路)" do

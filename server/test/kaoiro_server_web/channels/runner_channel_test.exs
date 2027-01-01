@@ -745,6 +745,30 @@ defmodule KaoiroServerWeb.RunnerChannelTest do
       }
     end
 
+    test "relays a truncated list at the limit but rejects one extra byte" do
+      host = "outage-host"
+      @endpoint.subscribe("agents:lobby")
+      socket = join_runner(host)
+      id = String.duplicate("0", 36)
+      row = %{"session_id" => id, "mtime" => "1970-01-01T00:00:00.000Z"}
+
+      report = %{
+        "version" => "0",
+        "host_id" => host,
+        "engine" => "claude-code",
+        "cwd" => "/日" <> String.duplicate("x", 101),
+        "sessions" => List.duplicate(row, 653),
+        "truncated" => true
+      }
+
+      assert :erlang.external_size(report) == 65_536
+      assert_reply push(socket, "sessions", report), :ok
+      assert_broadcast "runner_sessions", ^report
+      over = Map.update!(report, "cwd", &(&1 <> "x"))
+      ref = push(socket, "sessions", over)
+      assert_reply ref, :error, %{reason: "payload_too_large"}
+    end
+
     test "spawn_result は host_id を付与して agents:lobby へ転送する" do
       host_id = "lab-pc-spawn"
       @endpoint.subscribe("agents:lobby")

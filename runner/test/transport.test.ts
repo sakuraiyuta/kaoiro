@@ -402,7 +402,7 @@ describe("createPhoenixWireLogger", () => {
 
       expect(line).not.toContain("opaque-agent-token-value");
       expect(line).toBe(
-        'runner: phoenix receive: runner:dev-host spawn {"version":"0","agent_id":"dev-host.abc","cwd":"/home/dev/repo","token":"<REDACTED>"}\n',
+        'runner: phoenix receive: runner:dev-host spawn {"version":"0","agent_id":"dev-host.abc","cwd":"/home/dev/repo","token":"<24 bytes>"}\n',
       );
     });
 
@@ -414,7 +414,7 @@ describe("createPhoenixWireLogger", () => {
 
       expect(line).not.toMatch(/hdr-secret|key-secret|camel-secret/);
       expect(line).toContain(
-        '{"headers":{"Authorization":"<REDACTED>"},"config":{"api_key":"<REDACTED>","serverToken":"<REDACTED>"}}',
+        '{"headers":"<1 fields>","config":"<2 fields>"}',
       );
     });
 
@@ -426,7 +426,7 @@ describe("createPhoenixWireLogger", () => {
 
       expect(line).not.toMatch(/wrapped-secret|array-secret/);
       expect(line).toContain(
-        '{"wrapped":{"token":"<REDACTED>"},"credential":"<REDACTED>"}',
+        '{"wrapped":"<1 fields>","credential":"<1 items>"}',
       );
     });
 
@@ -442,7 +442,7 @@ describe("createPhoenixWireLogger", () => {
       );
     });
 
-    it("matches the credential word only at the end of the key", () => {
+    it("hides text also under a name that only contains such a word", () => {
       const line = logOnce("push", "runner:dev-host heartbeat_meta (1, 3)", {
         max_tokens: "456",
         tokens_str: "x",
@@ -450,19 +450,88 @@ describe("createPhoenixWireLogger", () => {
       });
 
       expect(line).toContain(
-        '{"max_tokens":"456","tokens_str":"x","used_tokens":123}',
+        '{"max_tokens":"<3 bytes>","tokens_str":"<1 bytes>","used_tokens":123}',
       );
     });
 
     it("redacts a Phoenix.Token signature under any key", () => {
       const line = logOnce("receive", "runner:dev-host spawn", {
-        initial_prompt: "join with SFMyNTY.g2gDbQ.sig-Part_9 then report",
+        model: "join with SFMyNTY.g2gDbQ.sig-Part_9 then report",
       });
 
       expect(line).not.toContain("g2gDbQ");
       expect(line).toContain(
-        '{"initial_prompt":"join with <REDACTED> then report"}',
+        '{"model":"join with <REDACTED> then report"}',
       );
+    });
+
+    const SAID = "what somebody wrote";
+    const ids = { version: "0", host_id: "h", agent_id: "h.a", request_id: "r" };
+    const settings = {
+      model: "m", model_source: "launch", effort: "high", effort_source: "env",
+      permission_mode: "plan", sandbox: "read-only", approval: "never",
+    };
+    const place = { cwd: "/w", engine: "codex" };
+    const resume = { resume_session_id: "s", resume_snapshot: settings };
+    const failed = { ok: false, reason: "error" };
+
+    const anywhere = "cwd engine model mode reason instructions";
+
+    // event, what stays, fields of text, lists
+    it.each<[string, object, string?, string?]>([
+      ["spawn", { ...ids, ...settings, ...place, ...resume },
+        "initial_prompt display_name token server_url"],
+      ["switch_session", { ...ids, ...resume }, "cwd engine reason"],
+      ["reset_session", { ...ids, mode: "new", previous_session_id: "s",
+        resume_snapshot: settings }, "cwd engine reason"],
+      ["enumerate_sessions", { ...ids, ...place }, "model mode reason"],
+      ["refresh_engine_catalog", { ...ids, engine: "codex" }, "cwd model reason"],
+      ["register", { ...ids, build_revision: "a1", build_version: "v",
+        build_channel: "dev", build_branch: "b", antigravity_cli_version: "1" },
+        "", "engines cwd_allowlist capabilities"],
+      ["sessions", { ...ids, ...place, truncated: true }, "", "sessions"],
+      ["spawn_result", { ...ids, ...failed }],
+      ["session_reset_result", { ...ids, ...failed, mode: "new",
+        to_session_id: "s" }, "", "ceiling_conflict"],
+      ["catalog_result", { ...ids, ...failed, engine: "codex", models_count: 3 }],
+      ["phx_error", { reason: "channel_crash" }],
+      ...["stop", "restart", "heartbeat", "stop_agent", "from_a_later_version"]
+        .map((event): [string, object, string] => [event, ids, anywhere]),
+    ])("logs no field of %s that is meant for text", (event, kept, text, lists) => {
+      const fill = (names: string | undefined, value: unknown) => Object.fromEntries(
+        (names || "").split(" ").filter(Boolean).map((name) => [name, value]));
+      const line = logOnce("push", `runner:h ${event} (1, 2)`,
+        { ...kept, ...fill(text, SAID), ...fill(lists, [SAID, { summary: SAID }]) });
+
+      expect(line).toBe(`runner: phoenix push: runner:h ${event} (1, 2) ${JSON.stringify(
+        { ...kept, ...fill(text, "<19 bytes>"), ...fill(lists, "<2 items>") })}\n`);
+    });
+
+    it("writes the size of other objects, odd names and long values", () => {
+      const line = logOnce("receive", " runner:h spawn ", {
+        persona: { id: "p", name: SAID }, in_flight_defaults: { codex: true },
+        cwd: "/".repeat(257), model: "m".repeat(256), [SAID]: 1,
+      });
+      expect(line).toBe(`runner: phoenix receive: runner:h spawn  ${JSON.stringify({
+        persona: { id: "p", name: "<19 bytes>" }, in_flight_defaults: "<1 fields>",
+        cwd: "<257 bytes>", model: "m".repeat(256), "?": 1,
+      })}\n`);
+    });
+
+    it("removes all of a status that is not of a reply", () => {
+      const status = `first line\nand then ${SAID}`;
+      expect(logOnce("receive", `${status} runner:h stop `, { ...ids, status }))
+        .toBe(`runner: phoenix receive: runner:h stop  ${
+          JSON.stringify({ ...ids, status: "<39 bytes>" })}\n`);
+    });
+
+    it("keeps the reason of a channel line, but not the message it drops", () => {
+      const reason = { source: "transport", reason: "connection_closed" };
+      expect(logOnce("channel", "error runner:h", reason)).toContain(JSON.stringify(reason));
+      const line = logOnce("channel", "dropping outdated message", { topic: "runner:h",
+        event: "spawn", payload: { ...ids, initial_prompt: SAID }, joinRef: "1" });
+      expect(line).toContain('"payload":"<5 fields>"');
+      expect(line).not.toContain(SAID);
     });
   });
 });

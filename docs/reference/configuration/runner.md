@@ -1,7 +1,7 @@
 ---
 title: "Runner configuration"
 status: implemented
-last_updated: 2026-12-26
+last_updated: 2027-01-01
 ---
 
 # Runner configuration
@@ -132,14 +132,39 @@ this working budget ratio are reported together with their denominators in the
 dashboard and wrapper context notifications (issue #254).
 
 The runner's Phoenix wire log omits periodic heartbeat pushes and corresponding
-replies by default. Other transport / reconnect / error / control messages
-continue to be emitted as before. Set `"log_phoenix_heartbeats": true` in
-`runner.config.json` only when full logging is required for connection-level
-investigation. The change takes effect at the next runner start. For
-temporary dogfood investigation, set the key in the generated
-`runner/runner.config.json` before launching `scripts/dogfood.sh`; the full log
-then goes to `tmp/dogfood-logs/runner.log`. The variable
+successful replies by default. Other transport / reconnect / error / control
+messages continue to be emitted as before. Set `"log_phoenix_heartbeats": true`
+in `runner.config.json` only when the heartbeats are required for
+connection-level investigation. The change takes effect at the next runner
+start. For temporary dogfood investigation, set the key in the generated
+`runner/runner.config.json` before launching `scripts/dogfood.sh`; the log then
+goes to `tmp/dogfood-logs/runner.log`. The variable
 `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS` is no longer read.
+
+The wire log has two sorts of lines. A `push` or `receive` line is about one
+message: its topic, its event, its refs if it has any, and its payload. A
+`transport` or `channel` line is about the connection: a short text, and a
+payload if Phoenix gives one.
+
+```text
+runner: phoenix push: runner:my-host sessions (5, 8) {"version":"0","host_id":"my-host","sessions":"<12 items>"}
+runner: phoenix receive: runner:my-host stop  {"version":"0","agent_id":"my-host.a"}
+runner: phoenix transport: close {}
+runner: phoenix channel: error runner:my-host {"source":"transport","reason":"connection_closed"}
+```
+
+In a payload, ids and settings are written as they are, up to 256 characters
+each. They are known by the name of their field, at any depth. All other text is
+written as its size, such as `"initial_prompt":"<812 bytes>"`: instructions,
+session summaries, display names, tokens, and the text of events and fields that
+the runner does not know. Text that a client puts under the name of an id or a
+setting is still written, also inside an object in one of these fields. The
+comment of `createPhoenixWireLogger` in `runner/src/transport.ts` has the exact
+rule.
+
+The log keeps field names of 1 to 40 ASCII letters or underscores. It writes
+other names as `?`. Each object keeps only the last such field under `?`,
+independently of other objects on the same line.
 
 ## Host delivery ceilings and defaults
 

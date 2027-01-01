@@ -2,7 +2,7 @@
 title: Adding an engine
 description: Contributor guide for adding a new AI engine to kaoiro as an external engine or as a bundled in-repo wrapper.
 status: accepted
-last_updated: 2026-12-25
+last_updated: 2027-01-01
 related: [extensions, protocol, deployment]
 ---
 
@@ -250,7 +250,8 @@ command vector in the requested working directory (already checked against
   and permission-axis fields).
 - Maintain the recovery checkpoint (`unbound` -> `live` / `blocked`, atomic
   write with mode `0600`, exit `79` if unwritable; `RecoveryReporter` handles
-  this).
+  this). Record a new session ID there before you report it to the server: the
+  runner reads the record to refuse a second agent on the same session.
 - Join `wrapper:<agent_id>` with `transition_id`, emit `ext.session_capabilities`
   on the first `state_change`, and report startup state before the first turn
   ([Startup reporting](../reference/engines/adapter-contract.md#startup-reporting)).

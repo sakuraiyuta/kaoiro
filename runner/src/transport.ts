@@ -12,6 +12,7 @@ import type {
   EngineCatalogResult,
   RunnerRegister,
   RunnerSessions,
+  SessionMeta,
   SessionResetResult,
   SpawnResult,
 } from "@kaoiro/protocol";
@@ -264,30 +265,63 @@ export interface PhoenixWireLoggerOptions {
   write?: (line: string) => void;
 }
 
-const SENSITIVE_WIRE_KEY =
-  /(token|secret|password|passwd|authorization|cookie|apikey|credentials?)$/;
+const IDS = ["version", "host_id", "agent_id", "request_id"];
+const SETTINGS = [
+  "resume_snapshot", "model", "model_source", "effort", "effort_source",
+  "permission_mode", "sandbox", "approval",
+];
+/** The fields whose text is logged besides `IDS`, by Phoenix event. Never add
+ * one that is meant for what a person or an agent writes. */
+const LOGGED_TEXT: ReadonlyMap<string, readonly string[]> = new Map([
+  ["spawn", [...SETTINGS, "persona", "id", "cwd", "engine",
+    "resume_session_id"]],
+  ["switch_session", [...SETTINGS, "resume_session_id"]],
+  ["reset_session", [...SETTINGS, "mode", "previous_session_id"]],
+  ["enumerate_sessions", ["cwd", "engine"]],
+  ["refresh_engine_catalog", ["engine"]],
+  ["register", ["build_revision", "build_version", "build_channel",
+    "build_branch", "antigravity_cli_version"]],
+  ["sessions", ["cwd", "engine"]],
+  ["spawn_result", ["reason"]],
+  ["session_reset_result", ["reason", "mode", "to_session_id"]],
+  ["catalog_result", ["reason", "engine"]],
+  ["phx_reply", ["status", "response", "reason"]],
+  ["phx_error", ["reason"]],
+  ["channel error", ["source", "reason"]],
+]);
+const MAX_LOGGED_TEXT_CHARS = 256;
 
-/** JSON.stringify replacer: a key whose name ends in a credential word has
- * its whole value replaced when that value is a string, object, or array.
- * Numbers, booleans and null stay readable (`used_tokens: 123`). */
-function redactSensitiveWireValue(key: string, value: unknown): unknown {
-  const redactable =
-    typeof value === "string" || (typeof value === "object" && value !== null);
-  if (!redactable) return value;
-  const normalized = key.toLowerCase().replace(/[_-]/g, "");
-  return SENSITIVE_WIRE_KEY.test(normalized) ? "<REDACTED>" : value;
+function describePayload(event: string, data: unknown): string | undefined {
+  const logged = [...IDS, ...(LOGGED_TEXT.get(event) ?? [])];
+  return JSON.stringify(data, (key, value: unknown) => {
+    if (typeof value === "string") {
+      return logged.includes(key) && value.length <= MAX_LOGGED_TEXT_CHARS
+        ? value : `<${Buffer.byteLength(value)} bytes>`;
+    }
+    if (typeof value !== "object" || value === null) return value;
+    if (Array.isArray(value)) return `<${value.length} items>`;
+    const fields = Object.entries(value);
+    // Only the payload itself has an empty key.
+    if (key !== "" && !logged.includes(key)) return `<${fields.length} fields>`;
+    return Object.fromEntries(fields.map(([name, field]) =>
+      [/^[A-Za-z_]{1,40}$/.test(name) ? name : "?", field]));
+  });
 }
 
 /** Builds the Phoenix Socket logger. The filter owns ref correlation for
  * this one Socket instance.
  *
- * Redaction is a denylist over key names plus two value shapes: the
- * `token=` query form (connect URL) and Phoenix.Token signatures
- * (`SFMyNTY.…`) anywhere in the line. Not covered: credentials under other
- * names (`private_key`, `ticket`, `bearer`, `jwt`, `signature`,
- * `passphrase`), names with a suffix after the credential word
- * (`token_hash`, `tokenValue`), and key/value pairs carried as data
- * (`[{name: "token", value}]`, header tuples). */
+ * Text in a payload is written only for the names in `IDS` and
+ * `LOGGED_TEXT`, at any depth, up to 256 characters each. Other text, lists
+ * and objects are written as their size; numbers, booleans and null stay. So
+ * instructions, session summaries, display names and tokens are not written,
+ * and neither is the text of an unknown event or field. Field names of 1 to 40
+ * ASCII letters or underscores are kept; other names are written as `?`. Each
+ * object keeps only the last such field under `?`, independently of other
+ * objects on the same line. `token=` (connect URL) and Phoenix.Token signatures
+ * (`SFMyNTY.…`) are replaced in the whole line.
+ * Not covered: text that a client puts into one of the listed fields, or under
+ * a listed name in an object there, as in `request_id: { request_id: "…" }`. */
 export function createPhoenixWireLogger(
   channelTopic: string,
   options: PhoenixWireLoggerOptions,
@@ -298,15 +332,82 @@ export function createPhoenixWireLogger(
   );
   const write = options.write ?? ((line: string) => process.stderr.write(line));
   return (kind, message, data) => {
-    if (!filter.shouldWrite(kind, message, data)) return;
-    const payload = JSON.stringify(data, redactSensitiveWireValue);
-    const raw = `runner: phoenix ${kind}: ${message} ${payload}\n`;
-    write(
-      raw
-        .replace(/(token=)[^&\s"]+/gi, "$1<REDACTED>")
-        .replace(/SFMyNTY\.[A-Za-z0-9._-]+/g, "<REDACTED>"),
-    );
+    // A failed log line must not stop the message that it describes.
+    try {
+      if (!filter.shouldWrite(kind, message, data)) return;
+      // Phoenix puts `payload.status` and a space before the topic. Outside a
+      // reply, a status is a field which a client added.
+      const { status } = (data ?? {}) as { status?: unknown };
+      const prefix = kind === "receive" ? `${status || ""} ` : "";
+      const rest = message.startsWith(prefix)
+        ? message.slice(prefix.length) : message;
+      const words = rest.split(" ", 2);
+      const event = kind === "channel" ? `channel ${words[0]}` : words[1] ?? "";
+      const text = event === "phx_reply" ? message : rest;
+      write(
+        `runner: phoenix ${kind}: ${text} ${describePayload(event, data)}\n`
+          .replace(/(token=)[^&\s"]+/gi, "$1<REDACTED>")
+          .replace(/SFMyNTY\.[A-Za-z0-9._-]+/g, "<REDACTED>"),
+      );
+    } catch {}
   };
+}
+
+// RunnerChannel checks :erlang.external_size before stamping host_id.
+// Count the decoded fields, including keys, rather than the JSON text.
+const SESSION_REPORT_LIMIT = 65_536;
+const binarySize = (text: string) => 5 + Buffer.byteLength(text);
+function mapSize(
+  fields: Omit<RunnerSessions, "sessions"> | SessionMeta,
+): number {
+  let size = 5;
+  for (const [key, value] of Object.entries(fields)) {
+    if (value === undefined) continue;
+    // The only non-string field here is the atom true (OTP 29).
+    size += binarySize(key) + (value === true ? 6 : binarySize(value));
+  }
+  return size;
+}
+
+function fitSessions(report: RunnerSessions): RunnerSessions | null {
+  const { sessions, ...fields } = report;
+  // One version byte and an empty list tail. A nonempty list adds 5.
+  const overhead = 1 + binarySize("sessions") + 1;
+  const room = SESSION_REPORT_LIMIT - overhead - mapSize(fields);
+  let total = sessions.length ? 5 : 0;
+  for (const row of sessions) {
+    total += mapSize(row);
+    if (total > room) break;
+  }
+  if (total <= room) return report;
+
+  const marked = { ...fields, truncated: true as const };
+  let left = SESSION_REPORT_LIMIT - overhead - mapSize(marked);
+  if (left < 0) return null;
+  left -= 5;
+  const newest = sessions.map((row) => {
+    const time = Date.parse(row.mtime ?? "");
+    return { row, time: Number.isFinite(time) ? time : -Infinity };
+  });
+  newest.sort((a, b) => a.time === b.time ? 0 : b.time - a.time);
+  const kept: SessionMeta[] = [];
+  for (const { row } of newest) {
+    const bytes = mapSize(row);
+    if (bytes <= left) {
+      kept.push(row);
+      left -= bytes;
+      continue;
+    }
+    // Preserve the newest ID even if its optional metadata is too big.
+    if (!kept.length) {
+      const { summary, ...dated } = row;
+      const id = { session_id: row.session_id };
+      if (mapSize(dated) <= left) kept.push(dated);
+      else if (mapSize(id) <= left) kept.push(id);
+    }
+    break;
+  }
+  return { ...marked, sessions: kept };
 }
 
 export class RunnerLink {
@@ -362,8 +463,7 @@ export class RunnerLink {
       // Surface Phoenix transport / channel state to runner.log so silent
       // reconnect failures (auth reject, vsn mismatch, sleep/wake) stop
       // being invisible. The periodic heartbeat push/reply pair is omitted
-      // by default; `log_phoenix_heartbeats` restores full wire output for
-      // protocol debugging.
+      // by default; `log_phoenix_heartbeats` restores it.
       // Phoenix's "transport" kind embeds endPointURL() which appends the
       // `params` object as a query string, so a raw pass-through would leak
       // KAOIRO_RUNNER_TOKEN into runner.log on every connect/reconnect —
@@ -431,7 +531,14 @@ export class RunnerLink {
 
   /** Replies to enumerate_sessions with the resume candidates. */
   sendSessions(sessions: RunnerSessions): void {
-    this.#channel.push("sessions", sessions);
+    const report = fitSessions(sessions);
+    if (!report) {
+      process.stderr.write("runner: sessions envelope too large\n");
+      return;
+    }
+    this.#channel.push("sessions", report).receive("error", () => {
+      process.stderr.write("runner: sessions rejected by server\n");
+    });
   }
 
   /** Reports a session-reset outcome (phase-17 17-5). ADR-0036 F7: ok=true

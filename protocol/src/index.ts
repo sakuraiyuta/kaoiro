@@ -1986,6 +1986,9 @@ export interface RunnerSessions {
   cwd: string;
   sessions: SessionMeta[];
   engine?: EngineId;
+  /** The runner omitted candidates or metadata to fit the relay limit.
+   *  Engine-specific enumeration limits apply independently. */
+  truncated?: true;
 }
 
 // Session-reset control flow (ADR-0036 F7, phase-17 17-1). The four-hop

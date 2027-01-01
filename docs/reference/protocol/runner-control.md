@@ -2,7 +2,7 @@
 title: Runner control and launch
 description: The runner:<host_id> control channel (register/spawn/stop/restart/session enumeration/session reset) and the client-facing launch-control routes that feed it.
 status: accepted
-last_updated: 2026-12-28
+last_updated: 2027-01-01
 related: [protocol, architecture]
 ---
 
@@ -20,13 +20,13 @@ use the existing **Channels event** mechanism; no envelope `type` is added.
 |---|---|---|
 | runner → server | `register` | `{ host_id, cwd_allowlist, allowed_personas? \| blocked_personas? \| personas?, capabilities?, engines?, build_revision?, build_dirty?, build_version?, build_channel?, build_branch?, antigravity_cli_version? }`. Sent after each successful channel join and on register updates to declare the cwd allowlist and persona trust mode. Exactly one of `allowed_personas`, `blocked_personas`, or none (accept-all) may be set; multiple values are invalid ([ADR-0031](../../adr/0031-runner-persona-trust-mode.md)). Legacy `personas` is deprecated and interpreted as an ID allowlist; `name`/`sprite_set` are ignored because server SoT owns them ([ADR-0029](../../adr/0029-persona-server-sot-and-pack-distribution.md)). `engines` carries per-engine launch catalogs for the LaunchDialog cascade ([ADR-0032](../../adr/0032-codex-adapter.md) F4bc). Bundled capabilities are `claude-code`, `codex`, `antigravity`, and `grok`; a register whose `capabilities` include the pre-rename value `claude` is rejected with `invalid_capabilities` and registers no host, while the runner itself renames a configured `claude` to `claude-code` before sending ([ADR-0032](../../adr/0032-codex-adapter.md) F4a, [ADR-0057](../../adr/0057-antigravity-adapter.md) F1). Each `capabilities` item and `engines[].id` is at most 64 UTF-8 bytes; each `engines[].models[].value` and `engines[].models[].display_name` is at most 256 UTF-8 bytes. `antigravity_cli_version` carries the current `agy --version` output when Antigravity is enabled and the probe returns a valid value: non-empty, single-line UTF-8 text of at most 256 bytes with no ASCII control characters. Invalid values are dropped while the rest of a valid register is accepted. The key is optional for older runners and compatible with protocol version `0`. `build_revision`/`build_dirty` identify the git artifact and `build_version`/`build_channel` identify its CalVer project version and channel (issue #288, [ADR-0056](../../adr/0056-project-calver-build-version.md)); each pair may be omitted for pre-feature compatibility, but a pair must be complete and values must be in-domain. `build_version` is `"unknown"`, `"untagged"`, legacy `YYYY.M.PATCH`, or calendar-valid `YYYY.MM.DD.N` (zero-padded month/day, positive N up to 999999). When the version/channel pair is present with `channel: "release"`, the revision/dirty pair is also required, and it must be a known 40-hex revision with `dirty: false`; the version must be a known CalVer value. Any incomplete, out-of-domain, or contradictory release identity is rejected (`incomplete_build_info`, a field-specific `invalid_build_*`, or `invalid_build_info`). |
 | runner → server | `heartbeat` | `{ host_id }`. Liveness notification. |
-| runner → server | `sessions` | `{ host_id, cwd, sessions: [{ session_id, summary?, mtime? }], engine? }`. Response to `enumerate_sessions`; minimal JSONL metadata, **operator-only** (T2, [ADR-0014](../../adr/0014-session-resume-and-restore.md)). Echoes the requested engine so dashboards discard stale results ([ADR-0032](../../adr/0032-codex-adapter.md) F8). |
+| runner → server | `sessions` | `{ version, host_id, cwd, sessions: [{ session_id, summary?, mtime? }], engine?, truncated? }`. [Resume candidates](#session-enumeration), **operator-only** (T2, [ADR-0014](../../adr/0014-session-resume-and-restore.md)). Echoes the requested engine so dashboards discard stale results ([ADR-0032](../../adr/0032-codex-adapter.md) F8). |
 | runner → server | `spawn_result` | `{ host_id, agent_id, ok, reason?, request_id? }`. Failure reasons are `already_running` / `cwd_not_found` / `session_not_found` (T3 validation under cwd failed, [#101](https://github.com/sakuraiyuta/kaoiro/issues/101)) / `permission_ceiling_conflict` (an Antigravity spawn declared an `antigravity.max_*` ceiling narrower than its own launch value, [ADR-0057](../../adr/0057-antigravity-adapter.md) F4c Stage B0, [#359](https://github.com/sakuraiyuta/kaoiro/issues/359), rejected fail-closed) / `engine_auth_invalid` (unsupported declaration) or `engine_auth_unsupported` (Antigravity authentication declaration or markers refused) / `error`. Echo `request_id` from `spawn`/`switch_session`; the server applies it only when matching the stored transition (phase-27 / [#150](https://github.com/sakuraiyuta/kaoiro/issues/150)). Old runners omit it and the server silently drops correlation. |
 | server → runner | `spawn` | `{ agent_id, persona, display_name, cwd, server_url?, token?, initial_prompt?, resume_session_id?, resume_snapshot?, apply_resume_snapshot?, engine?, model?, effort?, permission_mode?, sandbox?, network_access?, approval?, request_id? }`. **Operator-only**. `display_name` is the server-resolved initial display name (the operator's spawn custom name, else `persona.name`'s value at that moment; [ADR-0050](../../adr/0050-principal-model-and-graded-access-control.md) D1, [#219](https://github.com/sakuraiyuta/kaoiro/issues/219) D19/D20). It is required: the runner refuses a spawn without a string `display_name` with `spawn_result` `error` and starts nothing ([#1483](https://github.com/sakuraiyuta/kaoiro/issues/1483)). The runner supplies `server_url` from its config when omitted; `initial_prompt` is the wrapper's first turn. `model`/`effort` are LaunchDialog values ([ADR-0032](../../adr/0032-codex-adapter.md) F4bc). A valid Claude `permission_mode` is persisted after server launch preparation and before broadcast, so the explicit spawn choice wins; Codex/Antigravity `sandbox`/`network_access` are fixed launch permissions, and Antigravity's `approval` is likewise launch-fixed; for a fresh spawn without a resume snapshot, an omitted `approval` key reaches the runner as omitted and resolves to the runner/wrapper launch default `on-request` ([ADR-0033](../../adr/0033-permission-model-dual-axis.md), [ADR-0033](../../adr/0033-permission-model-dual-axis.md) F3, [ADR-0057](../../adr/0057-antigravity-adapter.md) F4c). `request_id` is the server session-transition correlation echoed as wrapper `transition_id`; `resume_session_id` selects resume. `agent_id` and `token` are server-issued, not client input ([ADR-0024](../../adr/0024-agent-instance-identity-and-spawn-auth.md) D3/D4). `engine` selects the registered engine and is checked against registered capabilities ([ADR-0032](../../adr/0032-codex-adapter.md) F1, [ADR-0057](../../adr/0057-antigravity-adapter.md) F1). `apply_resume_snapshot?: true` requests fresh-restore without a resume ID (phase-25, [ADR-0030](../../adr/0030-agent-directory-and-explicit-restore.md) D8 / [ADR-0014](../../adr/0014-session-resume-and-restore.md) F1). |
 | server → runner | `stop` | `{ agent_id }`. **Operator-only**. Validate the client host binding before intent mutation; cancel any planned intent and deliver terminal `disconnected` to tracked peers before relay (issue #256). |
 | server → runner | `restart` | `{ agent_id, request_id? }`. **Operator-only**. Validate host binding first. New servers assign a non-empty request ID for planned live-agent restarts; new runners map it to wrapper `transition_id` after relaunch, while omission preserves old behavior (issue #256). |
-| server → runner | `enumerate_sessions` | `{ agent_id?, cwd, engine? }`. **Operator-only**. Requests resume candidates under `cwd`, scoped to one engine (default `claude-code`, [ADR-0032](../../adr/0032-codex-adapter.md) F8). The server strips `host_id`, fills `cwd` from SessionPointers when omitted, and forwards a runner shape where `cwd` always exists; `agent_id` remains only for detail-view requests. Client must provide at least `cwd` or `agent_id`; both are accepted, with explicit `cwd` taking precedence. |
-| server → runner | `switch_session` | `{ agent_id, resume_session_id, request_id?, resume_snapshot? }`. **Operator-only**. Replaces the resume target of a live agent without changing agent_id/cwd. Runner transfers the F4 lock and restarts the wrapper, rechecking T3 and F4; failures use `spawn_result` ([ADR-0014](../../adr/0014-session-resume-and-restore.md)). `request_id` distinguishes the new connection; `resume_snapshot` carries the server's current SessionPointers snapshot (phase-15 D8). |
+| server → runner | `enumerate_sessions` | `{ agent_id?, cwd, engine? }`. **Operator-only**. The server strips `host_id` and resolves the [engine and directory](#session-enumeration) before requesting resume candidates. The runner defaults to `claude-code` ([ADR-0032](../../adr/0032-codex-adapter.md) F8). |
+| server → runner | `switch_session` | `{ agent_id, resume_session_id, request_id?, resume_snapshot? }`. **Operator-only**. Replaces the resume target of a live agent without changing agent_id/cwd. Runner checks T3 and F4, restarts the wrapper, and checks F4 again right before the new one starts; failures use `spawn_result`, with `error` while a session reset waits ([ADR-0014](../../adr/0014-session-resume-and-restore.md)). `request_id` distinguishes the new connection; `resume_snapshot` carries the server's current SessionPointers snapshot (phase-15 D8). |
 | server → runner | `reset_session` | `{ version, agent_id, mode, request_id, previous_session_id?, resume_snapshot? }`. **Operator-only** (relayed from client `session_reset` or the agent-self `session_reset_request`). Same-agent fresh relaunch of the wrapper without `resume_session_id`, re-applying `resume_snapshot`; on spawn failure the runner rolls back to `previous_session_id`. Field meaning and ordering: the `reset_session` row in [Channels](channels.md#directional-message-types-v0-settled) ([ADR-0036](../../adr/0036-session-lifecycle-commands.md) F7). |
 | runner → server | `session_reset_result` | `{ version, host_id, agent_id, mode, request_id, ok, reason?, ceiling_conflict?, to_session_id?: string \| null }`. Outcome of a `reset_session`; `ok: true` means the fresh spawn succeeded and the server keeps the reset pending until the fresh wrapper joins, `ok: false` carries a closed-vocabulary `reason`. The server rejects a structurally malformed result instead of forwarding it. Field meaning: the `session_reset_result` row in [Channels](channels.md#directional-message-types-v0-settled). |
 | server → runner | `refresh_engine_catalog` | `{ engine, request_id, force? }`. **Operator-only** request to re-probe the LaunchDialog engine catalog ([ADR-0039](../../adr/0039-engine-catalog-live-probe.md) Option E). It is keyed by `(host, engine)`, not agent; `force` bypasses TTL. Claude and Codex probe live ([ADR-0083](../../adr/0083-codex-live-model-catalog.md)). Codex probes only under `codex.auth_mode: "chatgpt"`; under other auth modes the runner answers `ok: true` with the curated catalog's size and spawns nothing. |
@@ -236,11 +236,25 @@ the candidate selection and display order may be incorrect until timestamp
 ordering is remeasured. Schema and bounded source measurements are recorded in
 [the Antigravity session-index evidence](../../evidence/antigravity/conversation-summaries-schema.md).
 
-**Duplicate-start prevention** uses two layers: existing server-owner fencing plus a
+### Duplicate-start prevention
+
+This uses two layers: existing server-owner fencing plus a
 runner-local lock ([ADR-0014](../../adr/0014-session-resume-and-restore.md) F4). The runner
 rejects a spawn race with `spawn_result.reason = already_running`. A wrapper join for an
 `agent_id` that already has a live owner is also explicitly rejected, making accidental
 double starts visible instead of silently applying last-write-wins ([ADR-0024](../../adr/0024-agent-instance-identity-and-spawn-auth.md) D5).
+
+Right before each launch that resumes a session, and before a session switch stops the old
+process, the runner compares the ID with every other agent that it runs. The ID is in use when
+that agent's process was started with it, when that agent is about to relaunch on it, or when
+its current [recovery checkpoint](#wrapper-exit-session-recovery) names it, even if the agent
+was started fresh ([#2219](https://github.com/sakuraiyuta/kaoiro/issues/2219)).
+
+An ID that comes from neither of the first two is known only from the checkpoint, so the lock
+cannot see it while it is missing there: not recorded yet, reported by Claude Code only in an
+error result, or a stale or unreadable record. The lock also cannot see a record that changes
+after the check, an old process that a session reset could not signal, or a process that the
+runner does not manage, including an engine process that outlives its wrapper.
 
 ### Operator restart of one agent
 
@@ -324,7 +338,7 @@ version inventory below is normative for all routes.
 | client → server | `stop` / `restart` | `{ version, host_id, agent_id }`. **Operator-only**. Verify exact host binding and reject mismatches as `agent_not_owned`; both come from the dashboard, which derives host_id from agent_id. See [Operator restart of one agent](#operator-restart-of-one-agent) for what the `restart` reply means. |
 | client → server | `restore` | `{ agent_id }`. **Operator-only**. Re-spawn a disconnected agent with the same ID and resume pointer (ADR-0014). Missing pointer/cwd returns `no_session`; a live agent returns `not_disconnected`. |
 | client → server | `resume_session` | `{ agent_id, session_id }`. **Operator-only**. Select a resume target while retaining agent_id/cwd (ADR-0014 resume-swap). Live agents use runner `switch_session` (kill → relaunch); disconnected agents use `spawn`. Session IDs match `[A-Za-z0-9-]{1,128}`; missing/invalid values return `missing_session_id` / `invalid_session_id`, and missing cwd returns `no_session`. |
-| client → server | `enumerate_sessions` | `{ version, host_id, cwd }` or `{ version, host_id, agent_id }`. **Operator-only** request for resume candidates. The server fills cwd from SessionPointers when omitted; neither field returns `invalid_cwd`, and a pointer without cwd returns `no_session`. |
+| client → server | `enumerate_sessions` | `{ version, host_id, cwd?, agent_id?, engine? }`. **Operator-only** request for [resume candidates](#session-enumeration). Supply at least one of `cwd` and `agent_id`. |
 | client → server | `refresh_engine_catalog` | `{ version, host_id, engine, request_id, force? }`. **Operator-only** LaunchDialog refresh. The server checks role, host ID, payload size, and engine eligibility, then relays the remaining fields to `runner:<host_id>`; runner validates engine/request_id/force ([ADR-0039](../../adr/0039-engine-catalog-live-probe.md)). |
 | server → client | `hosts` | `{ hosts: { "<host_id>": { personas, cwd_allowlist, capabilities?, engines?, build_revision?, build_dirty?, build_version?, build_channel?, build_branch?, antigravity_cli_version?, registered_at } }, hosts_incomplete?: true, ingest_warnings?: string[] }`. `ingest_warnings` holds at most one bounded diagnostic (an ellipsis indicates truncation); absence means unknown on older servers. `hosts` is a **map keyed by host_id**, pushed on host changes and immediately after join. `personas` is the host trust policy applied to the server persona pool, not raw runner IDs ([ADR-0031](../../adr/0031-runner-persona-trust-mode.md)). `hosts_incomplete: true` means complete host entries were omitted to fit the transport frame budget. Build identity fields pass through runner `register` (issues #218/#288, [ADR-0053](../../adr/0053-build-identity.md), [ADR-0056](../../adr/0056-project-calver-build-version.md)); `build_version` uses the same legacy and landing-version domain. `antigravity_cli_version` is carried only when valid; dashboards drop malformed values and show the selected Antigravity host's version or “not reported”. The dashboard shows version/branch/short SHA in the host selector. **Operator-only** ([ADR-0021](../../adr/0021-role-information-disclosure-policy.md)). |
 | server → client | `runner_sessions` | Forwarded runner `sessions` response to `enumerate_sessions`. **Operator-only**. |
@@ -367,6 +381,50 @@ The public client's independent mirror and protocol types share the data-only
 `protocol/fixtures/launch-delivery-policy.json` contract fixture. It is a required
 test input; type checks verify both enum sets without a dashboard production
 dependency on `@kaoiro/protocol` (ADR-0007).
+
+## Session enumeration
+
+The relay always includes `cwd` and keeps `agent_id` only for detail requests.
+For an existing agent, send its `host_id` and `agent_id`. The server uses the
+engine recorded in SessionPointers even with an explicit `cwd`. A different
+host or engine returns `engine_not_supported`, as does a non-empty host
+capability list that omits the recorded engine. A live switch of a bundled
+engine can still work after the list shrinks because it skips this check.
+
+Older runners report no capabilities. With an empty list, only a detail
+request with a saved bundled engine can bypass the check for a named engine.
+It still applies to external engines, launch-dialog lists, spawn, restore
+and disconnected resume.
+
+For a pointer without a recorded engine, only `claude-code` matches. If the
+client also omits the engine, the server skips the capability check and
+leaves the engine absent for the runner to default to Claude Code, as on resume.
+
+An explicit `cwd` takes precedence over the saved directory. Without a
+pointer, an explicit directory works like a launch request, using the
+requested engine or the runner default. With no directory, an agent
+without a saved directory returns `no_session`. Omitting both `agent_id`
+and `cwd` returns `invalid_cwd`.
+
+The server accepts up to 65,536 bytes per report, measured by
+`:erlang.external_size` on the decoded map before it stamps `host_id`.
+The bundled runner preserves the contents and order of a list that fits.
+On overflow it sets `truncated: true` and sends the longest prefix that fits
+in descending order of parsed `mtime`. Missing or invalid times come last.
+Ties keep their original order. If the first row alone is too large, the
+runner tries it without the summary, then without the timestamp as well.
+In that case it sends only the first row, even if more rows would now fit.
+It never shortens an ID. If the first ID alone cannot fit, the runner sends
+an empty marked list.
+If even the envelope cannot fit, the runner logs the problem and skips
+the push. It also logs a server rejection without retrying.
+
+The server forwards the flag in `runner_sessions`. Clients can use it to
+indicate a partial list. The legacy dashboard ignores it. An absent flag
+does not guarantee a complete history. Antigravity limits the list to
+500 candidates before this step. If ACP reaches its page limit with more
+pages to read, the runner returns an empty list without the flag.
+Listing does not change which sessions the runner can resume.
 
 ## Launch cwd and execution cwd
 

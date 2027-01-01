@@ -2492,9 +2492,9 @@ describe("Supervisor.handleResetSession (ADR-0036 F2, phase-17 17-5)", () => {
     expect(h.resumes[1]).toBeUndefined();
   });
 
-  it("fresh 成功時に旧 resume session_id の F4 ロックが activeSessions から解放される", () => {
+  it("fresh 成功時に旧 resume session_id の F4 ロックが解放される", () => {
     // Review finding regression: fresh relaunch abandons the old
-    // resume id. Without a delete from #activeSessions, the id stays
+    // resume id. If the agent still held it after that, the id stays
     // stuck forever and any future spawn / switch onto the same id
     // hits already_running (line 370 / 460 same-session lock).
     const otherAgentSession = "sess-old-xyz";
@@ -2524,8 +2524,8 @@ describe("Supervisor.handleResetSession (ADR-0036 F2, phase-17 17-5)", () => {
     expect(h.results[h.results.length - 1]).toMatchObject({ ok: true });
   });
 
-  it("rollback 成功時は rollbackSid の F4 ロックが activeSessions に取り直される", () => {
-    // spawn 時 resume なし → oldResumeSessionId は undefined。fresh spawn
+  it("rollback 成功時は rollbackSid の F4 ロックが取り直される", () => {
+    // spawn 時 resume なし。fresh spawn
     // 失敗 → rollback で previous_session_id を resume。以後の別 agent が
     // 同 session_id へ resume しようとすると already_running で reject
     // されるべき (rollback 側で lock を取り直しているから)。
@@ -3753,6 +3753,133 @@ describe("Codex launch gate on an unusable CODEX_HOME", () => {
     const ok = harness();
     ok.sup.handleSpawn(codexSpawn);
     expect(ok.children).toHaveLength(1);
+  });
+});
+
+describe("Supervisor sessions in use", () => {
+  const S = "session-s", T = "session-t", U = "session-u";
+  const a = { agent_id: spawnMsg.agent_id }, b = { agent_id: "lab-pc-1.claude-b" };
+  const refused = { ok: false, reason: "already_running" };
+  const live = (session_id: string) => ({ state: "live", session_id });
+  const record = (child: FakeChild, state: object | undefined) => {
+    const read = state ? { ok: true, record: { version: 1, ...state } }
+      : { ok: false, reason: "unreadable" };
+    Object.assign(child, { readRecovery: () => read, recovery: read });
+  };
+  /** Agent a runs with the record `state`. */
+  const running = (state?: object, more = {}, options = {}) => {
+    const h = harness({ exists: true, ...options });
+    h.sup.handleSpawn({ ...spawnMsg, ...more });
+    record(h.children[0]!, state);
+    return h;
+  };
+  const start = (h: ReturnType<typeof harness>, session: string, id = b.agent_id) => {
+    h.sup.handleSpawn({ ...spawnMsg, agent_id: id, resume_session_id: session });
+    return h.results.at(-1);
+  };
+  const reset = { ...a, request_id: "r", mode: "new", previous_session_id: S };
+
+  it.each([
+    { state: "unbound", candidate_id: S }, live(S),
+    { state: "blocked", reason: "watchdog", session_id: S },
+  ])("refuses to start on, or switch to, the session recorded as $state", (state) => {
+    const h = running(state);
+    expect(start(h, S)).toMatchObject(refused);
+    h.sup.handleSpawn({ ...spawnMsg, ...b });
+    h.sup.handleSwitchSession({ ...b, resume_session_id: S, request_id: "sw" });
+    expect(h.results.at(-1)).toMatchObject({ ...refused, ...b, request_id: "sw" });
+    expect(h.children.map((child) => child.kills)).toEqual([0, 0]);
+  });
+
+  it.each([undefined, { state: "initial" }, { state: "unbound" }, live(T)])(
+    "does not hold a session for the record %j", (state) => {
+      expect(start(running(state), S)).toMatchObject({ ok: true });
+    });
+
+  it("looks at every other agent, not only at the first", () => {
+    const h = running(live(T));
+    h.sup.handleSpawn({ ...spawnMsg, ...b });
+    record(h.children[1]!, live(S));
+    expect(start(h, S, "lab-pc-1.c")).toMatchObject(refused);
+  });
+
+  it("follows the record when it names another session", () => {
+    const h = running(live(S));
+    expect(start(h, S)).toMatchObject(refused);
+    record(h.children[0]!, live(T));
+    expect(start(h, T)).toMatchObject(refused);
+    expect(start(h, S)).toMatchObject({ ok: true });
+  });
+
+  it.each(["stop", "reset"])("holds the session until the process has ended after a %s", (how) => {
+    const h = running(live(S));
+    if (how === "stop") h.sup.handleStop(a); else h.sup.handleResetSession(reset);
+    expect(start(h, S)).toMatchObject(refused);
+    h.children[0]!.exit();
+    expect(start(h, S)).toMatchObject({ ok: true });
+  });
+
+  it.each([undefined, { state: "initial" }, live(T)])(
+    "holds both sessions while a switch waits, with the record %j", (state) => {
+      const h = running(state, { resume_session_id: S });
+      h.sup.handleSwitchSession({ ...a, resume_session_id: "replaced" });
+      h.sup.handleSwitchSession({ ...a, resume_session_id: U });
+      for (const session of [S, U]) expect(start(h, session)).toMatchObject(refused);
+      h.children[0]!.exit();
+      expect(start(h, U)).toMatchObject(refused);
+      expect(start(h, S)).toMatchObject({ ok: true });
+      expect(start(h, "replaced", "lab-pc-1.c")).toMatchObject({ ok: true });
+    });
+
+  it("does not switch if another agent took the session before the old process ended", () => {
+    const h = running();
+    h.sup.handleSpawn({ ...spawnMsg, ...b });
+    h.sup.handleSwitchSession({ ...a, resume_session_id: S, request_id: "sw" });
+    record(h.children[1]!, live(S));
+    h.children[0]!.exit();
+    expect(h.resumes).toEqual([undefined, undefined]);
+    expect(h.results.at(-1)).toMatchObject({ ...refused, ...a, request_id: "sw" });
+    expect(start(h, T, a.agent_id)).toMatchObject({ ok: true });
+  });
+
+  it("does not roll back to a session that another agent took", () => {
+    const h = running(live(S), {}, { launchThrowsOnCall: 3 });
+    h.sup.handleResetSession(reset);
+    record(h.children[0]!, live(T));
+    expect(start(h, S)).toMatchObject({ ok: true });
+    h.children[0]!.exit();
+    expect(h.resumes).toEqual([undefined, S]);
+    expect(h.resetResults).toMatchObject([{ ok: false, reason: "rollback_failed" }]);
+  });
+
+  it("refuses a switch while a reset waits, and holds nothing for it", () => {
+    const h = running(live(S));
+    h.sup.handleResetSession(reset);
+    h.sup.handleSwitchSession({ ...a, resume_session_id: U, request_id: "sw" });
+    expect(h.results.at(-1)).toMatchObject(
+      { ...a, ok: false, reason: "error", request_id: "sw" });
+    h.children[0]!.exit();
+    expect(h.resetResults).toMatchObject([{ ok: true, request_id: "r" }]);
+    expect(start(h, U)).toMatchObject({ ok: true });
+    expect(h.resumes).toEqual([undefined, undefined, U]);
+  });
+
+  it("does not recover onto the session of a freshly started agent", () => {
+    const h = running(live(S));
+    h.sup.handleSpawn({ ...spawnMsg, ...b });
+    record(h.children[1]!, { state: "unbound", candidate_id: S });
+    h.children[1]!.exit();
+    expect(h.children).toHaveLength(2);
+  });
+
+  it("lets an agent switch to, and be restored on, its own session", () => {
+    const h = running(live(S));
+    h.sup.handleSwitchSession({ ...a, resume_session_id: S });
+    h.children[0]!.exit();
+    h.sup.handleStop(a);
+    h.children[1]!.exit();
+    expect(start(h, S, a.agent_id)).toMatchObject({ ok: true });
+    expect(h.resumes).toEqual([undefined, S, S]);
   });
 });
 
