@@ -2,7 +2,7 @@
 title: Codex in the standalone trial
 description: How Codex is set up in the trial, what we observed, and its sign-in or API key.
 status: implemented
-last_updated: 2026-12-31
+last_updated: 2027-01-02
 related: [standalone-trial]
 ---
 
@@ -22,7 +22,7 @@ kaoiro starts new Codex agents with the approval setting `untrusted`. Codex
 decides when to ask. kaoiro can show you approval requests for the agent's
 current turn. Declining a request shown by kaoiro stops only that request.
 
-You can change an agent's approval in the dashboard. With `on-request`,
+You can change an agent's approval in kaoiro://agents. With `on-request`,
 Codex asked less often in our tests. With `never`, kaoiro tells Codex not to
 ask, and there is still no sandbox. Your choice stays with that agent when
 you restore it.
@@ -34,7 +34,7 @@ the child is identified are also refused. What Codex runs without asking is
 not affected. A request does not show
 where a link leads, what a script contains or content over 16 KiB.
 
-The dashboard offers no sandbox or network setting for Codex here. If
+kaoiro://agents offers no sandbox or network setting for Codex here. If
 another client names a different value at launch, the server answers
 `invalid value: sandbox` or `invalid value: network_access` and creates no
 agent.
@@ -82,7 +82,7 @@ list:
 Setup asks whether to use a ChatGPT plan or an OpenAI API key
 ([issue #1870](https://github.com/sakuraiyuta/kaoiro/issues/1870)).
 The [trial guide](../standalone-trial.md#api-keys) explains what a key costs, who
-can read it and how to change or remove it. The dashboard lists the models for
+can read it and how to change or remove it. kaoiro://agents lists the models for
 the method that you chose, but your key may not be allowed to use all of them.
 Before you choose a key, read
 [who the terms are for](../standalone-trial.md#who-the-terms-are-for).

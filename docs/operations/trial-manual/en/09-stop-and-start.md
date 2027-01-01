@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-31
+last_updated: 2027-01-02
 ---
 
 # 9. Stop and start again
@@ -51,35 +51,33 @@ agents stop. Your sign-ins and conversations are kept.
 
 ![The terminal. Below the stop command, two lines about containers end in Stopped. Below them is the sign that you can type the next command.](../../../images/trial-manual/en/stop.png)
 
-## Start it, or open the dashboard again
+## Start it, or open the page again
 
 ```sh
 sh ./kaoiro-trial
 ```
 
-The dashboard opens without any questions. If you closed the dashboard, the same
-command opens it again.
+Your browser opens kaoiro://agents without asking any questions. If you close
+the page, the same command opens it again.
 
 The trial does not start by itself after you restart the computer. Start Docker,
 then run this command.
 
 ### Bring back your agents
 
-When you start the trial again after a stop, the dashboard shows no agents. They
-are not gone. They are under "Offline (2)" at the bottom of the screen. The number
-tells you how many. For this part you work in the **browser**, not in the
-terminal.
+When you start the trial again after a stop, your agents are still there,
+listed as not connected. For this part, use the **browser**.
 
-1. Choose **Restore previous state** (1 in the picture), to the right of
-   "Offline (2)". You do not have to open "Offline (2)".
-2. When you are asked `This restores … offline agents in bulk. Continue?`, choose
-   **OK**. After a moment, the same agents are back, and you can go on with your
-   conversations.
+1. Choose **Restore offline agents** at the top (1 in the picture).
+2. Check that `One` and `Two` are both selected, then choose
+   **Restore 2 selected agents**.
 
-<img src="../../../images/trial-manual/en/restore.png" width="640" alt="The bottom of the dashboard. To the right of Offline (2) are the buttons Restore previous state, which is marked 1, and Delete all.">
+![Restore offline agents at the top is marked 1. One and Two are listed as not connected below the waiting room.](../../../images/trial-manual/en/restore.png)
 
-Do not choose **Delete all** next to it. It deletes the agents and what is needed
-to bring back their conversations, and you cannot undo it.
+For a single agent, choose **Restore** beside its name.
+The agent continues the last saved session or starts a new one if none was saved.
+Do not choose **Delete**. It removes the agent and what is needed to bring back
+its conversation. You cannot undo this.
 
 ## Choose the folder or engines again
 

@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-31
+last_updated: 2027-01-02
 ---
 
 # 2. Docker を用意する
@@ -108,7 +108,7 @@ Ubuntu の中の大事なファイルを、先にバックアップしてくだ�
 
 - Docker Desktop の設定画面にある `WSL integration` (WSL との連携) で、Ubuntu を有効にします。
 - WSL のネットワークの設定は、はじめのまま変えないでください。Docker Desktop で
-  `mirrored` という設定を使うと、Windows からダッシュボードに接続できないことがあります。
+  `mirrored` という設定を使うと、Windows からお試し版に接続できないことがあります。
   接続できないときは、お試し版がその旨を表示して、ブラウザーを開きません。
   その設定を使いたい人は、Docker Engine を選んでください。
 - 無料で使える条件は、「Mac の場合」に書いたものと同じです。

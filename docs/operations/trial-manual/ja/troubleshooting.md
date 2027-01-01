@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-31
+last_updated: 2027-01-02
 ---
 
 # 困ったとき
@@ -22,19 +22,19 @@ last_updated: 2026-12-31
 | ログインのページが白いまま進まない | ページを再読み込み (更新) する (F5 キー。Mac では Command + R) |
 | `Choose a sign-in method` と出る | 矢印キーで `Sign in with Grok` を選び、Enter キーを押す ([Grok のログイン](06-sign-in.md#4-grok-にログインする)) |
 | 違うアカウントや方法でログインした | `このログインを使いますか?` に半角で `n` と打って Enter キーを押し、やり直す |
-| ダッシュボードがログインを求める | ターミナルで、[始めるコマンド](09-stop-and-start.md#始める画面を開き直す) をもう一度動かす |
-| 始め直したら、エージェントがいない | 画面の一番下の **前回の状態を復元** で [呼び戻す](09-stop-and-start.md#前のエージェントを呼び戻す) |
-| エージェントの返事が来ない | 画面の上の「要対応」を見る。[許可](08-first-conversation.md#3-許可に答える) を待っているかもしれません。0 件なら、相手のエージェントが [メッセージの中で確認していないか](08-first-conversation.md#うまくいかないとき) を見る |
-| Antigravity が `sending` のまま数分動かない | Google が混み合っているのかもしれません。待たずに **中断** を選んで構いません。時間を置いて、もう一度送る |
+| kaoiro://agents でログインを求められる | ターミナルで、[始めるコマンド](09-stop-and-start.md#始める画面を開き直す) をもう一度動かす |
+| 始め直したら、エージェントがいない | 画面の上の **未接続のエージェントをまとめて復元** (1 人なら名前の横の **復元**) で [呼び戻す](09-stop-and-start.md#前のエージェントを呼び戻す) |
+| エージェントの返事が来ない | 会話を閉じて、画面に「対応待ち」が出ていないかを見る。出ていれば、[許可](08-first-conversation.md#3-許可に答える) を待っているか、エラーで止まっている。出ていなければ、相手のエージェントが [メッセージの中で確認していないか](08-first-conversation.md#うまくいかないとき) を見る |
+| Antigravity が「送信中」のまま数分動かない | Google が混み合っているのかもしれません。待たずに **現在の作業を停止** を選んで構いません。時間を置いて、もう一度送る |
 | Antigravity の返事に `Error 503` と出た | Google が混み合っているときに出ます。時間を置いて、もう一度送る |
 | `Antigravity のプログラムが、setup でダウンロードしたものから変わっています。` | Antigravity が自動で新しい版 (バージョン) に更新されたときにも出ます。お試し版は、いまあるものをそのまま使います |
 | `antigravity_hooks_refused:timeout` | Google アカウントのログインが切れたのかもしれません。[setup をやり直して](09-stop-and-start.md#フォルダやエンジンを選び直す)、もう一度ログインする |
-| `muse turn failed` と出て、**詳細** に `API error 402: Billing verification failed` がある | Meta で支払い方法を登録してから、もう一度送る ([Muse Code のキー (英語)](../../trial-engines/muse.md#sign-in-or-api-key)) |
+| Muse Code の返事に `API error 402: Billing verification failed` と出る | Meta で支払い方法を登録してから、もう一度送る ([Muse Code のキー (英語)](../../trial-engines/muse.md#sign-in-or-api-key)) |
 | Windows で `The trial could not start in WSL.` (WSL でお試し版を始められませんでした) と出る | その上に出ているメッセージを読み、[WSL と Docker の用意](02-docker.md#windows-の場合) を確かめる |
 | Windows で `Extract the whole downloaded archive first.` (先に、ダウンロードしたファイルをすべて展開してください) と出る | すべて展開してから、展開したフォルダの中の `kaoiro-trial-windows` を開く |
-| Windows で、しばらくするとダッシュボードがつながらなくなる | [お試し版を始めたウィンドウを開いたままにして](09-stop-and-start.md#windows-の場合)、もう一度始める |
-| Windows で `お試し版は起動しましたが、Windows からダッシュボードに届きません。` と出る | 先に [止める](09-stop-and-start.md#止める) (Windows では [`.\kaoiro-trial-windows.cmd stop`](09-stop-and-start.md#windows-の場合))。その後、[WSL のネットワークの設定](02-docker.md#windows-の場合) をはじめに戻すか、Ubuntu の中の Docker Engine を使う |
-| Windows で、ダッシュボードが開かない | Windows の設定で既定のブラウザーを選び、もう一度始める。ブラウザーが開いてもつながらず、Docker Desktop を使っているなら、[WSL のネットワークの設定](02-docker.md#windows-の場合) を確かめる |
+| Windows で、しばらくするとお試し版につながらなくなる | [お試し版を始めたウィンドウを開いたままにして](09-stop-and-start.md#windows-の場合)、もう一度始める |
+| Windows で `お試し版は起動しましたが、Windows から接続できません。` と出る | 先に [止める](09-stop-and-start.md#止める) (Windows では [`.\kaoiro-trial-windows.cmd stop`](09-stop-and-start.md#windows-の場合))。その後、[WSL のネットワークの設定](02-docker.md#windows-の場合) をはじめに戻すか、Ubuntu の中の Docker Engine を使う |
+| Windows で、お試し版の画面が開かない | Windows の設定で既定のブラウザーを選び、もう一度始める。ブラウザーが開いてもつながらず、Docker Desktop を使っているなら、[WSL のネットワークの設定](02-docker.md#windows-の場合) を確かめる |
 | 日本語が読めない文字になる | `KAOIRO_LANG=en sh ./kaoiro-trial` で、英語の表示にする |
 
 ## 表に無いとき

@@ -2,7 +2,7 @@
 title: Antigravity in the standalone trial
 description: Antigravity's sign-in, API key and one setting in the trial, what we measured and the limits of those tests.
 status: provisional
-last_updated: 2026-12-30
+last_updated: 2027-01-02
 related: [standalone-trial, antigravity-tools-permissions]
 ---
 
@@ -89,16 +89,17 @@ that. The tables below are from 1.5.32 only.
 
 When Google answers that it is overloaded (503) or that a limit is reached (429),
 Antigravity sends the request again without telling kaoiro. The agent stays at
-`sending`, and nothing new appears. With a fake model it tried 9 times and gave up
-after about 140 to 150 seconds. In the acceptance run it took 4 minutes 27
-seconds. The error then appears as the agent's answer, and the dashboard shows
+**Sending**, and nothing new appears. With a fake model it tried 9 times and gave
+up after about 140 to 150 seconds. In the acceptance run it took 4 minutes 27
+seconds. The error then appears as the agent's answer, and kaoiro://agents shows
 that the turn ended with an error
 ([issue #1854](https://github.com/sakuraiyuta/kaoiro/issues/1854)). When your own
 quota was used up, a fake model's error ended the turn at once instead.
 
-While the agent is at `sending` you do not have to wait: interrupt it and send the
-message again later. Once the error has appeared, the turn is over and there is
-nothing to interrupt, so only send the message again later. In our test with a
+While the agent is at **Sending**, you do not have to wait. You can choose
+**Stop the current work** and send the message again later. Once the error has
+appeared, the turn is over and there is nothing to interrupt, so only send the
+message again later. In our test with a
 fake model Antigravity stopped at once when it was cancelled, also while it was
 trying again. The dashboard's interrupt button did this in a test with kaoiro's
 development server, not in the trial itself.

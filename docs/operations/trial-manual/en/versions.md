@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-22
+last_updated: 2027-01-02
 ---
 
 # How the trial differs from the other versions
@@ -10,7 +10,7 @@ last_updated: 2026-12-22
 There are two other versions besides the trial.
 
 - Regular version: for daily work. You set up two parts separately: the
-  server, which provides the dashboard, and the runner, which runs the agents.
+  server, which provides kaoiro://agents, and the runner, which runs the agents.
 - Development version: for people who change kaoiro itself. It runs directly
   from the source code.
 

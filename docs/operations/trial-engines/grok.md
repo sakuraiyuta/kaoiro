@@ -2,7 +2,7 @@
 title: Grok in the standalone trial
 description: Grok's settings in the trial, what we measured, the vendor terms and the limits of those tests.
 status: provisional
-last_updated: 2026-12-31
+last_updated: 2027-01-02
 related: [standalone-trial, grok-acp]
 ---
 
@@ -19,7 +19,7 @@ related: [standalone-trial, grok-acp]
   it, Grok refused to start.
 - The trial therefore runs Grok in one fixed setting: the sandbox
   `danger-full-access`, which turns Grok's own sandbox off, the approval
-  `on-request` and network access on. The dashboard offers no permission
+  `on-request` and network access on. kaoiro://agents offers no permission
   choice for Grok here, when you launch it or later. kaoiro refuses a launch,
   a restore, a session switch or a reset that names another value, before an
   agent is started or the running one is stopped
@@ -90,8 +90,8 @@ it uses.
 
 ## When you deny a request
 
-Grok ends the turn when you deny a request. The action does not run. The
-dashboard explains that the reply ended; send the next message to go on.
+Grok ends the turn when you deny a request. The action does not run.
+Send the next message to go on.
 
 ## Observations
 

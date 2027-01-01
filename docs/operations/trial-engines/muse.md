@@ -2,7 +2,7 @@
 title: Muse in the standalone trial
 description: Muse's settings and folder trust in the trial, its data use, what we measured and the limits of those tests.
 status: provisional
-last_updated: 2026-12-31
+last_updated: 2027-01-02
 related: [standalone-trial, muse-acp]
 ---
 
@@ -25,9 +25,9 @@ related: [standalone-trial, muse-acp]
   - Turned off: kaoiro starts Muse with `MUSE_DISABLE_APPROVAL_JUDGE=1`. In
     our test the judge then received nothing and the same actions asked you.
     Some reads and writes still happen without asking.
-- The dashboard does not show that the judge approved or refused an action.
-  It shows one line for the tool call, and that line looked the same in both
-  cases.
+- kaoiro://agents does not show that the judge approved or refused an action.
+  With **Tools and system** checked, it shows one line for the tool call,
+  and that line looks the same in both cases.
 - With the judge off, a session reset asks twice under the same name,
   `mcp__kaoiro__request_session_reset`. The first request is Muse's, to call
   the tool. The second is kaoiro's, to carry out the reset.
@@ -67,9 +67,8 @@ Before you use a key:
 
 - **Read [who the terms are for](../standalone-trial.md#who-the-terms-are-for).**
 - **Register a payment method at Meta first.** In our test, without one, the
-  first message failed with `API error 402: Billing verification failed`. The
-  dashboard showed only `muse turn failed`, and the reason was under
-  **Details**. After we registered a payment method, the same key worked.
+  first message failed with `API error 402: Billing verification failed`.
+  After we registered a payment method, the same key worked.
 - **Create your own key.** Meta's
   [subscriptions page](https://dev.meta.ai/docs/muse-code/subscriptions) says
   that a subscription applies to the Muse Code API key that Meta connects

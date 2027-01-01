@@ -1,11 +1,11 @@
 ---
 status: implemented
-last_updated: 2026-12-22
+last_updated: 2027-01-02
 ---
 
 # 8. Talk to an agent
 
-[← Previous: 7. Launch the agents](07-launch-agents.md) ·
+[← Previous: 7. Start the agents](07-launch-agents.md) ·
 [Contents](README.md) ·
 [Next: 9. Stop and start again →](09-stop-and-start.md)
 
@@ -17,9 +17,9 @@ answer.
 
 ## Where you are
 
-![Map of the trial. You work in the browser. When you talk to an agent there, it works in the trial, inside the Docker box.](../../../images/trial-manual/map/en-dashboard.svg)
+![Map of the trial. You work in the browser. When you talk to an agent there, it works in the trial, inside the Docker box.](../../../images/trial-manual/map/en-agents.svg)
 
-You work in the **browser**. When you talk to an agent in the dashboard, it works
+You work in the **browser**. When you talk to an agent in kaoiro://agents, it works
 in the trial, the dashed box. The agents also look into the shared folder.
 
 Put a short note in the shared folder if you want them to find something. You
@@ -27,54 +27,52 @@ can also go on without one.
 
 ## 1. Open One
 
-Choose the card of `One` in the dashboard (1 in the picture). The screen for
-talking to `One` opens.
+In the waiting room, choose `One` (1 in the picture).
+A window opens for your conversation.
 
-<img src="../../../images/trial-manual/en/open-card.png" width="565" alt="The cards of One and Two. The name One is marked 1.">
+<img src="../../../images/trial-manual/en/open-agent.png" width="432" alt="One and Two in the waiting room. The name One is marked 1.">
 
 ## 2. Send your request
 
-Paste this text into the box at the bottom (2 in the picture) and choose **Send**
-(3 in the picture).
+Paste this text into the box at the bottom (2 in the picture) and choose
+**Send** (3 in the picture).
 
 ```text
 Ask Two what it can see in the folder, then tell me. Answer in English.
 ```
 
-The last sentence is there because the characters answer in Japanese unless you
-ask for another language.
+The last sentence asks the characters to answer in English.
 
-![The bottom of the screen for talking to One. The box holds the request and is marked 2. Send, to the right, is marked 3.](../../../images/trial-manual/en/send.png)
+<img src="../../../images/trial-manual/en/send.png" width="560" alt="The box with the message is marked 2. Send below it is marked 3.">
 
 ## 3. Answer the requests for permission
 
-An agent may ask for your permission before it acts. When you see
-`Asking for permission to run …`, read it and choose one of the two.
+If you see **Answer the permission request**, choose it. Read what the agent
+wants to do. For example, `mcp__kaoiro__send_to_agent` sends a message
+to another agent. The text comes after `"body"`.
 
-- **Allow** to let it go on (4 in the picture)
-- **Deny** to stop it (5 in the picture)
+- Choose **Allow this once** to let it go ahead (4 in the picture).
+- Choose **Deny** to prevent this action (5 in the picture).
 
-![A request for permission. It says "Asking for permission to run mcp__kaoiro__send_to_agent" and shows what will be sent. Allow is marked 4, Deny is marked 5, and "Action needed (1)" at the top is marked 6.](../../../images/trial-manual/en/permission.png)
+![One asks to send Two a message. Allow this once is marked 4 and Deny is marked 5.](../../../images/trial-manual/en/permission.png)
 
-For this request, the name can be `mcp__kaoiro__send_to_agent`. It means "May I
-send a message to another agent?" The message comes after `"body"`.
+After answering, choose **Close**. If you are unsure, choose **Deny**.
+With some engines this also ends the answer. Send another message to go on.
+If you leave the request unanswered for about 30 minutes, the work stops.
 
-Take your time to read it. If you do not answer for about 30 minutes, that piece
-of work is stopped. If you are not sure, choose Deny. The action is then not
-carried out. With some engines, Deny also ends the answer. Send your next message
-to go on.
+The engine decides when to ask. It may go ahead without asking.
+Muse Code may ask several times. Read each request before answering.
 
-An agent may also go ahead without asking, because the engine decides whether to
-ask. Muse may ask many times in a row. Read and answer each request.
-
-`Two` may ask for permission as well. When the number of "Action needed" at the
-top goes up (6 in the picture), choose it and open the agent that is waiting.
+`Two` can ask as well. Close the conversation to see **Waiting for you**
+on the main page. With one request, it says **Waiting for you (1)**.
+Choose **Look at it**, answer the request and close it. Open `One` again.
 
 ## 4. Read the answer
 
-`One` receives the answer from `Two` and tells you (7 in the picture).
+`One` tells you what `Two` found (6 in the picture).
+To see their conversation too, check **Messages between agents**.
 
-![The screen for talking to One. Below the answer that came from Two is the answer of One. The sentence that the folder has one file, memo.txt, is marked 7.](../../../images/trial-manual/en/reply.png)
+<img src="../../../images/trial-manual/en/reply.png" width="560" alt="Two reports one file, memo.txt. The answer from One below it is marked 6.">
 
 The words of the answer are only an example.
 
@@ -89,16 +87,16 @@ counts against your own account and plan ([costs](cautions.md#costs)).
 
 ## If something goes wrong
 
-- If no answer comes, look at the number of "Action needed". One of the agents
-  may be waiting for your permission.
-- If that number is 0, open the card of `Two` as well. A Codex agent may ask in
-  its text, for example whether it may share something. Answer "Yes" and it goes on.
-- If you chose Deny by mistake, send the same text again.
-- If `One` says that it cannot find `Two`, check that the name on the card is
-  `Two`.
+- If no answer comes, close the conversation and see whether **Waiting for you**
+  is on the page.
+- If it is not, open `Two`. Codex sometimes asks in the message
+  itself whether it may share something. If you agree, answer "Yes".
+- If you chose **Deny** by mistake, send the same text again.
+- If `One` cannot find `Two`, check the name and make sure both agents
+  are in the waiting room.
 
 ---
 
-[← Previous: 7. Launch the agents](07-launch-agents.md) ·
+[← Previous: 7. Start the agents](07-launch-agents.md) ·
 [Contents](README.md) ·
 [Next: 9. Stop and start again →](09-stop-and-start.md)

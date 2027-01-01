@@ -60,7 +60,7 @@
     <rect class="box" x="36" y="208" width="192" height="92" rx="10"/>
     <path class="ink" d="M54 226h30v22h-30zM54 233h30"/>
     <text class="name" x="98" y="244">Browser</text>
-    <text class="sub" x="54" y="280">shows the dashboard</text>
+    <text class="sub" x="54" y="280">kaoiro://agents</text>
     <g class="here"><rect x="100" y="194" width="118" height="26" rx="13"/><text x="159.0" y="213" text-anchor="middle">You are here</text></g>
   </g>
   <g class="part">

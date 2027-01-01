@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-31
+last_updated: 2027-01-02
 ---
 
 # Engines and sign-in
@@ -34,8 +34,7 @@ Before you create a key for Meta or xAI:
 
 - **Meta:** register a payment method first, and create a new key. Do not paste
   the key that Meta makes for Muse Code by itself: it uses your subscription.
-  Without a payment method, a message can fail with `API error 402` under
-  **Details**
+  Without a payment method, the answer may say `API error 402`
   ([about Muse Code's key](../../trial-engines/muse.md#sign-in-or-api-key)).
 - **xAI:** if you can choose the kind of key, take `Grok API`.
 
@@ -142,10 +141,10 @@ For more detail, read the [Antigravity page](../../trial-engines/antigravity.md)
 - The "Model" list also has models of other companies. These may use
   prepaid credit instead of what your plan includes. It depends on your plan, so
   read the [official page](https://docs.grok.com/x-subscription/extra-usage). If you
-  are not sure, leave the default.
-- When you switch the model of a running agent, the list also has Auto. If you choose
-  it, the `model` line shows `default`, but it is not the "Default" of the launch
-  screen. Which allowance Auto uses is not known.
+  are not sure, leave **Default of the engine** selected.
+- When you switch the model of a running agent, you can also choose Auto.
+  This differs from **Default of the engine** on the start screen.
+  Which allowance Auto uses is not known.
 - If you deny an action, the answer ends there. Send your next message to go on.
 
 For more detail, read the [Grok page](../../trial-engines/grok.md).
@@ -162,7 +161,7 @@ For more detail, read the [Grok page](../../trial-engines/grok.md).
   your place. The setup asks whether to leave permissions to it. You can use Muse
   with either answer.
 - If you do, actions may go ahead or be refused without asking you, and
-  the dashboard does not show it. The whole conversation so far is sent to the
+  kaoiro://agents does not show it. The whole conversation so far is sent to the
   judge.
 - Even with the judge off, some reads and writes happen without asking.
 - With the account, the setup asks whether the provider may use what you send to train

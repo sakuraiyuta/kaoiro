@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-31
+last_updated: 2027-01-02
 ---
 
 # 2. Prepare Docker
@@ -106,8 +106,8 @@ Do not install both.
 
 - In the settings of Docker Desktop, turn on WSL integration for Ubuntu.
 - Leave the network setting of WSL as it was at first. With Docker Desktop and
-  the setting `mirrored`, Windows may not be able to open the dashboard. When
-  Windows gets no answer from the dashboard, the trial tells you so and does not
+  the setting `mirrored`, Windows may not be able to open the trial. When
+  Windows gets no answer from the trial, the launcher tells you so and does not
   open the browser. If you want that setting, choose Docker Engine.
 - The terms for free use are the same as in "On a Mac" above.
 

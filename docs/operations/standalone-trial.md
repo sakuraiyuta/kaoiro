@@ -2,13 +2,13 @@
 title: Try kaoiro with Docker
 description: Get, start, use, update and remove the standalone trial.
 status: implemented
-last_updated: 2026-12-31
+last_updated: 2027-01-02
 related: [deployment]
 ---
 
 # Try kaoiro with Docker
 
-kaoiro runs several AI agents and shows them in a dashboard in your browser.
+kaoiro runs several AI agents and shows them in your browser on kaoiro://agents.
 The standalone trial runs kaoiro in Docker with one folder that you share
 with the agents. Setup lists each engine as available or not supported in
 this version.
@@ -95,7 +95,7 @@ Do not share `/tmp`, `/run` or `/var/run`. Any folder you choose can hold
 secrets or sockets that the trial does not detect.
 
 **Agents can use your network.** They can reach the internet, other devices
-on your local network and services on your computer. The dashboard is open
+on your local network and services on your computer. The trial page is open
 only to your computer, but that does not limit where agents can connect.
 An agent may send information it can read to an external service when it
 judges this necessary for its work. kaoiro does not encourage sending it.
@@ -124,7 +124,7 @@ does not prove who published the file, and the download has no signature.
 - **Storage.** The trial keeps its data on this computer, in its Docker
   containers and volumes and in your shared folder. The launcher also keeps
   the path of that folder and the trial's version in `~/.kaoiro-trial`, and
-  the dashboard keeps its display settings in your browser.
+  kaoiro://agents keeps its display settings in your browser.
 - **kaoiro's developers.** kaoiro has no function that sends information
   about you to its developers.
 - **Downloads.** Docker downloads the images from GitHub's container
@@ -138,7 +138,7 @@ does not prove who published the file, and the download has no signature.
   kaoiro starts an engine to read its list of models. The engine and its
   provider are responsible for the information you give them.
 - **Approval requests and settings.** kaoiro shows the engines' approval
-  requests in the dashboard, apart from some that it answers itself, such as
+  requests in kaoiro://agents, apart from some that it answers itself, such as
   Antigravity's requests for kaoiro's own tools. Setup and the page of each
   engine describe the settings that the trial fixes for it. kaoiro's engine
   adapters also limit some functions of the engines, in and outside the trial
@@ -157,8 +157,8 @@ prefer a terminal of your WSL distribution, use the commands for Linux there.
    - Docker Desktop with its WSL 2 based engine, and with its WSL integration
      turned on for your distribution. Keep the default network of WSL: with
      Docker Desktop and `networkingMode=mirrored` in `.wslconfig`, Windows may
-     not be able to open the dashboard. When Windows gets no answer from the
-     dashboard, the launcher says so and does not open the browser
+     not be able to open the trial page. When Windows gets no answer from the
+     trial, the launcher says so and does not open the browser
      ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)).
      To use mirrored networking, choose Docker Engine inside the distribution.
 3. Paste these commands into PowerShell. They get, check and unpack the newest
@@ -195,12 +195,12 @@ These points differ from Linux:
   distribution, WSL stops it about 15 seconds after its last session ends, and
   the trial stops too. To go on, start the trial again. When you are done,
   press Enter in the window. To be sure that the trial stops, run `stop`.
-- **The dashboard opens in the default browser of Windows.** This needs
+- **The trial page opens in the default browser of Windows.** This needs
   `powershell.exe`, which WSL normally offers; without it, the trial opens a
   browser as on Linux. To use a browser inside WSL, start the trial in a
   terminal there and name it, for example `BROWSER=firefox sh ./kaoiro-trial`.
   Before it opens the browser of Windows, the launcher asks Windows to reach
-  the dashboard. If Windows cannot connect to it, or gets no answer in time,
+  the trial. If Windows cannot connect to it, or gets no answer in time,
   the launcher says so, shows the link on the terminal if there is one, and
   ends with an error. With Docker Engine in the distribution, WSL then stops
   the trial about 15 seconds later, so the link can stop working before its
@@ -299,7 +299,7 @@ version change and the start of the server have no number.
    key](#api-keys), setup asks for the key instead. If Claude Code, Codex, Grok
    or Muse Code is already set up in the other way, setup asks whether to remove
    what is saved. Enter alone keeps it and stops setup.
-7. `Setup is complete`: The dashboard opens in your browser, already signed in.
+7. `Setup is complete`: Your browser opens kaoiro://agents, already signed in.
    The terminal shows the link as well. If the browser does not open, open the
    link on the same computer within 3 minutes. It works once. Do not share it.
 
@@ -393,23 +393,31 @@ both languages: `y`, `n`, a number or Enter, and `remove`.
 Output from Docker, from the engines' own sign-in programs and lines that
 start with `standalone-runner:` stay in English. This guide is in English
 only; the [trial manual](trial-manual/ja/README.md) is also in Japanese. The
-dashboard follows your browser's language.
+trial page follows your browser's language.
 
 ## First exchange between two agents
 
-1. Select **+ Launch** (**+ 起動** in a Japanese browser). Type `One` as the
-   agent name, keep the other values, and select **Launch** (**起動**).
-2. Do the same with the name `Two`.
-3. Open `One` and send it this message:
+Choose **Dismiss** (**閉じる**) on the notice at the top, or open **Menu**
+(**メニュー**) and turn on **Notifications** (**通知**).
+
+1. In the **Waiting room** (**ロビー**), choose **Start an agent**
+   (**エージェントを起動**). Choose a **Persona** (**ペルソナ**), type
+   `One` in **Name (optional)** (**名前 (任意)**) and select an **Engine**
+   (**エンジン**) if needed. Choose **Start** (**起動**).
+2. Repeat with the name `Two`. Leave both agents in the waiting room.
+3. Open `One`, type this message and choose **Send** (**送信**).
 
    ```text
-   Ask Two what it can see in the folder, then tell me.
+   Ask Two what it can see in the folder, then tell me. Answer in English.
    ```
 
-4. When a permission request appears, open it and select **Allow**
-   (**許可**).
-5. `One` should ask `Two` and then tell you the answer. Put a small file in
-   the shared folder if you want them to find something.
+4. If asked, choose **Answer the permission request** (**許可に答える**).
+   Read what the agent wants to do. Choose **Allow this once**
+   (**今回だけ許可**) or **Deny** (**許可しない**), then **Close** (**閉じる**).
+   To check for requests from `Two`, close the conversation and look under
+   **Waiting for you** (**対応待ち**).
+5. Open `One` to read what `Two` found. To give them something to find,
+   put a short note in the shared folder before you start.
 
 - With some engines, denying a request also ends the turn. Send the next message
   to go on ([Grok](trial-engines/grok.md#when-you-deny-a-request)).
@@ -423,7 +431,7 @@ Run these in `~/kaoiro-trial`.
 
 | Command | What it does |
 | --- | --- |
-| `sh ./kaoiro-trial` | Start the trial and open the dashboard with a new single-use link. Run it again after you log out or restart the computer. |
+| `sh ./kaoiro-trial` | Start the trial and open kaoiro://agents with a new single-use link. Run it again after you log out or restart the computer. |
 | `sh ./kaoiro-trial stop` | Stop the trial and its agents. Your sign-ins and saved data stay. |
 | `sh ./kaoiro-trial setup` | Choose the shared folder again and repeat setup, for example to add an engine or leave one out. Running agents stop. Your sign-ins stay. |
 | `sh ./kaoiro-trial remove` | Remove the trial. |
@@ -556,7 +564,7 @@ There, run the lines as they are written, also `sh ./kaoiro-trial`.
 | `Cannot determine the Docker endpoint.` | Check that `docker version` works in this terminal. In WSL with Docker Desktop, check that Docker Desktop is running and that its WSL integration is turned on for your distribution. Otherwise, set up Docker as described in [Windows and WSL](#windows-and-wsl). |
 | `This trial needs Docker on this computer.` | Your Docker points to another computer. Switch it to the local one. |
 | `Server start failed.` | If another program uses port 4000, stop it. Then run the command again. |
-| `The trial started, but Windows got no answer from the dashboard` | The trial is still running, so run `stop` first. Then use the default network of WSL, or Docker Engine inside the distribution ([Windows and WSL](#windows-and-wsl)). The link that it shows is for the case that the check is wrong. |
+| `The trial started, but Windows got no answer from it, so your browser was not opened.` | The trial is still running, so run `stop` first. Then use the default network of WSL, or Docker Engine inside the distribution ([Windows and WSL](#windows-and-wsl)). The link that it shows is for the case that the check is wrong. |
 | `Could not prepare the trial. The download may have failed.` | Read any message from Docker above it and check your network, then run the same command again. |
 | `Trial interrupted.` | Run the same command again. It cleans up what was left. |
 | `Another trial operation may be active.` | Wait. If no other trial command is running, remove the lock file that the message names. |
@@ -565,7 +573,7 @@ There, run the lines as they are written, also `sh ./kaoiro-trial`.
 | `Cannot resolve a private path for the shared folder check.` | The trial could not find out where a private folder is, so it refuses the shared folder. If you chose a folder on a Windows drive in WSL, run `sh ./kaoiro-trial setup` and choose one inside WSL, such as `~/kaoiro-workspace`. |
 | `Start <new> over an unknown version?` | This Docker has data of a trial, but there is no record of its version here. If you set it up in another WSL distribution, type `n` and start the trial there. |
 | `The trial could not start in WSL.` | Read the message above it and check the steps in [Windows and WSL](#windows-and-wsl). WSL needs a distribution and must be able to open this folder. |
-| The dashboard does not open on Windows | Windows may be asking which app to use. Open the link in the terminal, or choose a default browser in the Windows settings and run `sh ./kaoiro-trial` again. If the browser opens but cannot connect, and you use Docker Desktop, check the network of WSL as described in [Windows and WSL](#windows-and-wsl). |
+| The trial page does not open on Windows | Windows may be asking which app to use. Open the link in the terminal, or choose a default browser in the Windows settings and run `sh ./kaoiro-trial` again. If the browser opens but cannot connect, and you use Docker Desktop, check the network of WSL as described in [Windows and WSL](#windows-and-wsl). |
 | `Setup could not check what is saved` or `The key could not be saved` | See [the section above](#if-setup-cannot-check-what-is-saved). |
 | `Trial runner did not register.` | Run the `docker logs` command it prints to read the error, then run `sh ./kaoiro-trial setup`. |
 | `Could not prepare the trial engines.` | Read the error above it. If a download failed, check the network and retry. If it says to repeat setup, or you want to drop an engine that cannot be downloaded, run `sh ./kaoiro-trial setup`. If the saved settings are damaged, remove the trial and start again. |

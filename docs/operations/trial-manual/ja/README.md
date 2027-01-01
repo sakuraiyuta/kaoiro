@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-31
+last_updated: 2027-01-02
 ---
 
 # kaoiro お試し版マニュアル
@@ -10,7 +10,8 @@ English: [kaoiro trial manual](../en/README.md)
 コンピューターに詳しくなくても、各ページの「次」のリンクを順にたどれば使えるように書きました。
 知らない言葉は、最初に出たところで説明します。
 
-対象: `trial-v2026.12.18.1` より後の版 (バージョン。この版までは Claude Code だけが使え、画面は英語です)。
+対象は kaoiro://agents が開くお試し版です。
+従来のダッシュボードを使う人は、[前のマニュアル](https://github.com/sakuraiyuta/kaoiro/blob/trial-v2026.12.31.2/docs/operations/trial-manual/ja/README.md) をご覧ください。
 
 ## kaoiro でできること
 
@@ -22,7 +23,7 @@ kaoiro (カオイロ) は、何人もの AI エージェントを同時に動か
   コンピューターに命令を出したりする AI です。
 - エンジン: エージェントを動かす、もとのソフト (プログラム) です。
   Anthropic の Claude Code や、OpenAI の Codex など、5 つから選べます。
-- ダッシュボード: エージェントの様子を見て、話しかけるための画面です。
+- kaoiro://agents: エージェントの様子を見て、話しかけるための画面です。
   ふだん使っているブラウザー (Chrome や Safari、Edge など) で開きます。
 
 お試し版は、この kaoiro を、あなたのコンピューター 1 台の中でまとめて動かします。
@@ -79,7 +80,7 @@ Linux と Windows の `x64` は、Intel か AMD の CPU (計算をする部品) 
 | **始める** | | |
 | [4. 起動する](04-start.md) | お試し版を起動して、共有フォルダを決める | ターミナル |
 | [5. 質問に答える](05-questions.md) | 説明に同意し、エンジンを選ぶ | ターミナル |
-| [6. ログインする](06-sign-in.md) | ログインして、ダッシュボードを開く | ターミナル、ブラウザー |
+| [6. ログインする](06-sign-in.md) | ログインして、kaoiro://agents を開く | ターミナル、ブラウザー |
 | **使う** | | |
 | [7. エージェントを起動する](07-launch-agents.md) | エージェントを 2 人呼び出す | ブラウザー |
 | [8. 話しかける](08-first-conversation.md) | 頼みごとをして、返事を読む | ブラウザー |

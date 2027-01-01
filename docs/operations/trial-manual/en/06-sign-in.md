@@ -1,18 +1,18 @@
 ---
 status: implemented
-last_updated: 2026-12-30
+last_updated: 2027-01-02
 ---
 
 # 6. Sign in
 
 [← Previous: 5. Answer the questions](05-questions.md) ·
 [Contents](README.md) ·
-[Next: 7. Launch the agents →](07-launch-agents.md)
+[Next: 7. Start the agents →](07-launch-agents.md)
 
 Prepare (1, 2) → Download (3) → **Start (4, 5, 6)** →
 Use (7, 8) → Stop and remove (9, 10)
 
-On this page you sign in to the engines you chose and open the dashboard.
+On this page you sign in to the engines you chose and open kaoiro://agents.
 
 ## Where you are
 
@@ -33,7 +33,7 @@ at a time.
 - [5. Muse Code](#5-sign-in-to-muse-code)
 
 When you are done with all of them, go on to
-[step 6](#6-open-the-dashboard).
+[step 6](#6-open-the-trial-page).
 
 Each sign-in starts with a page that shows the steps (1 in the picture). Press Enter to
 start. From there, the provider's own program guides you. kaoiro does not read what it
@@ -107,23 +107,24 @@ same way. What is removed does not come back, even if you stop halfway.
    check that the page shows the same code, and sign in.
 3. Go back to the terminal. When you see `Use this sign-in? [Y/n]`, press Enter.
 
-## 6. Open the dashboard
+## 6. Open the trial page
 
 `Setup is complete` shows the engines you can use and what to try first. Wait a
-little. The dashboard opens in your browser,
-already signed in.
+little. Your browser opens kaoiro://agents, already signed in.
 
-The terminal shows a link, too. If the dashboard does not open, open this link
+The terminal shows a link, too. If the page does not open, open this link
 within 3 minutes, on the same computer. Do not share it.
 
 ## Check that it worked
 
-You are done when the dashboard is in your browser and shows `connected` at the
-top right (1 in the picture). There are no agents yet, so most of the screen is empty.
+You are done when you see **Start an agent** in the **Waiting room**.
+The first time, a notice appears at the top. Choose **Dismiss**
+(1 in the picture), or open **Menu** and turn on **Notifications**.
 
-![The first dashboard. The word connected at the top right is marked 1. There are no agents yet.](../../../images/trial-manual/en/dashboard.png)
+![kaoiro://agents. Dismiss on the notice at the top is marked 1. The waiting room is still empty.](../../../images/trial-manual/en/welcome.png)
 
-The version at the top left is a different one on your screen.
+The page follows the language of your browser. If it opens in Japanese,
+choose **メニュー** and select English.
 
 From here on, the trial keeps running even if you close the terminal. On
 Windows, however, keep the window you started it from open while you use the
@@ -151,4 +152,4 @@ trial does not read or change those settings and sign-ins.
 
 [← Previous: 5. Answer the questions](05-questions.md) ·
 [Contents](README.md) ·
-[Next: 7. Launch the agents →](07-launch-agents.md)
+[Next: 7. Start the agents →](07-launch-agents.md)

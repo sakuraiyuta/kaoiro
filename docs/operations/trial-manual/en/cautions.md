@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-29
+last_updated: 2027-01-02
 ---
 
 # Points to note
@@ -46,7 +46,7 @@ Note that there is more than the shared folder.
 - An agent may send information it can read to an outside service when it
   judges that its work needs this. kaoiro does not prompt it to do so. Keep
   information that must not leave your computer out of the shared folder.
-- Only this computer can open the dashboard.
+- Only this computer can open kaoiro://agents.
 
 ## Requests for permission
 

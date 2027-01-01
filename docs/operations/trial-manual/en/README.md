@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-31
+last_updated: 2027-01-02
 ---
 
 # kaoiro trial manual
@@ -10,8 +10,8 @@ last_updated: 2026-12-31
 You do not need to know much about computers. Follow "Next" from page to page.
 New words are explained where they first appear.
 
-Covers: versions after `trial-v2026.12.18.1` (up to that version, only Claude
-Code works and the screens are in English only).
+This manual covers trials that open kaoiro://agents.
+For the legacy dashboard, see the [previous manual](https://github.com/sakuraiyuta/kaoiro/blob/trial-v2026.12.31.2/docs/operations/trial-manual/en/README.md).
 
 ## What kaoiro does
 
@@ -22,7 +22,7 @@ as the expression of a character. Three words are enough to begin.
   commands to the computer.
 - Engine: the program that an agent runs on. There are five to choose from, such
   as Claude Code from Anthropic or Codex from OpenAI.
-- Dashboard: the screen where you watch the agents and talk to them. It opens
+- kaoiro://agents: the screen where you watch the agents and talk to them. It opens
   in the browser you normally use.
 
 The trial runs all of kaoiro inside one computer, yours. If you do not like
@@ -79,9 +79,9 @@ to each other for you.
 | **Start** | | |
 | [4. Start the trial](04-start.md) | Start it and choose the shared folder | Terminal |
 | [5. Answer the questions](05-questions.md) | Accept the explanations and choose engines | Terminal |
-| [6. Sign in](06-sign-in.md) | Sign in and open the dashboard | Terminal, browser |
+| [6. Sign in](06-sign-in.md) | Sign in and open kaoiro://agents | Terminal, browser |
 | **Use** | | |
-| [7. Launch the agents](07-launch-agents.md) | Call two agents | Browser |
+| [7. Start the agents](07-launch-agents.md) | Call two agents | Browser |
 | [8. Talk to an agent](08-first-conversation.md) | Ask for something and read the answer | Browser |
 | **Stop and remove** | | |
 | [9. Stop and start again](09-stop-and-start.md) | Everyday use | Terminal |

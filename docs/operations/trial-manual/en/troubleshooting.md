@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-31
+last_updated: 2027-01-02
 ---
 
 # If something goes wrong
@@ -22,18 +22,18 @@ Look for the message or for what is happening in this table.
 | A sign-in page stays white | Load the page again (F5, or Command + R on a Mac) |
 | `Choose a sign-in method` | Move to `Sign in with Grok` with the arrow keys and press Enter ([sign in to Grok](06-sign-in.md#4-sign-in-to-grok)) |
 | You signed in with the wrong account or in the wrong way | Answer `n` to `Use this sign-in?` and do it again |
-| The dashboard asks you to sign in | Run the [start command](09-stop-and-start.md#start-it-or-open-the-dashboard-again) in the terminal again |
-| The agents are missing after a new start | [Bring them back](09-stop-and-start.md#bring-back-your-agents) with **Restore previous state** at the bottom of the screen |
+| kaoiro://agents asks you to sign in | Run the [start command](09-stop-and-start.md#start-it-or-open-the-page-again) in the terminal again |
+| The agents are missing after a new start | [Bring them back](09-stop-and-start.md#bring-back-your-agents) with **Restore offline agents** at the top (for one agent, **Restore** beside its name) |
 | `The trial could not start in WSL.` on Windows | Read the message above it and check that [WSL and Docker](02-docker.md#on-windows) are ready |
-| The dashboard loses its connection after a while on Windows | [Keep the window open](09-stop-and-start.md#on-windows) and start the trial again |
-| `The trial started, but Windows got no answer from the dashboard` on Windows | [Stop the trial](09-stop-and-start.md#stop-it) first (on Windows, [`.\kaoiro-trial-windows.cmd stop`](09-stop-and-start.md#on-windows)). Then use the default [network setting of WSL](02-docker.md#on-windows), or Docker Engine inside Ubuntu |
-| The dashboard does not open on Windows | Choose a default browser in the Windows settings and start the trial again. If the browser opens but cannot connect, and you use Docker Desktop, check the [network setting of WSL](02-docker.md#on-windows) |
-| An agent does not answer | Look at "Action needed" at the top. It may be waiting for your [permission](08-first-conversation.md#3-answer-the-requests-for-permission). If the number is 0, see whether the other agent [asks in its text](08-first-conversation.md#if-something-goes-wrong) |
-| Antigravity stays at `sending` for minutes | Google may be busy. You do not have to wait: choose **Interrupt**, and send your message again later |
+| The trial loses its connection after a while on Windows | [Keep the window open](09-stop-and-start.md#on-windows) and start the trial again |
+| `The trial started, but Windows got no answer from it, so your browser was not opened.` on Windows | [Stop the trial](09-stop-and-start.md#stop-it) first (on Windows, [`.\kaoiro-trial-windows.cmd stop`](09-stop-and-start.md#on-windows)). Then use the default [network setting of WSL](02-docker.md#on-windows), or Docker Engine inside Ubuntu |
+| The trial page does not open on Windows | Choose a default browser in the Windows settings and start the trial again. If the browser opens but cannot connect, and you use Docker Desktop, check the [network setting of WSL](02-docker.md#on-windows) |
+| An agent does not answer | Close the conversation and see whether **Waiting for you** is on the page. If it is, an agent is waiting for your [permission](08-first-conversation.md#3-answer-the-requests-for-permission) or has stopped with an error. If not, see whether the other agent [asks in its text](08-first-conversation.md#if-something-goes-wrong) |
+| Antigravity stays at **Sending** for minutes | Google may be busy. You do not have to wait: choose **Stop the current work**, and send your message again later |
 | The answer from Antigravity says `Error 503` | This appears when Google is busy. Send your message again later |
 | `Antigravity's program has changed since setup downloaded it.` | This also appears after Antigravity updates itself to a newer version. The trial uses the program as it is now |
 | `antigravity_hooks_refused:timeout` | The sign-in with your Google account may have ended. [Repeat the setup](09-stop-and-start.md#choose-the-folder-or-engines-again) and sign in again |
-| `muse turn failed`, with `API error 402: Billing verification failed` under **Details** | Register a payment method at Meta, then send your message again ([Muse Code's key](../../trial-engines/muse.md#sign-in-or-api-key)) |
+| The answer from Muse Code says `API error 402: Billing verification failed` | Register a payment method at Meta, then send your message again ([Muse Code's key](../../trial-engines/muse.md#sign-in-or-api-key)) |
 
 ## If it is not in the table
 
