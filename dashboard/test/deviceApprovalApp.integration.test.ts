@@ -169,19 +169,33 @@ describe("confirm", () => {
 
   it("shows the normalized code, the client's own claim, the time, the identity and role, and the cross-check advice", async () => {
     await toConfirm(lookupOk({ user_code: CODE, client_id: "some-client", expires_in: 540 }));
-    const text = pageText();
-    expect(text).toContain(CODE);
-    expect(text).toContain("some-client");
-    expect(text).toContain("client の自己申告");
-    expect(text).toContain("たった今");
-    expect(text).toContain("9 分 0 秒");
-    expect(text).toContain("github / alice");
-    expect(text).toContain("operator");
-    expect(text).toContain("この identity と role で device が接続する");
-    expect(text).toContain("device に表示された code と一致することを確かめる");
-    expect(text).toContain("自分が今始めた login でなければ拒否する");
-    expect(button("承認")).toBeTruthy();
-    expect(button("拒否")).toBeTruthy();
+    const detail = document.querySelectorAll(
+      "dl.info > *, dl.info ~ p, .actions button",
+    );
+    expect([...detail].map((node) => [
+      node.tagName, node.textContent?.replace(/\s+/g, " ").trim(),
+    ])).toEqual([
+      ["DT", "code"],
+      ["DD", CODE],
+      ["DT", "client"],
+      ["DD", "some-client (client の自己申告。信頼の根拠ではない)"],
+      ["DT", "発行"],
+      ["DD", expect.stringMatching(/\d.*\(たった今\)$/)],
+      ["DT", "残り"],
+      ["DD", "9 分 0 秒"],
+      ["DT", "承認する identity"],
+      ["DD", "github / alice"],
+      ["DT", "role"],
+      ["DD", "operator"],
+      ["P", "この identity と role で device が接続する。"],
+      [
+        "P",
+        "device に表示された code と一致することを確かめる。"
+          + "自分が今始めた login でなければ拒否する。",
+      ],
+      ["BUTTON", "承認"],
+      ["BUTTON", "拒否"],
+    ]);
   });
 
   it("omits the issue time when it cannot be read, and shows another role as given", async () => {
