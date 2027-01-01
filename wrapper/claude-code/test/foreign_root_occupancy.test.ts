@@ -16,7 +16,7 @@ import type {
 import { AgentHost } from "../src/host.js";
 import type { AgentHostOptions } from "../src/host.js";
 import { INTER_AGENT_TOOL_FQN, RECEIVE_HELD_INPUT_TOOL_FQN } from "@kaoiro/agent-common";
-import type { WrapperConfig } from "@kaoiro/agent-common";
+import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
 import { SharpImageDownsizer, setDefaultImageDownsizer } from "../src/upload.js";
 import { buildChunkPayload } from "./helpers.js";
 import { recordedPeer } from "./fixtures/native_peer_opener.js";
@@ -41,6 +41,7 @@ interface Rig {
   ends: Array<{ token: string | undefined; detail?: string; cancellation?: string }>;
   freezes: Array<string | undefined>;
   states: string[];
+  envelopes: Envelope[];
   decisions: Array<{ kind: string; reason?: string }>;
   warnings: string[];
   hostEnds: string[];
@@ -91,7 +92,8 @@ async function pull(next: Promise<IteratorResult<SDKUserMessage>>, ms = 60): Pro
 
 function makeRig(script: (c: Ctx) => AsyncGenerator<SDKMessage, void>): Rig {
   const rig = {
-    starts: [], ends: [], freezes: [], states: [], decisions: [], warnings: [], hostEnds: [], obs: {},
+    starts: [], ends: [], freezes: [], states: [], envelopes: [],
+    decisions: [], warnings: [], hostEnds: [], obs: {},
   } as unknown as Rig;
   const queryFn = ((args: QueryArgs) => {
     const c: Ctx = { input: args.prompt[Symbol.asyncIterator](), options: args.options, rig };
@@ -101,7 +103,7 @@ function makeRig(script: (c: Ctx) => AsyncGenerator<SDKMessage, void>): Rig {
   deliveryPolicy.acceptJoin({}, deliveryPolicy.beginJoin());
   rig.host = new AgentHost(config, {
     deliveryPolicy,
-    onState: (e) => rig.states.push(e.state),
+    onState: (e) => { rig.states.push(e.state); rig.envelopes.push(e); },
     warn: (message) => { rig.warnings.push(message); },
     queryFn,
     onTurnStart: ({ turnToken, kind }) => rig.starts.push({ token: turnToken, kind }),
@@ -137,6 +139,47 @@ async function* firstTurn(c: Ctx, options: { background?: boolean } = {}): Async
   if (options.background === true) yield taskStarted();
   yield res(0);
 }
+
+describe("peer completion", () => {
+  it.each([
+    "clean", "permission", "operator", "question", "notification fold",
+    "unregistered", "tainted", "task result", "handoff result", "late result",
+  ])("checks the first waiting_input after a %s turn", async (mode) => {
+    const rig = makeRig(async function* (c) {
+      yield* firstTurn(c);
+      await c.rig.host.send("next", undefined, ["cid"], "peer", {
+        source: mode === "operator" ? "operator" : "peer",
+      });
+      const input = (await c.input.next()).value;
+      if (mode !== "unregistered") {
+        await prompt(c, "p2", input.message.content);
+      }
+      yield rootFrame();
+      if (mode === "question") {
+        c.rig.host.setPendingQuestion({ request_id: "q", questions: [], ts: "now" });
+        c.rig.host.setPendingQuestion(null);
+      } else if (mode === "permission") {
+        c.rig.host.setPendingPermission({ request_id: "p", tool_name: "Bash", ts: "now" });
+        c.rig.host.setPendingPermission(null);
+      } else if (mode === "notification fold") {
+        yield taskStarted();
+        yield taskNotification();
+        await prompt(c, "p2", NOTE_TEXT());
+      } else if (mode === "tainted") {
+        await prompt(c, "p2", NOTE_TEXT());
+      }
+      const origin = mode === "task result" ? { kind: "task-notification" }
+        : mode === "handoff result" ? { kind: "peer" } : undefined;
+      yield res(mode === "late result" ? 0 : 1, origin ? { origin } : {});
+    });
+    await play(rig);
+    const waits = rig.envelopes.filter(e => e.state === "waiting_input");
+    expect(waits[0]?.ext.turn_origin).toBeUndefined();
+    expect(waits[1]?.state).toBe("waiting_input");
+    expect(waits[1]?.ext.turn_origin)
+      .toBe(["clean", "permission"].includes(mode) ? "peer" : undefined);
+  });
+});
 
 describe("foreign root occupancy (issue #426 stage 1)", () => {
   it("holds the next input through an unmatched root interval, grants no token, then drains", async () => {

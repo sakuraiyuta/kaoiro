@@ -715,6 +715,25 @@ describe("muse host", () => {
       .toMatchObject({ text: "allowed" });
   });
 
+  it.each(["peer", "question"])("sets the first completion after %s input", async (mode) => {
+    const { host, envelopes } = await started();
+    const start = envelopes.length;
+    const turn = host.send(mode === "peer" ? "hello" : "sleep", undefined, ["cid"]);
+    if (mode === "question") {
+      await vi.waitFor(() => expect(host.state).toBe("tool_running"));
+      host.setPendingQuestion({ request_id: "q", questions: [], ts: "now" });
+      host.setPendingQuestion(null);
+      await host.interrupt();
+    }
+    await turn;
+    const waits = envelopes.slice(start)
+      .filter(e => e.type === "state_change" && e.state === "waiting_input");
+    const expected = mode === "peer" ? "peer" : undefined;
+    expect(waits.map(e => e.ext.turn_origin)).toEqual([expected, expected]);
+    host.renameDisplayName("Renamed", 1);
+    expect(envelopes.at(-1)?.ext.turn_origin).toBeUndefined();
+  });
+
   it("clears overlapping permission and question wait states", async () => {
     const { host } = await started();
     const turn = host.send("sleep");

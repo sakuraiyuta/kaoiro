@@ -241,6 +241,36 @@ it("keeps an already started peer RPC owned across off, including late corrobora
   expect(f.byMethod("turn/steer")).toHaveLength(1);
 });
 
+it.each(["clean", "queued operator", "operator steer", "question", "permission"])(
+  "settles a peer root with %s", async (mode) => {
+    const states: Envelope[] = [];
+    const f = fixture(true, { onState: e => states.push(e) });
+    const origins = () => states.filter(e => e.state === "waiting_input")
+      .map(e => e.ext.turn_origin);
+    await f.host.send("PEER", undefined, ["cid"], "peer");
+    await vi.waitFor(() => expect(f.texts("turn/start")).toEqual(["PEER"]));
+    if (mode === "operator steer") {
+      await f.operator("LIVE");
+      expect(f.texts("turn/steer")).toEqual(["LIVE"]);
+      f.inputItem(f.clientId(0));
+    } else if (mode === "question") {
+      f.host.setPendingQuestion({ request_id: "q", questions: [], ts: "now" });
+      f.host.setPendingQuestion(null);
+    } else if (mode === "permission") {
+      f.host.setPendingPermission({ request_id: "p", tool_name: "Bash", ts: "now" });
+      f.host.setPendingPermission(null);
+    }
+    if (mode === "queued operator") await f.operator("NEXT", "normal");
+    f.terminal();
+    const expected = ["operator steer", "question"].includes(mode) ? undefined : "peer";
+    await vi.waitFor(() => expect(origins()).toEqual([expected]));
+    if (mode !== "queued operator") await f.operator("NEXT", "normal");
+    await vi.waitFor(() => expect(f.texts("turn/start")).toEqual(["PEER", "NEXT"]));
+    f.terminal();
+    await vi.waitFor(() => expect(origins()).toEqual([expected, undefined]));
+  },
+);
+
 it("steers an operator input into the running turn and reports inclusion", async () => {
   const f = fixture();
   await running(f);

@@ -71,6 +71,7 @@ it("negotiates, switches and publishes observations and stops on the actual Serv
     await vi.waitFor(() => expect(statuses().at(-1)?.permission_gate).toMatchObject({ reason: "awaiting_server_next", revision: 4 }), { timeout: 5000 });
     expect(control()).not.toHaveProperty("submitted");
     expect(server.received.filter(x => x.event === "delivery_ack")).toHaveLength(0);
+    const resumeStart = server.received.length;
     pushSelection(5, "workspace-write", true);
     await vi.waitFor(() => expect(control()).toMatchObject({ revision: 5, status: "applied" }), { timeout: 5000 });
     expect(statuses().at(-1)).not.toHaveProperty("permission_gate");
@@ -78,6 +79,13 @@ it("negotiates, switches and publishes observations and stops on the actual Serv
     expect(server.received.filter(x => x.event === "envelope" && x.payload.type === "log" &&
       (x.payload.payload as any).kind === "user")
       .map(x => (x.payload.payload as any).text)).toEqual(["observe", "observe"]);
+    await vi.waitFor(() => {
+      const frames = server.received.slice(resumeStart).map(x => x.payload);
+      const done = frames.findIndex(f => f.type === "state_change" && f.state === "done");
+      expect(frames[done + 1]).toMatchObject({
+        type: "state_change", state: "waiting_input", ext: { turn_origin: "peer" },
+      });
+    });
     server.push("instruction", { version: "0", text: "no-prompt-id" });
     await vi.waitFor(() => expect(control()).toMatchObject({ revision: 5, status: "unknown" }));
     expect(statuses().at(-1)?.permission_gate).toMatchObject({ reason: "observation_unavailable" });

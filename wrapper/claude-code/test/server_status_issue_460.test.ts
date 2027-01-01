@@ -34,6 +34,7 @@ describe("issue #460 Claude server status handoff", () => {
     vi.stubEnv("KAOIRO_CLAUDE_PHASE2_DELIVERY", "1");
     const acknowledgements: number[] = [];
     const outbound: Envelope[] = [];
+    const states: Envelope[] = [];
     const peerInputs: Array<{ token: string; cids: readonly string[] }> = [];
     let linkOptions!: Record<string, any>;
     let host!: AgentHost;
@@ -58,7 +59,10 @@ describe("issue #460 Claude server status handoff", () => {
           acknowledgeInterAgentDelivery: (seq: number) => acknowledgements.push(seq),
           retireInterAgentDeliveries: () => true, flushInterAgentRetirements: async () => {},
           sendInterAgent: async (envelope: Envelope) => { outbound.push(envelope); return { kind: "accepted", stamp: null }; },
-          send: () => {}, close: () => {}, currentSessionId: () => null,
+          send: (e: Envelope) => {
+            if (e.type === "state_change") states.push(e);
+          },
+          close: () => {}, currentSessionId: () => null,
           setSessionId: () => {}, reportDisconnectIntent: async () => true,
         } as never;
       },
@@ -114,6 +118,10 @@ describe("issue #460 Claude server status handoff", () => {
       expect(outbound.filter(envelope => envelope.payload.to === "server")).toHaveLength(0);
       expect(outbound.filter(envelope => envelope.payload.to === "peer.agent").map(envelope => envelope.payload.conversation_id)).toEqual(["peer-fold"]);
       expect(acknowledgements).toEqual([1, 2]);
+      const done = states.findIndex(e => e.state === "error");
+      expect(states[done + 1]).toMatchObject({
+        state: "waiting_input", ext: { turn_origin: "peer" },
+      });
       await vi.waitFor(() => expect(peerInputs).toHaveLength(3));
       expect(peerInputs.map(input => input.cids).flat()).toEqual(expect.arrayContaining(["server-status", "peer-fold", "server-next"]));
       expect(new Set(peerInputs.map(input => input.token)).size).toBe(3);

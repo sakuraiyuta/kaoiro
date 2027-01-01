@@ -442,7 +442,20 @@ it.each([
   )).toHaveLength(1 + later.length));
   const prompts = readFileSync(join(root, "events"), "utf8");
   expect((prompts.match(/(?<=fixture )(next|reply)/g) ?? []).sort()).toEqual(later);
-  if (send === "accepted") expect(acks.mock.calls).toEqual([[1], [2], [3]]);
+  if (send === "accepted") {
+    expect(acks.mock.calls).toEqual([[1], [2], [3]]);
+    const done = events().findIndex(e => e.type === "result");
+    await vi.waitFor(() => expect(events()[done + 1]).toMatchObject({
+      type: "state_change", state: "waiting_input", ext: { turn_origin: "peer" },
+    }));
+    server.push("instruction", { version: "0", text: "fixture operator" });
+    await vi.waitFor(() => {
+      const finals = events().filter(e =>
+        e.type === "state_change" && e.state === "waiting_input");
+      expect(finals.map(e => e.ext.turn_origin))
+        .toEqual([undefined, "peer", "peer", undefined]);
+    });
+  }
   expect(acks.mock.calls.at(-1)).toEqual([3]);
 });
 

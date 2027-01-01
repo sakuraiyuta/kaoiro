@@ -4757,6 +4757,26 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     end
 
     for role <- [:viewer, :operator, :admin] do
+      @tag origin_role: role
+      test "projects a live peer completion for #{role}", %{origin_role: role} do
+        _socket = join_as(role)
+
+        envelope =
+          state_with_ext("test.turn-origin")
+          |> Map.put("state", "waiting_input")
+          |> Map.put("ext", %{"turn_origin" => "peer"})
+
+        KaoiroServerWeb.Endpoint.broadcast("agents:lobby", "envelope", envelope)
+
+        assert_push "envelope",
+                    %{"type" => "state_change", "state" => "waiting_input"} = pushed
+
+        expected = if role == :viewer, do: nil, else: "peer"
+        assert get_in(pushed, ["ext", "turn_origin"]) == expected
+      end
+    end
+
+    for role <- [:viewer, :operator, :admin] do
       @tag disconnect_role: role
       test "disconnected external agent on #{role} notice and join", %{disconnect_role: role} do
         id = "test.disconnect-#{role}"

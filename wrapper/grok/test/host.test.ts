@@ -526,6 +526,32 @@ describe("state_change publication", () => {
     await host.send("chunks");
     expect(states(envelopes, start)).toEqual(["sending", "thinking", "done", "waiting_input"]);
   });
+  it.each(["peer", "question", "unknown receipt"])(
+    "keeps one completion for %s and does not copy its origin", async (mode) => {
+      const { host, envelopes } = await started();
+      const received = vi.spyOn(events, "updateEvents");
+      const start = envelopes.length;
+      const turn = host.send(mode === "question" ? "hold-chunks"
+        : mode === "unknown receipt" ? "no-prompt-id" : "chunks", undefined, ["cid"]);
+      if (mode === "question") {
+        await waitForHeldChunks(received);
+        host.setPendingQuestion(pendingQuestion);
+        host.setPendingQuestion(null);
+        await host.interrupt();
+      }
+      await turn;
+      const waits = (from: number) => envelopes.slice(from)
+        .filter(e => e.type === "state_change" && e.state === "waiting_input")
+        .map(e => e.ext.turn_origin);
+      expect(waits(start)).toEqual([mode === "peer" ? "peer" : undefined]);
+      const rename = envelopes.length;
+      host.renameDisplayName("Renamed", 1);
+      expect(waits(rename)).toEqual([undefined]);
+      const next = envelopes.length;
+      await host.send("next");
+      expect(waits(next)).toEqual([undefined]);
+    },
+  );
   it("still publishes a rename, which changes only the envelope header", async () => {
     const { host, envelopes } = await started();
     const start = envelopes.length;

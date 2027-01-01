@@ -93,6 +93,32 @@ async function prompted(r: Recorded, count = r.test.agys.length || 1): Promise<F
   return r.test.agys[count - 1]!;
 }
 
+it.each(["peer", "operator", "question", "permission", "skipped"])(
+  "publishes the completion origin after %s input", async (mode) => {
+    const r = setup({}, {
+      prepareInput: () => mode === "skipped" ? null : undefined,
+    });
+    await r.test.host.send("prompt", undefined,
+      mode === "operator" ? undefined : ["cid"], "turn", mode === "operator");
+    if (mode !== "skipped") {
+      const agy = await prompted(r);
+      if (mode === "question") {
+        r.test.host.setPendingQuestion({ request_id: "q", questions: [], ts: "now" });
+        r.test.host.setPendingQuestion(null);
+      } else if (mode === "permission") {
+        r.test.host.setPendingPermission({ request_id: "p", tool_name: "tool", ts: "now" });
+        r.test.host.setPendingPermission(null);
+      }
+      agy.respond("end_turn");
+    }
+    await waitFor(() => r.states.some(e => e.state === "waiting_input"));
+    const expected = ["peer", "permission"].includes(mode) ? "peer" : undefined;
+    expect(r.states.find(e => e.state === "waiting_input")?.ext.turn_origin).toBe(expected);
+    r.test.host.renameDisplayName("Renamed", 1);
+    expect(r.states.at(-1)?.ext.turn_origin).toBeUndefined();
+  },
+);
+
 describe("AntigravityHost over ACP: start", () => {
   it("does not bind a tool origin before the prompt write is confirmed", async () => {
     let options: Parameters<typeof ToolHost.listen>[1];

@@ -41,6 +41,7 @@ async function startRig(opts: {
   const acks: { seq: number; at: number }[] = [];
   const notices: Envelope[] = [];
   const sends: Envelope[] = [];
+  const states: Envelope[] = [];
   const classified: { seq: unknown; at: number }[] = [];
   let seq = 0;
   let options!: ServerLinkOptions;
@@ -63,7 +64,7 @@ async function startRig(opts: {
   const lines = (file: string) => existsSync(file)
     ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
   const rig = {
-    acks, notices, sends, classified, tools: () => tools,
+    acks, notices, sends, states, classified, tools: () => tools,
     deliver: (e: Envelope) => options.onInterAgentMessage?.(e),
     peer: (p: { cid: string; turn: number; body?: string; from?: string; kind?: string }) =>
       envelope(p.from ?? "peer.agent", { conversation_id: p.cid, turn_number: p.turn,
@@ -107,7 +108,10 @@ async function startRig(opts: {
       queueMicrotask(() => o.onPersonaPrompt?.("persona"));
       return {
         workControlSupported: () => true,
-        send: (e: Envelope) => { if (e.type === "inter_agent_message") notices.push(e); },
+        send: (e: Envelope) => {
+          if (e.type === "inter_agent_message") notices.push(e);
+          if (e.type === "state_change") states.push(e);
+        },
         sendInterAgent: async (sent: Envelope) => {
           sends.push(sent);
           const answer = await (opts.accept?.(sent) ?? ACCEPTED);
@@ -149,6 +153,12 @@ it.each(["instruction", "peer"] as const)(
       await sleep(300);
       expect(rig.prompts()).toHaveLength(1);
       expect(rig.acks.map((a) => a.seq)).toEqual(via === "peer" ? [1, 2] : [1]);
+      await until(() => {
+        const done = rig.states.findIndex(e => e.state === "done");
+        expect(rig.states[done + 1]?.state).toBe("waiting_input");
+        expect(rig.states[done + 1]?.ext.turn_origin)
+          .toBe(via === "peer" ? "peer" : undefined);
+      });
     } finally { await rig.close(); }
   }, TEST_TIMEOUT);
 
