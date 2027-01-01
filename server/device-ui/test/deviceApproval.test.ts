@@ -1,4 +1,4 @@
-import "./isolation.setup";
+import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decideDeviceCode,

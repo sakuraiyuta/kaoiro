@@ -19,6 +19,7 @@ export const PACKAGES = [
   "wrapper/muse",
   "wrapper/opencode",
   "dashboard",
+  "server/device-ui",
 ];
 export const CANARIES = [
   ...PACKAGES.map(pkg => `${pkg}/test/test-isolation.canary.test.ts`),

@@ -1,4 +1,4 @@
-import "./isolation.setup";
+import "../../../scripts/test/fixtures/test-isolation.mjs";
 // @vitest-environment jsdom
 import { mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

@@ -7,15 +7,12 @@ import { mount, tick, unmount, type Component } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { KaoiroConnection } from "../src/lib/protocol";
 import DeliveryPolicyControl from "../src/lib/DeliveryPolicyControl.svelte";
-import DevicePage from "../src/DevicePage.svelte";
-import DeviceApproval from "../src/lib/DeviceApproval.svelte";
 import LaunchDialog from "../src/lib/LaunchDialog.svelte";
 import SessionLifecycleDialog from "../src/lib/SessionLifecycleDialog.svelte";
 import SettingsDrawer from "../src/lib/SettingsDrawer.svelte";
 import StatusLineHistoryDialog from "../src/lib/StatusLineHistoryDialog.svelte";
 import { unknownDeliveryPolicy } from "../src/lib/deliveryPolicy";
 import { deliveryPolicyLabel } from "../src/lib/deliveryPolicyLabel";
-import { formatRemaining } from "../src/lib/deviceApproval";
 import { en } from "../src/lib/i18n/en";
 import { ja } from "../src/lib/i18n/ja";
 import { setLocale } from "../src/lib/i18n/index.svelte";
@@ -48,15 +45,12 @@ const text = (root: ParentNode, selector: string): string | undefined =>
   root.querySelector(selector)?.textContent?.trim();
 
 describe("functions", () => {
-  it("deliveryPolicyLabel and formatRemaining follow the locale at call time", () => {
+  it("deliveryPolicyLabel follows the locale at call time", () => {
     const view = unknownDeliveryPolicy();
     expect(deliveryPolicyLabel(view, false)).toBe(ja.deliveryPolicy.waitingConnection);
-    expect(formatRemaining(65)).toBe("1 分 5 秒");
     setLocale("en");
     expect(deliveryPolicyLabel(view, false)).toBe("Waiting for connection");
     expect(deliveryPolicyLabel(view, true)).toBe(en.deliveryPolicy.unknownNormal);
-    expect(formatRemaining(65)).toBe("1 min 5 s");
-    expect(formatRemaining(7)).toBe("7 s");
   });
 });
 
@@ -148,38 +142,6 @@ describe("dialogs and settings repaint on setLocale", () => {
     setLocale("en");
     await tick();
     expect(options()).toEqual(expected);
-  });
-
-  it("DeviceApproval: entry view", async () => {
-    const body = await render(DeviceApproval, {
-      initialCode: null,
-      onLogout: () => {},
-      providers: [],
-      onClose: () => {},
-    });
-    expect(text(body, "h1")).toBe(ja.deviceApproval.title);
-    expect(text(body, "label[for=device-user-code]")).toBe(ja.deviceApproval.enterCode);
-    expect(text(body, 'form button[type="submit"]')).toBe(ja.deviceApproval.check);
-    setLocale("en");
-    await tick();
-    expect(text(body, "h1")).toBe("Approve a device login");
-    expect(text(body, "label[for=device-user-code]")).toBe(en.deviceApproval.enterCode);
-    expect(text(body, 'form button[type="submit"]')).toBe("Check");
-  });
-
-  it("DevicePage: the error text of a closed feature", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      Response.json({ device: false, oauth: [] }),
-    );
-    const body = await render(DevicePage, {
-      initial: { code: null, error: null },
-    });
-    await vi.waitFor(() => {
-      expect(text(body, '[role="alert"]')).toBe(ja.deviceApproval.unavailable);
-    });
-    setLocale("en");
-    await tick();
-    expect(text(body, '[role="alert"]')).toBe("This server does not provide device approval.");
   });
 
   it("SettingsDrawer: the source of the history size", async () => {

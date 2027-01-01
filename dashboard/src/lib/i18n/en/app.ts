@@ -115,7 +115,6 @@ export const app = {
   loginChooseMethod: "Choose a login method.",
   loginNoMethod:
     "No authentication method is configured. Ask an administrator.",
-  loginForDevice: "Log in first to approve the device login.",
   tokenPlaceholder: "Token",
   tokenAria: "Access token",
   loginChecking: "Checking…",

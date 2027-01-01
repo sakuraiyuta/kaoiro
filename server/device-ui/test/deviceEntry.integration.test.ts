@@ -1,4 +1,4 @@
-import "./isolation.setup";
+import "../../../scripts/test/fixtures/test-isolation.mjs";
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import { createDeviceFake, installDeviceFetch } from "./deviceApprovalFake";

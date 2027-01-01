@@ -119,7 +119,6 @@ export const app = {
   loginChooseMethod: "ログイン方法を選択してください。",
   loginNoMethod:
     "認証手段が構成されていません。管理者に問い合わせてください。",
-  loginForDevice: "device の login を承認するには、先に login してください。",
   tokenPlaceholder: "トークン",
   tokenAria: "アクセストークン",
   loginChecking: "確認中…",

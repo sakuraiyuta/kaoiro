@@ -15,10 +15,6 @@ import { en } from "../src/lib/i18n/en";
 import { ja } from "../src/lib/i18n/ja";
 import { currentLocale, msg, setLocale } from "../src/lib/i18n/index.svelte";
 import { SETTINGS_STORAGE_KEY } from "../src/lib/settings.svelte";
-import {
-  createDeviceFake,
-  installDeviceFetch,
-} from "./deviceApprovalFake";
 
 vi.mock("../src/lib/protocol", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/protocol")>()),
@@ -32,10 +28,26 @@ const App = (await import("../src/App.svelte")).default;
 
 const mounted: object[] = [];
 
+function stubLogin(
+  loggedIn = false,
+  methods = { token: true, oauth: [] as string[], standalone: false },
+) {
+  const fetch = vi.fn(async (input: RequestInfo | URL) => {
+    const path = new URL(String(input), location.origin).pathname;
+    if (path === "/session/auth-methods") return Response.json(methods);
+    if (path === "/session/ticket" && !loggedIn) {
+      return Response.json({}, { status: 401 });
+    }
+    return Response.json({ user: "user", ticket: "test" });
+  });
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}
+
 beforeEach(() => {
   history.replaceState(null, "", "/");
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-  installDeviceFetch(createDeviceFake({ loggedIn: false }));
+  stubLogin();
 });
 
 afterEach(async () => {
@@ -76,10 +88,7 @@ describe("functions and tables", () => {
 
 describe("screens repaint on setLocale", () => {
   it("standalone sign-in points to the launcher in both languages", async () => {
-    installDeviceFetch(createDeviceFake({
-      loggedIn: false,
-      authMethods: { token: false, oauth: [], standalone: true },
-    }));
+    stubLogin(false, { token: false, oauth: [], standalone: true });
     mounted.push(mount(App, { target: document.body }));
     const note = () => document.querySelector(".login-note")?.textContent?.trim();
     await vi.waitFor(() => expect(note()).toBe(ja.app.loginRelaunch));
@@ -90,16 +99,17 @@ describe("screens repaint on setLocale", () => {
   });
 
   it.each([false, true])("the old device link opens only the dashboard (login %s)", async (loggedIn) => {
-    const fake = createDeviceFake({ loggedIn });
-    installDeviceFetch(fake);
+    const fetch = stubLogin(loggedIn);
     history.replaceState(null, "", "/index.html?device=1#code=example");
     mounted.push(mount(App, { target: document.body }));
     const selector = loggedIn ? "header .brand" : ".login-card";
     await vi.waitFor(() => expect(document.querySelector(selector)).toBeTruthy());
-    expect(document.body.textContent).not.toContain(ja.app.loginForDevice);
     expect(document.querySelector("#device-user-code")).toBeNull();
     expect(sessionStorage.getItem("kaoiro:device")).toBeNull();
-    expect(fake.calls.some((c) => c.path.startsWith("/session/device/"))).toBe(false);
+    const paths = fetch.mock.calls.map(([input]) =>
+      new URL(String(input), location.origin).pathname
+    );
+    expect(paths.some((path) => path.startsWith("/session/device/"))).toBe(false);
   });
 
   it("login screen: heading note, placeholder and aria-label, submit", async () => {

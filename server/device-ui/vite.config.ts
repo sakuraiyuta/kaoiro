@@ -7,7 +7,7 @@ export default defineConfig({
   base: "/device-ui/",
   publicDir: false,
   build: {
-    outDir: "../server/priv/static/device-ui",
+    outDir: "../priv/static/device-ui",
     emptyOutDir: true,
     rolldownOptions: { input: "device.html" },
   },
