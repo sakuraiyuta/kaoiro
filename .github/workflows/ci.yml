@@ -876,7 +876,7 @@ jobs:
             kaoiro-standalone-server:browser >/dev/null
           for attempt in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:4000/api/health >/dev/null; then break; fi
-            if [ "$attempt" = 60 ]; then exit 1; fi
+            if [ "$attempt" = 60 ]; then docker logs "$cname"; exit 1; fi
             sleep 1
           done
           node dashboard/test/bundled-client-image.mjs

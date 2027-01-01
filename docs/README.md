@@ -128,6 +128,7 @@ and unresolved questions.
 | [0093](adr/0093-read-only-panels.md) | Read-only panels on state sheets | accepted |
 | [0094](adr/0094-session-tool-approvals.md) | Session-scoped tool approvals in Claude Code | accepted |
 | [0095](adr/0095-assignment-panels.md) | Assignment tables in read-only panels | accepted |
+| [0096](adr/0096-bundle-independent-web-client.md) | Bundle the independently versioned web client | accepted |
 <!-- adr-index:end -->
 
 Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh docs` (the script lives in the skill, not in this repository). Do not edit inside the markers manually.

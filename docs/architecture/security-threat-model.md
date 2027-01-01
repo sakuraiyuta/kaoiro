@@ -90,7 +90,7 @@ records threats and mitigations before full operation or external release
    content policies do not isolate cookies, localStorage, or same-origin
    script authority. A compromise of either client can compromise the other.
    This differs from the separately hosted client described in its
-   [ADR-0007](https://github.com/sakuraiyuta/kaoiro-client-ng/blob/develop/docs/adr/0007-own-origin-device-login.md).
+   [ADR-0007](https://github.com/sakuraiyuta/kaoiro-client.web/blob/develop/docs/adr/0007-own-origin-device-login.md).
 
 ### Mitigations
 
