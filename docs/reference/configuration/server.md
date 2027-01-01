@@ -165,7 +165,10 @@ in development and tests. Any other value stops startup. With static serving
 on, `/web` and `/web/` redirect to `/web/index.html` without the query or a
 login exchange. Missing files return 404. See the
 [update and rollback precautions](../../operations/server-update-and-rollback.md#42-preconditions)
-before changing the setting.
+before updating. To change the default after an update, follow the
+[recreation procedure][change-default].
+
+[change-default]: ../../operations/server-update-and-rollback.md#change-the-default
 
 The application setting `:serve_dashboard` defaults to `true` and has no
 environment variable. Setting it to `false` disables both clients and the

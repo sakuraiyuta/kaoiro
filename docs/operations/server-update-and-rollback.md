@@ -38,6 +38,10 @@ for moving an already-running deployment to a new version.
    record; a `-dirty` revision is not an accepted release identity.
 3. Open `/index.html` in the same browser and confirm that the legacy
    dashboard's host list contains the `host_id`.
+4. On a release that bundles both clients, check the redirect from `/`.
+   With `web` selected, expect `302` to `/web/index.html`. With an explicit
+   `dashboard`, expect `302` to `/index.html`. In either case, open
+   `/web/index.html` directly and confirm that kaoiro-client.web loads.
 
 Codex uses only `app-server` ([Codex backend retirement](codex-backend-switch.md));
 the `exec` backend-switching and compatibility tool has been removed.
@@ -106,12 +110,12 @@ and retain the established backend until the failure is resolved.
   the old image with the settings recorded at update time. An image
   that supports this setting but lacks kaoiro-client.web cannot start
   with `web`.
-  To change the setting after the update, follow
-  [client selection](../reference/configuration/server.md#bundled-web-clients)
-  as a separate step. Keep a private copy of `server/.env`
-  before editing it. Rollback checks its hash and requires the exact bytes
-  recorded at update time. Restore that copy first if you changed the file
-  after the update.
+  Keep two private copies of `server/.env`: the original before any edits
+  and the exact file in place when you start the update. If you set
+  `KAOIRO_DEFAULT_CLIENT` before updating, these copies can differ.
+  [Rollback](#44-failure-handling) checks the hash of the second copy.
+  To change the default on the updated server, follow
+  [the separate procedure](#change-the-default).
 - **Pin the target to a full 40-character SHA.** Do not depend on `git pull`; record
   the SHA in the change log.
 - **Advance both server and runner to the same target.** Advancing one side alone
@@ -674,6 +678,21 @@ exists (it does, written in (5-c) before this step runs).
 
 For the `status` command's output fields, the transaction phase table, and the container-branch classification, see [Server deploy configuration](../reference/configuration/server-deploy.md#transaction-states-and-status).
 
+#### Change the default
+
+1. Once the update has finished, edit `server/.env` and set
+   `KAOIRO_DEFAULT_CLIENT=dashboard` or `KAOIRO_DEFAULT_CLIENT=web`.
+   Keep the copy recorded at the start of the update for rollback.
+2. From `server/`, use the same Compose project and files as the running
+   server. Recreate the service so it reads the edited file:
+
+   ```sh
+   docker compose up -d --no-build --pull never --force-recreate kaoiro
+   ```
+
+3. After the service is healthy, check the chosen redirect and both entries
+   as described in [Connectivity checks](#3-connectivity-checks).
+
 ### 4.4 Failure handling
 
 For an open transaction with a valid journal, recovery hints in `next:` lines
@@ -811,10 +830,11 @@ node server/deploy/kaoiro-server-deploy.mjs rollback \
 
 If Compose recreated the container after the update, you can still roll back.
 Before running the command, restore `server/.env` exactly as it was at the
-update, byte for byte. The CLI records only the file's hash, so save a copy
-before editing it. The copy may contain secrets. Keep it where only you can
-read it. If the contents differ, the CLI reports a changed Compose plan and
-refuses rollback before stopping any container.
+start of the update, byte for byte, using the second copy from
+[4.2](#42-preconditions). It may differ from the original before edits.
+The CLI records only the file's hash. Keep both copies where only you can
+read them. If the contents differ, the CLI reports a changed Compose plan
+and refuses rollback before stopping any container.
 
 Use `--dry-run` to validate the journal and see whether the recorded phase
 calls for destructive recovery. The real destructive command also validates
