@@ -243,7 +243,8 @@ trial() { # trial <answers> [stop|remove]. Never use it for setup.
 page() { node "$W/page.mjs" "$(cdp)" "$REPO" "$@"; }
 ```
 
-`page.mjs`. It finds everything by the English names on the screen. If a name
+`page.mjs`. It uses the legacy dashboard in the tab signed in by the launcher
+and finds everything by the English names on the screen. If a name
 has changed, `page show` prints what is there. It ends with exit 0 when it is
 done, 3 when a request waits, and 1 when something is wrong. These are wrong: a
 turn that ended with an error, a message whose turn has no end after it, and an
@@ -267,6 +268,8 @@ const browser = await chromium.connectOverCDP(cdp);
 const page = browser.contexts()[0].pages()
   .filter(p => p.url().startsWith("http://127.0.0.1:4000/")).at(-1);
 if (!page) { console.log("STOP: no dashboard"); process.exit(1); }
+const legacy = "http://127.0.0.1:4000/index.html";
+if (page.url() !== legacy) await page.goto(legacy);
 page.setDefaultTimeout(20000);
 const button = (n, root = page) => root.getByRole("button",
   { name: n, exact: true });
@@ -508,6 +511,13 @@ question and tell the operator.
 
 Launch one agent for each engine. The engines are `claude-code`, `codex`,
 `grok`, `muse` and `antigravity`. Leave the engine out if only one is set up.
+
+For one engine, open `/web/` in the signed-in tab and select **Start an agent**.
+Use one message from the [Approvals](#4-approvals) table in place of that
+engine's first-reply message. Read and allow the request, then check the reply.
+If the approval check is due, defer this message to step 4 and use it as the
+allow step after the denial in the legacy dashboard. Keep the limit of two
+messages per engine. Use the helper below for the other engines.
 
 ```sh
 page launch <name> <engine> &&
@@ -939,7 +949,7 @@ launcher fails.
 | 2 | Operator | Download `kaoiro-trial.tar.gz` from the same address with the browser, and extract it in File Explorer. Say where the folder is | Three files. Record the text of each warning |
 | 3 | Attendant | Compare the files of both folders with the release, and read the mark of the internet on both `.cmd` files, as below | Equal |
 | 4 | Operator | Double-click `kaoiro-trial-windows` in the extracted folder. Accept the default shared folder, answer setup and sign in | The address can be copied, the code can be pasted, and the text is readable. Record each warning and the button that was pressed |
-| 5 | Operator | Look at the dashboard | It opened in the usual browser and shows `connected` |
+| 5 | Operator | Look at kaoiro://agents | It opened in the usual browser and shows the waiting room |
 | 6 | Attendant | Open the dashboard and launch an agent for each engine as in [New installation](#3-new-installation), and send the message below | A reply from each |
 | 7 | Operator | Double-click `kaoiro-trial-windows` in the folder of step 1. Then press Enter in both trial windows, and close File Explorer in both folders. Keep the WSL window open | The dashboard opens without a new sign-in. Record a warning, if any |
 | 8 | Attendant | Start the trial again if it has stopped. Check it, sign out, remove it and compare as in [Remove and compare](#7-remove-and-compare). Delete both folders and the archives only if their files are still those of step 3, and `~/kaoiro-workspace` | The list before the removal shows the images. Nothing is left |

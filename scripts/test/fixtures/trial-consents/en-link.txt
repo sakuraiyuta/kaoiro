@@ -1,2 +1,2 @@
-The dashboard opens in your browser. If it does not, open
-this link on this computer within 3 minutes:
+kaoiro://agents opens in your browser. If it does not,
+open this link on this computer within 3 minutes:

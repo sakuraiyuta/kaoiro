@@ -446,13 +446,13 @@ Remove it yourself; it may hold a key.`,
   // Many names do not fit on the line of the label.
   donePage: (names, many) => `Engines you can use:${many ? "\n  " : " "}${names}
 
-kaoiro now starts and opens the dashboard in your browser.
+The trial now starts and opens kaoiro://agents in your browser.
 If it does not open, open the link that appears on this
 screen {{within 3 minutes}}. {{Do not share}} the link with
 anyone.
 
 ## Try this first
-  1. Select "+ Launch".
+  1. Select "Start an agent".
   2. Choose a persona you like and launch an agent.
      A persona is how an agent looks and talks.
   3. Send "Tell me what you can see in the folder."
