@@ -88,13 +88,14 @@ export class OpenCodeHost implements EngineAdapter {
   get activeTurn(): string | null { return this.#active?.token ?? null; }
   get closed(): boolean { return this.#lifetime.signal.aborted; }
 
-  publish(state = this.state): void {
+  publish(state = this.state, peerResult = false): void {
     this.#state = state;
     const { config, cwd } = this.options;
     const selection = this.selection;
     this.options.send(makeStateChange(config, state, new Date().toISOString(),
       {}, {
         engine: "opencode",
+        ...(peerResult ? { turn_origin: "peer" } : {}),
         cwd,
         ...(selection ? { ...selection, effective: selection } : {}),
         ...(this.#pending ? { pending_permission: this.#pending } : {}),
@@ -324,7 +325,9 @@ export class OpenCodeHost implements EngineAdapter {
           is_error: failure !== undefined,
           ...(failure ? { error_code: failure } : {}),
         }, cancelled ? { interrupted: true, stop_reason: "cancelled" } : {}));
-      if (!this.closed) this.publish("waiting_input");
+      if (!this.closed) {
+        this.publish("waiting_input", !operator && !failure && !cancelled);
+      }
     }
     if (failure || cancelled) throw new Error(failure ?? "opencode_cancelled");
   }

@@ -214,6 +214,7 @@ interface Turn {
   text: string;
   token: string;
   conversations: string[];
+  questionOpened?: boolean;
   /** The attachment blocks after the text block, PDFs still in memory. */
   parts?: PromptPart[];
   record?: StagedRecord;
@@ -488,7 +489,7 @@ export class GrokHost implements EngineAdapter {
       } : {}),
     };
   }
-  #state(state: MachineState["state"]) {
+  #state(state: MachineState["state"], peerResult = false) {
     this.#machine = { ...this.#machine, state };
     // A switch error or an effort reset is reported once. Each is published
     // even when it repeats the last envelope.
@@ -498,7 +499,10 @@ export class GrokHost implements EngineAdapter {
       state,
       new Date().toISOString(),
       {},
-      this.statusExtSnapshot(),
+      {
+        ...this.statusExtSnapshot(),
+        ...(peerResult ? { turn_origin: "peer" } : {}),
+      },
     );
     this.#switchErrorOnce = undefined;
     this.#effortResetOnce = false;
@@ -507,7 +511,7 @@ export class GrokHost implements EngineAdapter {
     this.#publishedState = key;
     this.#options.send(envelope);
   }
-  #event(event: AdapterEvent) {
+  #event(event: AdapterEvent, peerResult = false) {
     if (event.kind === "assistant" && this.#machine.pendingToolUses.size > 0) {
       event = {
         ...event,
@@ -529,6 +533,8 @@ export class GrokHost implements EngineAdapter {
           : this.#pendingQuestion
             ? "waiting_question"
             : state,
+        peerResult && state === "waiting_input" &&
+          this.#pendingPermission === null && this.#pendingQuestion === null,
       );
     }
   }
@@ -1007,6 +1013,7 @@ export class GrokHost implements EngineAdapter {
     }
     this.#options.onTurnStart?.({ turnToken: turn.token });
     this.#progress();
+    let peerResult = false;
     let error: Error | undefined;
     let interrupted = false;
     let permissionRejected = false;
@@ -1048,10 +1055,9 @@ export class GrokHost implements EngineAdapter {
         ? { authoritative: false, why: operatorRefusal
           ? "a permission request in the turn was rejected" : "the turn was interrupted" }
         : { authoritative: true };
-      this.#event({
-        kind: "result",
-        subtype: "success",
-      });
+      peerResult = turn.conversations.length > 0 && !turn.questionOpened &&
+        promptIdOf(response._meta) === promptId;
+      this.#event({ kind: "result", subtype: "success" }, peerResult);
       this.#options.send(
         makeResult(
           this.#options.config,
@@ -1117,7 +1123,7 @@ export class GrokHost implements EngineAdapter {
           ? { authoritative: false, why: "the wrapper is shutting down" }
           : settled,
       });
-      if (!this.#closing) this.#state("waiting_input");
+      if (!this.#closing) this.#state("waiting_input", peerResult);
       const generation = this.#current;
       if (!this.#closing && generation) void this.#refreshRateLimits(generation);
     }
@@ -1786,7 +1792,10 @@ export class GrokHost implements EngineAdapter {
     }
   }
   setPendingQuestion(pending: PendingQuestionExt | null) {
-    if (pending) this.#flushAssistantLog();
+    if (pending) {
+      if (this.#active) this.#active.questionOpened = true;
+      this.#flushAssistantLog();
+    }
     this.#pendingQuestion = pending;
     if (pending) {
       clearTimeout(this.#timer);

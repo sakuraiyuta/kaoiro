@@ -86,6 +86,26 @@ Engine identifier attached to `state_change`:
 identity. **Never infer feature availability from the engine name** ([ADR-0034](../../adr/0034-session-capabilities-advertisement.md) F3); use
 `ext.session_capabilities` for add/remove decisions.
 
+#### `ext.turn_origin`
+
+The first live `state_change` to `waiting_input` at the end of a turn may
+carry `ext.turn_origin: "peer"`. A wrapper supplies this optional v0 key
+only when it can attribute every input in that turn to inter-agent delivery,
+including server notices delivered on that path.
+
+Clients treat omission as the default operator completion. This covers
+operator input, questions opened during a turn (even if later cancelled or
+expired), automatic work and uncertain ownership. A queued instruction
+belongs to its own turn. Tool permission decisions preserve the origin.
+A Claude Code background completion can be folded into a peer turn and
+leave the marker absent.
+Grok's self-started completion turns appear as logs.
+
+Read the marker only on a live completion transition. A transport resend
+or a snapshot can carry the cached value. Status refreshes omit it, and
+the marker describes only this turn, leaving earlier completions valid.
+Operator and admin clients receive the marker. Viewer projection omits it.
+
 ## Advisory compaction marker
 
 `ext.compacting` is present only as literal `true` for a known active

@@ -170,6 +170,7 @@ interface Active {
   window: AbortController | null;
   delivery: "pending" | "attempted" | "confirmed";
   acked: boolean;
+  questionOpened?: boolean;
   /** The prompt's wait ended. */
   resolved: boolean;
   /** The outcome was decided (design L2); nothing changes it afterwards. */
@@ -767,6 +768,7 @@ export class AntigravityHost implements EngineAdapter {
 
   setPendingQuestion(pending: PendingQuestionExt | null): void {
     this.#pendingQuestion = pending;
+    if (pending && this.#active) this.#active.questionOpened = true;
     this.#apply({ kind: pending !== null ? "question_request" : "question_resolved" });
   }
 
@@ -1694,7 +1696,9 @@ export class AntigravityHost implements EngineAdapter {
       terminal = outcome.terminal === true;
     } else if (outcome.kind === "result") {
       if (active.sessionId !== undefined) this.#options.recovery?.confirm(active.sessionId);
-      this.#apply({ kind: "result", subtype: "success" });
+      const peerResult = active.acked && !active.operator &&
+        active.conversationIds.length > 0 && !active.questionOpened;
+      this.#apply({ kind: "result", subtype: "success" }, peerResult);
       this.#options.onLog?.(makeResult(this.#config, this.#now(), { text: clipText(active.resultText).text }));
       terminal = true;
     }
@@ -2155,13 +2159,15 @@ export class AntigravityHost implements EngineAdapter {
 
   // --- projection ----------------------------------------------------------
 
-  #apply(event: Parameters<typeof stepState>[1]): void {
+  #apply(event: Parameters<typeof stepState>[1], peerResult = false): void {
     const { next, emitted } = stepState(this.#machine, event);
     this.#machine = next;
-    for (const state of emitted) this.#emitState(state);
+    for (const state of emitted) {
+      this.#emitState(state, peerResult && state === "waiting_input");
+    }
   }
 
-  #emitState(state: KaoiroState): void {
+  #emitState(state: KaoiroState, peerResult = false): void {
     const once = this.#switchError !== null;
     const ts = this.#now();
     const envelope = makeStateChange(
@@ -2169,7 +2175,10 @@ export class AntigravityHost implements EngineAdapter {
       state,
       ts,
       {},
-      this.#statusExt(true),
+      {
+        ...this.#statusExt(true),
+        ...(peerResult ? { turn_origin: "peer" } : {}),
+      },
     );
     const nowMs = Date.parse(ts);
     if (!this.#stateDedup.shouldPublish(envelope, Number.isFinite(nowMs) ? nowMs : Date.now(), once)) return;
