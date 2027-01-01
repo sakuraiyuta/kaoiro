@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo/lockup-on-dark.svg">
-    <img alt="kaoiro://agents" src="docs/images/logo/lockup.svg" width="480">
+    <img alt="kaoiro://agents" src="docs/images/logo/lockup.svg" width="520">
   </picture>
 </p>
 
