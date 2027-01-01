@@ -269,7 +269,7 @@ it.each(["clean", "queued operator", "operator steer", "question", "permission"]
     f.terminal();
     await vi.waitFor(() => expect(origins()).toEqual([expected, undefined]));
     if (mode === "clean") {
-      await f.host.send("AUTO", undefined, ["cid"], "auto", { source: "synthetic" });
+      await f.host.send("AUTO");
       await vi.waitFor(() => expect(f.texts("turn/start"))
         .toEqual(["PEER", "NEXT", "AUTO"]));
       f.terminal();
