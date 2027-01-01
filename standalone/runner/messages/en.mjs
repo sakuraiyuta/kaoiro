@@ -446,27 +446,29 @@ Remove it yourself; it may hold a key.`,
   // Many names do not fit on the line of the label.
   donePage: (names, many) => `Engines you can use:${many ? "\n  " : " "}${names}
 
-The trial opens kaoiro://agents in your browser.
-If it does not open, open the link that appears on this
-screen {{within 3 minutes}}. {{Do not share}} the link with
+The trial opens its page (kaoiro://agents) in your browser.
+If it does not open, open the link that appears in this
+terminal {{within 3 minutes}}. {{Do not share}} the link with
 anyone.
 
 ## Try this first
   1. Select "Start an agent".
-  2. Choose a Persona you like, then select "Start".
+  2. Choose a persona and an engine, then select "Start".
      A persona is how an agent looks and talks.
-  3. Send "Tell me what you can see in the folder."
-  4. Read the permission request and select
-     "Allow this once" or "Deny".
+  3. Select the agent, then send "Tell me what you can see
+     in the folder."
+  4. If the agent asks for permission, select
+     "Answer the permission request". Read the request, then
+     select "Allow this once" or "Deny".
 
 ## Once you are used to it, you can also
   Start two or more agents and let them discuss and share
   work. AIs of different companies, such as Claude Code and
   Codex, can talk to each other too.
-  Choose a lead to hand out work and collect the results.
-  You only need to talk to the lead.
+  Make one agent the lead. It hands out the work and
+  collects the results, and you only need to talk to it.
   Create desks to separate agents by task or team. Agents
-  exchange messages only within the same desk.
+  exchange messages only with others at the same desk.
 https://sakuraiyuta.github.io/kaoiro/features.html#collaboration
 
 How to use, stop, change and remove the trial:

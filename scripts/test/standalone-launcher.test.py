@@ -46,11 +46,11 @@ IMAGE_UNCONFIRMED = {
 # The texts for a dashboard that Windows cannot reach (issue #1858), likewise.
 WINDOWS_UNREACHABLE = {
     "en-windows-unreachable":
-        "27ec4a80544616cee2254e709cc0d0305f19c41d59c409e1a93ab6da65d3cc4e",
+        "444075c12cf85ec7d5a84e6da83125d7cf41f3efd04f831cf693a12292f92b81",
     "en-windows-unreachable-link":
         "1ade178957260ec5a4829fd6381aa78c1b42f43bde3520492c389da2a12059f2",
     "ja-windows-unreachable":
-        "0a0d23890849c66510d80dedd223c355c2649ef43520875320322b20c1a231c8",
+        "88f54b35b97ad3ee35cf217f88eaf6cd89b855ad6c4c0993604f66f5aaa5df75",
     "ja-windows-unreachable-link":
         "261bbd78904aa3a07d580be840bbba651a87255c0efcd7678cb629f4863cc330",
 }

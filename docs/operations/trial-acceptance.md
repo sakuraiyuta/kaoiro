@@ -25,8 +25,8 @@ it covered a reply from all five engines with accounts, signing out and removal.
 Since then `page` fails on a turn that ended with an error or has no end,
 `trial` closes older tabs of the dashboard, and Codex is answered from a second
 terminal. These were tried with a stand-in for the server only. Opening the
-legacy dashboard in the same signed-in tab was checked through `page reload`
-with a trial server image and Chrome on Linux. Step 4 of
+legacy dashboard in the same signed-in tab was checked with `page entry` and
+`page reload` using a trial server image and Chrome on Linux. Step 4 of
 [Paid methods](#5-paid-methods) ran on Linux with a real Claude Console sign-in
 and real keys of Codex, Grok and Muse Code. The steps for Windows have not been
 followed as they are written: on 2026-12-30 the attendant had no access to the

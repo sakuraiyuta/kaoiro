@@ -1,2 +1,3 @@
-kaoiro://agents opens in your browser. If it does not,
-open this link on this computer within 3 minutes:
+The trial's page (kaoiro://agents) opens in your browser.
+If it does not, open this link on this computer within
+3 minutes:

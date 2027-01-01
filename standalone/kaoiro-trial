@@ -125,13 +125,14 @@ cd ~/kaoiro-trial) and type it there.' ;;
     ticket_issue) printf '%s' 'Cannot issue a sign-in link. Run the trial again.' ;;
     ticket_invalid) printf '%s' 'The server returned an invalid sign-in link.' ;;
     open_terminal) printf '%s' 'Open the trial from a terminal on this computer.' ;;
-    open_link) printf '%s' 'kaoiro://agents opens in your browser. If it does not,
-open this link on this computer {{within 3 minutes}}:' ;;
-    windows_unreachable) printf '%s' 'The trial started, but Windows got no answer from the
-dashboard, so your browser was not opened. This has happened
-with Docker Desktop when .wslconfig sets
-networkingMode=mirrored. Use the default network of WSL, or
-Docker Engine inside your WSL distribution.' ;;
+    open_link) printf '%s' 'The trial'"'"'s page (kaoiro://agents) opens in your browser.
+If it does not, open this link on this computer within
+{{3 minutes}}:' ;;
+    windows_unreachable) printf '%s' 'The trial started, but Windows got no answer from it, so
+your browser was not opened. This has happened with Docker
+Desktop when .wslconfig sets networkingMode=mirrored. Use
+the default network of WSL, or Docker Engine inside your
+WSL distribution.' ;;
     windows_unreachable_link) printf '%s' 'To try it anyway, open this link on this computer
 {{within 3 minutes}}:' ;;
     keep_window) printf '%s' 'Keep this window open while you use the trial.
@@ -245,11 +246,11 @@ cd ~/kaoiro-trial)、そこで打ってください。' ;;
     ticket_issue) printf '%s' 'ログイン用のリンクを発行できません。もう一度起動してください。' ;;
     ticket_invalid) printf '%s' 'server が、正しくないログイン用のリンクを返しました。' ;;
     open_terminal) printf '%s' 'このコンピューターの端末から、お試し版を開いてください。' ;;
-    open_link) printf '%s' 'ブラウザーで kaoiro://agents を開きます。開かない場合は、
-このコンピューターで、{{3 分以内}}にこのリンクを開いて
-ください:' ;;
-    windows_unreachable) printf '%s' 'お試し版は起動しましたが、Windows からダッシュボードに
-届きません。ブラウザーは開きませんでした。
+    open_link) printf '%s' 'ブラウザーでお試し版の画面 (kaoiro://agents) を開きます。
+開かない場合は、このコンピューターで、{{3 分以内}}に
+このリンクを開いてください:' ;;
+    windows_unreachable) printf '%s' 'お試し版は起動しましたが、Windows から接続できません。
+ブラウザーは開きませんでした。
 Docker Desktop で、.wslconfig に networkingMode=mirrored が
 あるときに起きた例があります。WSL のネットワークを既定に
 戻すか、WSL の中の Docker Engine を使ってください。' ;;
