@@ -61,6 +61,9 @@ Agents are launched and tuned from the same screen:
        alt="Settings drawer: language, display options and grid order">
 </p>
 
+The legacy dashboard stays at `/index.html` until at least 2027-02-01 (JST).
+It gets fixes for serious security problems only.
+
 The dashboard interface is available in Japanese and English. It follows the
 browser's language by default and can be switched from the login screen and the
 settings drawer ([UI language contract](docs/reference/ui/i18n.md)). The

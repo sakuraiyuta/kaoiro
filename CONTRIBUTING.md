@@ -16,3 +16,15 @@ documents under `docs/`.
 Tests must not reach host services (the user service manager, `gh`,
 `docker`) or the network; see
 [docs/contributing/test-isolation.md](docs/contributing/test-isolation.md).
+
+## Legacy dashboard compatibility
+
+The legacy dashboard stays at `/index.html` until at least 2027-02-01 (JST).
+It gets fixes for serious security problems only. During this period, server
+changes must not break the legacy dashboard.
+
+A serious security problem is one that makes unauthorized third-party
+operations, disclosure of confidential information, or serious data
+destruction realistically possible and cannot be prevented by a workaround
+alone. Record the reason for an exception in the review. The dashboard is not
+automatically removed when this period ends.

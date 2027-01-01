@@ -2,7 +2,7 @@
 title: Release notes
 description: One page per production release, listing what changed since the previous production release.
 status: accepted
-last_updated: 2026-12-31
+last_updated: 2027-01-02
 ---
 
 # Release notes
@@ -90,6 +90,7 @@ production run records outside the repository.
 
 | Release | Date | Previous | Highlights |
 |---|---|---|---|
+| [v2027.01.02.1](v2027.01.02.1.md) | 2027-01-02 | v2026.12.31.1 | The bundled web client opens by default, with new notification choices and earlier-session fixes. |
 | [v2026.12.31.2](v2026.12.31.2.md) | 2026-12-31 | v2026.12.31.1 | No change for regular installations. Published to build a standalone trial candidate, whose setup shows who the terms of a Claude Console account and of an OpenAI, xAI or Meta API key are for. |
 | [v2026.12.31.1](v2026.12.31.1.md) | 2026-12-31 | v2026.12.30.1 | Assignment and stage tables in state sheets, easier-to-read sheets, connections that survive invalid Unicode text, Mint 1.12.2 and working document links in new release notes. |
 | [v2026.12.30.2](v2026.12.30.2.md) | 2026-12-30 | v2026.12.30.1 | No change for regular installations. Published to build a standalone trial candidate, whose setup shows the providers' conditions before Muse Code's Contributor mode and a Gemini API key. |
