@@ -34,10 +34,11 @@ type OutageServer = Awaited<ReturnType<typeof startPhoenixOutageServer>>;
 
 async function withRunner(
   run: (server: OutageServer, link: RunnerLink) => Promise<void>,
+  onStop = (_payload: unknown) => {},
 ) {
   const server = await startPhoenixOutageServer();
   const link = new RunnerLink(server.url("/runner"), register.host_id, {
-    register, heartbeatMs: 60_000, logHeartbeats: () => false,
+    register, heartbeatMs: 60_000, logHeartbeats: () => false, onStop,
   });
   try {
     expect(await waitUntil(() => server.count("register") === 1, 5_000))
@@ -88,6 +89,28 @@ describe("session reports", () => {
       expect(server.events.filter(e => e.event === "sessions")
         .map(e => e.payload)).toEqual(expected);
     }));
+
+  it("logs no summary, and sends and receives when the log fails", async () => {
+    const lines: string[] = [];
+    const output = vi.spyOn(process.stderr, "write").mockImplementation((line) => {
+      lines.push(String(line));
+      if (String(line).startsWith("runner: phoenix")) throw new Error("no log");
+      return true;
+    });
+    const row = { session_id: "s", summary: "what somebody wrote" };
+    const onStop = vi.fn();
+    try {
+      await withRunner(async (server, link) => {
+        link.sendSessions({ ...base, sessions: [row, row] });
+        server.send("runner:outage-host", "stop");
+        expect(await waitUntil(() => server.count("sessions") === 1 &&
+          onStop.mock.calls.length === 1, 5_000)).toBe(true);
+      }, onStop);
+    } finally { output.mockRestore(); }
+    expect(lines.join("")).toMatch(
+      /push: runner:outage-host sessions \(\d+, \d+\) .*"sessions":"<2 items>"/);
+    expect(lines.join("")).not.toContain(row.summary);
+  });
 
   it("sends only the newest row when its summary is too large", async () =>
     withRunner(async (server, link) => {

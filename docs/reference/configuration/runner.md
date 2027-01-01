@@ -134,12 +134,20 @@ dashboard and wrapper context notifications (issue #254).
 The runner's Phoenix wire log omits periodic heartbeat pushes and corresponding
 replies by default. Other transport / reconnect / error / control messages
 continue to be emitted as before. Set `"log_phoenix_heartbeats": true` in
-`runner.config.json` only when full logging is required for connection-level
+`runner.config.json` only when the heartbeats are required for connection-level
 investigation. The change takes effect at the next runner start. For
 temporary dogfood investigation, set the key in the generated
-`runner/runner.config.json` before launching `scripts/dogfood.sh`; the full log
+`runner/runner.config.json` before launching `scripts/dogfood.sh`; the log
 then goes to `tmp/dogfood-logs/runner.log`. The variable
 `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS` is no longer read.
+
+Each line of the wire log has the kind, the topic, the event and the ref of a
+message, then its payload. Ids and settings are written as they are, up to 256
+characters. All other text is written as its size, such as
+`"initial_prompt":"<812 bytes>"` or `"sessions":"<12 items>"`: instructions,
+session summaries, display names, tokens, and the text of events and fields that
+the runner does not know. The comment of `createPhoenixWireLogger` in
+`runner/src/transport.ts` has the exact rule.
 
 ## Host delivery ceilings and defaults
 
