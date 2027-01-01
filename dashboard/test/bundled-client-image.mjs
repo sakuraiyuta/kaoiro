@@ -52,7 +52,7 @@ try {
         }
       });
       ws.on("framereceived", frame => {
-        const [joinRef, ref, topic, event, payload] = JSON.parse(String(frame.payload));
+        const [joinRef, ref, topic, event, payload] = JSON.parse(frame.payload);
         if (topic === "agents:lobby" && event === "phx_reply" &&
             joinRef === ref && pending.delete(`${joinRef}:${ref}`) &&
             payload.status === "ok") joins.push(page);
@@ -99,7 +99,7 @@ try {
   await legacy.getByRole("link", { name: "Open kaoiro://agents" }).waitFor();
   assert.equal(await legacy.getByRole("link", { name: "Open kaoiro://agents" })
     .getAttribute("href"), "/web/index.html");
-  await expect.poll(() => joins.includes(web) && joins.includes(legacy)).toBe(true);
+  await expect.poll(() => [web,legacy].every(p=> joins.includes(p))).toBe(true);
   violations.push(...await web.evaluate(() => window.__cspViolations || []));
   violations.push(...await legacy.evaluate(() => window.__cspViolations || []));
   assert.deepEqual(violations, []);
@@ -124,13 +124,13 @@ try {
   await signedOut.goto(`${origin}/web/index.html`);
   await signedOut.getByText(loginHint).waitFor();
   assert.equal(joins.includes(signedOut), false);
-  violations.push(...await signedOut.evaluate(() => window.__cspViolations || []));
+  violations.push(...await signedOut.evaluate(()=>window.__cspViolations||[]));
   assert.deepEqual(violations, []);
   assert.deepEqual(errors, []);
   await fresh.close();
   console.log("Bundled browser flow passed");
 } catch (error) {
-  console.error((ticket ? String(error).split(ticket).join("<redacted>") : String(error))
+  console.error(String(error).replaceAll(ticket || /$^/g, "<redacted>")
     .replace(/ticket=[^&'\s]+/g, "ticket=<redacted>"));
   process.exitCode = 1;
 } finally {
