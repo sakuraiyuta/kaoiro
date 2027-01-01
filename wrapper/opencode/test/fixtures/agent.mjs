@@ -330,7 +330,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       output({ id, error: { code: -32602, message: "fixture prompt error" } });
       continue;
     }
-    if (text === "cancel") {
+    if (text === "cancel" || text.includes("fixture peer cancellation")) {
       prompt = id;
     } else if (text.startsWith("permission") || text === "failed tool then send") {
       prompt = id;

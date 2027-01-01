@@ -1609,7 +1609,8 @@ export class CodexHost implements EngineAdapter {
         ...(terminalType === undefined ? {} : { terminal: terminalType }),
         ...(terminal.status === "completed" ? {} : { error: { detail: terminal.payload.error_detail ?? "App-server turn failed", ...(terminal.status === "interrupted" ? { reason: watchdogInterrupted ? "watchdog_interrupted" : "interrupted" } : {}) } }),
         ...(this.#turnAbandoned === null ? {} : { abandoned: this.#turnAbandoned }),
-      }, acknowledged && this.#peerTurn && conversationIds.length > 0);
+      }, acknowledged && this.#peerTurn && conversationIds.length > 0 &&
+        terminal.status !== "interrupted");
     } catch (error) {
       this.#contextMeter.fail(turnToken);
       endBoundary();

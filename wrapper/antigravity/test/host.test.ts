@@ -93,7 +93,7 @@ async function prompted(r: Recorded, count = r.test.agys.length || 1): Promise<F
   return r.test.agys[count - 1]!;
 }
 
-it.each(["peer", "operator", "question", "permission", "skipped"])(
+it.each(["peer", "operator", "question", "permission", "skipped", "interrupt"])(
   "publishes the completion origin after %s input", async (mode) => {
     const r = setup({}, {
       prepareInput: () => mode === "skipped" ? null : undefined,
@@ -108,6 +108,10 @@ it.each(["peer", "operator", "question", "permission", "skipped"])(
       } else if (mode === "permission") {
         r.test.host.setPendingPermission({ request_id: "p", tool_name: "tool", ts: "now" });
         r.test.host.setPendingPermission(null);
+      } else if (mode === "interrupt") {
+        agy.hold.add("session/cancel");
+        await r.test.host.interrupt();
+        await waitFor(() => agy.count("session/cancel") === 1);
       }
       agy.respond("end_turn");
     }

@@ -95,14 +95,16 @@ including server notices delivered on that path.
 
 Clients treat omission as the default operator completion. This covers
 operator input, questions opened during a turn (even if later cancelled or
-expired), automatic work and uncertain ownership. A queued instruction
+expired), interrupted turns, automatic work and uncertain ownership. A
+wrapper may also omit the marker after a failed turn. A queued instruction
 belongs to its own turn. Tool permission decisions preserve the origin.
 A Claude Code background completion can be folded into a peer turn and
 leave the marker absent.
 Grok's self-started completion turns appear as logs.
 
-Read the marker only on a live completion transition. A transport resend
-or a snapshot can carry the cached value. Status refreshes omit it, and
+Read the marker only on a live completion transition. A repeated state
+from the same completion can carry the same marker. A transport resend or
+a snapshot can carry the cached value. Status refreshes omit it, and
 the marker describes only this turn, leaving earlier completions valid.
 Operator and admin clients receive the marker. Viewer projection omits it.
 

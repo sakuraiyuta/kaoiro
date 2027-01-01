@@ -2204,7 +2204,7 @@ export class AgentHost implements EngineAdapter {
     const turn = this.#activeTurn;
     return message.type === "result" && message.origin === undefined &&
       turn !== null && turn.kind !== "sdk_notification" &&
-      turn.inputSource === "peer" && !turn.operatorFolded &&
+      turn.inputSource === "peer" && !turn.operatorFolded && !turn.interrupted &&
       !turn.turnOriginUncertain && this.#pendingPushedReceipt === null &&
       this.#foreignOccupancy === null && !this.#intervalAmbiguous &&
       !this.#unattributedTerminalFrozen &&

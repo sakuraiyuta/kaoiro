@@ -1055,7 +1055,8 @@ export class GrokHost implements EngineAdapter {
         ? { authoritative: false, why: operatorRefusal
           ? "a permission request in the turn was rejected" : "the turn was interrupted" }
         : { authoritative: true };
-      peerResult = turn.conversations.length > 0 && !turn.questionOpened &&
+      peerResult = !interrupted && turn.conversations.length > 0 &&
+        !turn.questionOpened &&
         promptIdOf(response._meta) === promptId;
       this.#event({ kind: "result", subtype: "success" }, peerResult);
       this.#options.send(

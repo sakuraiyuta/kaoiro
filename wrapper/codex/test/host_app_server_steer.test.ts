@@ -241,10 +241,16 @@ it("keeps an already started peer RPC owned across off, including late corrobora
   expect(f.byMethod("turn/steer")).toHaveLength(1);
 });
 
-it.each(["clean", "queued operator", "operator steer", "question", "permission"])(
+it.each([
+  "clean", "queued operator", "operator steer", "peer steer", "question",
+  "permission", "interrupt",
+])(
   "settles a peer root with %s", async (mode) => {
     const states: Envelope[] = [];
-    const f = fixture(true, { onState: e => states.push(e) });
+    const f = fixture(true, {
+      onState: e => states.push(e),
+      interAgentSteer: { available: () => true },
+    });
     const origins = () => states.filter(e => e.state === "waiting_input")
       .map(e => e.ext.turn_origin);
     await f.host.send("PEER", undefined, ["cid"], "peer");
@@ -253,6 +259,13 @@ it.each(["clean", "queued operator", "operator steer", "question", "permission"]
       await f.operator("LIVE");
       expect(f.texts("turn/steer")).toEqual(["LIVE"]);
       f.inputItem(f.clientId(0));
+    } else if (mode === "peer steer") {
+      const id = "kaoiro-ia-steer:peer";
+      const hooks = { ...iaHooks(), onItem: vi.fn() };
+      const steer = await f.host.steerInterAgentInput("LIVE", hooks, id);
+      expect(steer).toMatchObject({ kind: "sent", batchId: id });
+      f.completedItem(id, "LIVE");
+      await vi.waitFor(() => expect(hooks.onItem).toHaveBeenCalledOnce());
     } else if (mode === "question") {
       f.host.setPendingQuestion({ request_id: "q", questions: [], ts: "now" });
       f.host.setPendingQuestion(null);
@@ -261,8 +274,14 @@ it.each(["clean", "queued operator", "operator steer", "question", "permission"]
       f.host.setPendingPermission(null);
     }
     if (mode === "queued operator") await f.operator("NEXT", "normal");
-    f.terminal();
-    const expected = ["operator steer", "question"].includes(mode) ? undefined : "peer";
+    if (mode === "interrupt") {
+      await f.host.interrupt();
+      expect(f.byMethod("turn/interrupt")).toHaveLength(1);
+    } else {
+      f.terminal();
+    }
+    const expected = ["operator steer", "question", "interrupt"].includes(mode)
+      ? undefined : "peer";
     await vi.waitFor(() => expect(origins()).toEqual([expected]));
     if (mode !== "queued operator") await f.operator("NEXT", "normal");
     await vi.waitFor(() => expect(f.texts("turn/start")).toEqual(["PEER", "NEXT"]));

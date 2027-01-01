@@ -189,13 +189,30 @@ it("joins, hydrates and admits the real ToolHost call only on allow", async () =
   expect(nativeEvents()).not.toContain("cancel-rpc");
   expect(nativeEvents().filter(event => event === "delete")).toHaveLength(4);
 
-  server.push("instruction", { version: "0", text: "cancel" });
-  await vi.waitFor(() => expect(nativeEvents().at(-1)).toBe("cancel"));
+  server.push("envelope", {
+    version: "0", type: "inter_agent_message", state: "waiting_input",
+    agent_id: "fixture.peer", display_name: "Peer",
+    persona: { id: "default", name: "Default", sprite_set: "default" },
+    ts: new Date().toISOString(), delivery_seq: 1,
+    payload: {
+      to: "fixture.openc", conversation_id: "fixture-interrupt", turn_number: 1,
+      kind: "request", body: "fixture peer cancellation", new_conversation: true,
+      owner: { kind: "user", id: "operator" },
+      meta: { done: false, propose_next: "" },
+    },
+  });
+  await vi.waitFor(() => expect(nativeEvents().some(
+    line => line.endsWith("request: fixture peer cancellation"),
+  )).toBe(true));
   server.push("interrupt", { version: "0" });
   await vi.waitFor(() => {
-    expect(events().filter(frame => frame.type === "result")).toHaveLength(6);
-    expect(events().filter(frame => frame.type === "result").at(-1)?.ext)
-      .toMatchObject({ interrupted: true });
+    const frames = events();
+    const results = frames.filter(frame => frame.type === "result");
+    expect(results).toHaveLength(6);
+    expect(results.at(-1)?.ext).toMatchObject({ interrupted: true });
+    const completion = frames[frames.indexOf(results.at(-1)!) + 1];
+    expect(completion?.state).toBe("waiting_input");
+    expect(completion?.ext.turn_origin).toBeUndefined();
   });
   expect(events().every(frame => frame.session_id === undefined)).toBe(true);
   expect(process.env.KAOIRO_AGENT).toBe("parent");

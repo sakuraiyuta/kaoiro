@@ -697,7 +697,8 @@ export class MuseHost implements EngineAdapter {
       settled = interrupted
         ? { authoritative: false, why: "the turn was interrupted" }
         : { authoritative: true };
-      peerResult = turn.conversations.length > 0 && !turn.questionOpened;
+      peerResult = !interrupted && turn.conversations.length > 0 &&
+        !turn.questionOpened;
       this.#event({ kind: "result", subtype: "success" }, peerResult);
       this.#options.send(
         makeResult(

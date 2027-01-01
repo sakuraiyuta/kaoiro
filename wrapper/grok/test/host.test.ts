@@ -526,20 +526,31 @@ describe("state_change publication", () => {
     await host.send("chunks");
     expect(states(envelopes, start)).toEqual(["sending", "thinking", "done", "waiting_input"]);
   });
-  it.each(["peer", "question", "unknown receipt"])(
-    "keeps one completion for %s and does not copy its origin", async (mode) => {
-      const { host, envelopes } = await started();
+  it.each([
+    ["peer", "chunks"], ["question", "wire:call:q ask:q await:q"],
+    ["unknown receipt", "no-prompt-id"], ["interrupt", "hold-chunks"],
+  ] as const)(
+    "keeps one completion for %s and does not copy its origin", async (mode, input) => {
+      let activeHost: GrokHost;
+      const decidePermission = vi.fn(async () => {
+        activeHost.setPendingQuestion(pendingQuestion);
+        activeHost.setPendingQuestion(null);
+        return { allow: true };
+      });
+      const { host, envelopes } = await started({ decidePermission });
+      activeHost = host;
       const received = vi.spyOn(events, "updateEvents");
       const start = envelopes.length;
-      const turn = host.send(mode === "question" ? "hold-chunks"
-        : mode === "unknown receipt" ? "no-prompt-id" : "chunks", undefined, ["cid"]);
-      if (mode === "question") {
+      const turn = host.send(input, undefined, ["cid"]);
+      if (mode === "interrupt") {
         await waitForHeldChunks(received);
-        host.setPendingQuestion(pendingQuestion);
-        host.setPendingQuestion(null);
         await host.interrupt();
       }
       await turn;
+      if (mode === "question") expect(decidePermission).toHaveBeenCalledOnce();
+      if (mode === "interrupt") {
+        expect(envelopes.find(e => e.type === "result")?.ext.interrupted).toBe(true);
+      }
       const waits = (from: number) => envelopes.slice(from)
         .filter(e => e.type === "state_change" && e.state === "waiting_input")
         .map(e => e.ext.turn_origin);

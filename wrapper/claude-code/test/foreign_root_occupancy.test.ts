@@ -144,7 +144,7 @@ describe("peer completion", () => {
   it.each([
     "clean", "permission", "operator", "question", "notification fold",
     "unregistered", "tainted", "foreign hook", "task result", "handoff result",
-    "late result",
+    "late result", "interrupt",
   ])("checks the first waiting_input after a %s turn", async (mode) => {
     const rig = makeRig(async function* (c) {
       yield* firstTurn(c);
@@ -171,6 +171,8 @@ describe("peer completion", () => {
         await prompt(c, "p2", text, { source: "system" });
       } else if (mode === "foreign hook") {
         await prompt(c, "foreign", "A new SDK prompt");
+      } else if (mode === "interrupt") {
+        await c.rig.host.interrupt();
       }
       const origin = mode === "task result" ? { kind: "task-notification" }
         : mode === "handoff result" ? { kind: "peer" } : undefined;

@@ -715,17 +715,28 @@ describe("muse host", () => {
       .toMatchObject({ text: "allowed" });
   });
 
-  it.each(["peer", "question"])("sets the first completion after %s input", async (mode) => {
-    const { host, envelopes } = await started();
+  it.each([
+    ["peer", "hello"], ["question", "permission"], ["interrupt", "sleep"],
+  ] as const)("sets the first completion after %s input", async (mode, input) => {
+    let activeHost: MuseHost;
+    const decidePermission = vi.fn(async () => {
+      activeHost.setPendingQuestion({ request_id: "q", questions: [], ts: "now" });
+      activeHost.setPendingQuestion(null);
+      return { allow: true };
+    });
+    const { host, envelopes } = await started({ decidePermission });
+    activeHost = host;
     const start = envelopes.length;
-    const turn = host.send(mode === "peer" ? "hello" : "sleep", undefined, ["cid"]);
-    if (mode === "question") {
+    const turn = host.send(input, undefined, ["cid"]);
+    if (mode === "interrupt") {
       await vi.waitFor(() => expect(host.state).toBe("tool_running"));
-      host.setPendingQuestion({ request_id: "q", questions: [], ts: "now" });
-      host.setPendingQuestion(null);
       await host.interrupt();
     }
     await turn;
+    if (mode === "question") expect(decidePermission).toHaveBeenCalledOnce();
+    if (mode === "interrupt") {
+      expect(envelopes.find(e => e.type === "result")?.ext.interrupted).toBe(true);
+    }
     const waits = envelopes.slice(start)
       .filter(e => e.type === "state_change" && e.state === "waiting_input");
     const expected = mode === "peer" ? "peer" : undefined;
