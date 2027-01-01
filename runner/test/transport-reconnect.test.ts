@@ -101,7 +101,7 @@ describe("session reports", () => {
     const onStop = vi.fn();
     try {
       await withRunner(async (server, link) => {
-        link.sendSessions({ ...base, sessions: [row, row] });
+        link.sendSessions({ ...base, sessions: [row, row], truncated: true });
         server.send("runner:outage-host", "stop");
         expect(await waitUntil(() => server.count("sessions") === 1 &&
           onStop.mock.calls.length === 1, 5_000)).toBe(true);
@@ -109,6 +109,7 @@ describe("session reports", () => {
     } finally { output.mockRestore(); }
     expect(lines.join("")).toMatch(
       /push: runner:outage-host sessions \(\d+, \d+\) .*"sessions":"<2 items>"/);
+    expect(lines.join("")).toContain('"<2 items>","truncated":true');
     expect(lines.join("")).not.toContain(row.summary);
   });
 

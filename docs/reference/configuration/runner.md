@@ -1,7 +1,7 @@
 ---
 title: "Runner configuration"
 status: implemented
-last_updated: 2026-12-26
+last_updated: 2027-01-01
 ---
 
 # Runner configuration
@@ -132,13 +132,13 @@ this working budget ratio are reported together with their denominators in the
 dashboard and wrapper context notifications (issue #254).
 
 The runner's Phoenix wire log omits periodic heartbeat pushes and corresponding
-replies by default. Other transport / reconnect / error / control messages
-continue to be emitted as before. Set `"log_phoenix_heartbeats": true` in
-`runner.config.json` only when the heartbeats are required for connection-level
-investigation. The change takes effect at the next runner start. For
-temporary dogfood investigation, set the key in the generated
-`runner/runner.config.json` before launching `scripts/dogfood.sh`; the log
-then goes to `tmp/dogfood-logs/runner.log`. The variable
+successful replies by default. Other transport / reconnect / error / control
+messages continue to be emitted as before. Set `"log_phoenix_heartbeats": true`
+in `runner.config.json` only when the heartbeats are required for
+connection-level investigation. The change takes effect at the next runner
+start. For temporary dogfood investigation, set the key in the generated
+`runner/runner.config.json` before launching `scripts/dogfood.sh`; the log then
+goes to `tmp/dogfood-logs/runner.log`. The variable
 `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS` is no longer read.
 
 The wire log has two sorts of lines. A `push` or `receive` line is about one
@@ -161,6 +161,10 @@ the runner does not know. Text that a client puts under the name of an id or a
 setting is still written, also inside an object in one of these fields. The
 comment of `createPhoenixWireLogger` in `runner/src/transport.ts` has the exact
 rule.
+
+The name of a field is written as `?` if it has more than 40 characters, or any
+that is not an English letter or `_`. If one object has several such fields, the
+line has a single `?`, with what is written for the last of them.
 
 ## Host delivery ceilings and defaults
 
