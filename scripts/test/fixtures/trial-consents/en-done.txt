@@ -2,7 +2,7 @@ Setup is complete
 
 Engines you can use: Claude Code, Antigravity
 
-The trial now starts and opens kaoiro://agents in your browser.
+The trial opens kaoiro://agents in your browser.
 If it does not open, open the link that appears on this
 screen within 3 minutes. Do not share the link with
 anyone.

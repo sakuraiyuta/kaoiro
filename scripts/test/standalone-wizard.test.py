@@ -1187,7 +1187,7 @@ CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
 # on the engines that setup acquires (issue #1752). Each is one digest over the
 # names and hashes of a language's files. A changed byte needs a new approval.
 APPROVED = {
-    "en": "6d92f8c59aaf32d7836c34332d3fb82248de39e463ca85ca9bfcf8b699d3e92c",
+    "en": "0cabb752e194b6fe48f60efa6b03e120fb483e86882465118659d74e175b3e35",
     "ja": "13f8747ce74e1cdd8fdc432ff16839a349c5d89948948c7a7b199f385c148a4d",
 }
 # The line that setup records for a yes or an answer, and a digest over the

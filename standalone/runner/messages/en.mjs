@@ -446,7 +446,7 @@ Remove it yourself; it may hold a key.`,
   // Many names do not fit on the line of the label.
   donePage: (names, many) => `Engines you can use:${many ? "\n  " : " "}${names}
 
-The trial now starts and opens kaoiro://agents in your browser.
+The trial opens kaoiro://agents in your browser.
 If it does not open, open the link that appears on this
 screen {{within 3 minutes}}. {{Do not share}} the link with
 anyone.
