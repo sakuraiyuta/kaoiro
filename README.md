@@ -1,22 +1,17 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo/kaoiro-logo-on-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/images/logo/kaoiro-logo-on-light.png">
-    <img alt="kaoiro" src="docs/images/logo/kaoiro-logo.png" width="480">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo/lockup-on-dark.svg">
+    <img alt="kaoiro://agents" src="docs/images/logo/lockup.svg" width="480">
   </picture>
 </p>
 
-# kaoiro (kao-iro, 'complexion' or 'how someone looks')
+# kaoiro://agents
 
-kaoiro runs, watches and orchestrates several CLI AI agents at once, each with
-a face and a personality. See your agents at a glance.
+See what your AI agents are doing and who is waiting for your answer, on one
+screen. **kaoiro://agents** is the web client for kaoiro, a system that runs,
+watches and connects agents across computers.
 
-<p align="center">
-  <a href="https://sakuraiyuta.github.io/kaoiro/#intro-film">
-    <img src="docs/images/kaoiro-intro-en-poster.png" width="640"
-         alt="kaoiro introduction film (108 seconds)">
-  </a>
-</p>
+![kaoiro://agents shows One waiting for permission to send a message and Two idle in the waiting room.](docs/images/agents.png)
 
 [Website](https://sakuraiyuta.github.io/kaoiro/)
 ([日本語](https://sakuraiyuta.github.io/kaoiro/ja/)) ·
@@ -33,94 +28,44 @@ a face and a personality. See your agents at a glance.
 > issues. Issues are welcome, but the time available to address them is
 > limited. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
-A system for **running, watching and orchestrating several CLI AI agents at
-once** (such as Claude Code, Codex, Antigravity, Grok Build, and Muse). kaoiro launches agents
-on any host it supervises, derives each agent's state from engine events and
-draws it as a character with changing expressions, routes permission requests
-and questions to the browser, and carries the messages agents send each other.
-With faces, names that persist across sessions, and a shared place to talk,
-running several agents is closer to keeping a small virtual AI office than to
-cycling through terminals — and easier to grow attached to.
+In the picture, One wants to send Two a message. Choose **Look at it** under
+**Waiting for you (1)** to read the request before you decide. Select an agent
+to talk to it or read its replies. To see messages exchanged with other agents,
+check **Messages between agents**.
 
-![kaoiro dashboard: four agents rendered as character cards next to a
-conversation timeline, one card badged as waiting for
-permission](docs/images/agent-grid.png)
-
-Every running agent becomes a card with its own character and a state label
-(`thinking`, `idle`, `permission?` …), and the badge marks the one waiting on
-an answer — a glance is enough to see who needs you. The timeline beside the
-grid merges what every agent said with the messages they send each other, so a
-hand-off ("あお → ふじ: review this diff") is visible without opening anyone.
-Agents are launched and tuned from the same screen:
-
-<p>
-  <img src="docs/images/launch-dialog.png" height="360"
-       alt="Launch dialog: host, persona, working directory, engine, model,
-            permission mode and an optional initial prompt">
-  <img src="docs/images/settings-drawer.png" height="360"
-       alt="Settings drawer: language, display options and grid order">
-</p>
+The page follows your browser's language. Choose English or 日本語 in **Menu**
+to switch. The sign-in page and Menu link to the legacy dashboard.
 
 The legacy dashboard stays at `/index.html` until at least 2027-02-01 (JST).
 It gets fixes for serious security problems only.
 
-The dashboard interface is available in Japanese and English. It follows the
-browser's language by default and can be switched from the login screen and the
-settings drawer ([UI language contract](docs/reference/ui/i18n.md)). The
-screenshots show the Japanese interface.
-
 ## Features
 
-- **State as a face** — each agent's state (`thinking`, `waiting_permission`,
-  `error`, …) is derived from engine events and drawn as a character
-  expression, not inferred from the text it writes
-  ([state machine](docs/reference/protocol/state-machine.md)).
-- **Launch and supervise from the browser** — choose host, persona, engine,
-  working directory and the permission settings the engine offers, then stop,
-  restart, restore or resume an earlier session without touching a terminal.
-- **Permission approval in the UI** — a tool call waiting for approval is
-  routed to the client and answered there, so an agent never blocks on an
-  unattended terminal ([threat model](docs/architecture/security-threat-model.md)).
-- **Questions** — a question that holds a tool call open arrives as a
-  dialog. The dashboard supports [questions left for later](docs/reference/inter-agent/operator-questions.md)
-  in **Action needed**. These questions trigger no notification. Agents
-  on Claude Code and on the Codex app-server backend can ask them.
-- **Agents message each other** — a delegation, a review request or an approval
-  between agents is a first-class message, grouped into conversations the
-  operator can list and close
-  ([inter-agent conversations](docs/reference/inter-agent/conversations.md)).
-  A message body can carry instructions written by another agent
-  ([threat model](docs/architecture/security-threat-model.md#threats)).
-- **One merged timeline** — every agent's replies and their messages to each
-  other in a single time-ordered pane, with unread marks and click-through to
-  the full transcript.
-- **Tuning mid-session** — model and effort switches, permission changes and
-  file uploads follow the session capabilities the engine advertises
-  ([session capabilities](docs/reference/protocol/capabilities.md)).
-  Prompts and interrupts share one control channel across engines.
-- **Multi-host** — one runner per machine registers that host, declares which
-  engines it can spawn, and supervises the wrapper processes living there
-  ([deployment architecture](docs/architecture/deployment.md)).
-- **Five engines, one protocol** — Claude Code, Codex, Antigravity, Grok Build and Muse use one
-  adapter boundary. The UI branches on declared capabilities rather than engine
-  names ([adapter contract](docs/reference/engines/adapter-contract.md)).
-- **Personas as zip packs** — characters are versioned, hash-checked packs read
-  from an ingest directory, with a bundled set as the default
-  ([persona-pack-format.md](docs/reference/personas/pack-format.md)).
-- **Viewer, operator and admin roles** — sign in with a token or through OAuth;
-  reply logs, controls and persona internals need the operator or admin role
-  and fail closed
-  ([security boundaries](docs/architecture/security-boundaries.md)).
-- **Notifications and responsive layout** — pending requests and manual
-  markers share one
-  [Action needed](docs/reference/ui/design.md#action-needed) list
-  ([issue #1657](https://github.com/sakuraiyuta/kaoiro/issues/1657)).
-  The dashboard distinguishes
-  [those requests from turn ends](docs/reference/ui/design.md#notification-kinds).
-  Alerts include a cue sound. You can mute turn ends for one agent or
-  all agents on this device.
-  The layout adapts to phones
-  ([responsive-layout.md](docs/reference/ui/responsive-layout.md)).
+- **A desk for each team** — see its agents, choose a lead, and keep the
+  current matter and its goal at the desk.
+- **What waits for you** — one list brings together questions, permissions
+  and other items that need attention, with stopped agents first.
+- **Answer where you are asked** — read a question or tool request and respond;
+  agents can also leave [questions for later](docs/reference/inter-agent/operator-questions.md).
+- **Follow the work** — read status lines, reports and work tables from agents
+  at their desks and in their conversations.
+- **Conversations** — talk to an agent, attach files and read messages between
+  agents. The legacy dashboard also has a merged timeline.
+- **Notifications** — choose which events notify or sound while a page is
+  open, and set up notifications with all tabs closed separately.
+- **Phone or desktop** — use a narrow screen or install the client on a home
+  screen. The interface has English and Japanese, light and dark.
+- **Start and supervise** — choose a persona, host, engine and permissions;
+  start, stop, restore or continue agents from the browser.
+- **Multiple hosts** — runners on different computers bring their agents to
+  the same screen ([deployment](docs/architecture/deployment.md)).
+- **Five engines** — Claude Code, Codex, Antigravity, Grok Build and Muse use
+  one adapter boundary ([engine contract](docs/reference/engines/adapter-contract.md)).
+- **Personas** — choose a character with its own name, appearance and
+  instructions, or add a [persona pack](docs/reference/personas/pack-format.md).
+- **Roles and sign-in** — viewers watch; operators and admins can act. Sign in
+  with a shared token, Google, GitHub or Nextcloud when offered, or approve a
+  device for a client at another address.
 
 ## Try it on one computer
 
@@ -131,6 +76,8 @@ Mac (Apple silicon) and Linux.
 ([日本語](https://sakuraiyuta.github.io/kaoiro/ja/trial.html)) lists what you need and how to start.
 The [trial manual](docs/operations/trial-manual/en/README.md)
 ([日本語](docs/operations/trial-manual/ja/README.md)) leads you through each step.
+When kaoiro://agents opens, choose **Start an agent** in the **Waiting room**.
+Choose a persona and an engine, then select **Start**.
 
 For daily work, see [Production deployment](#production-deployment). The next
 section is for developing kaoiro.
@@ -142,7 +89,7 @@ specified in `packageManager`; installation through
 [Corepack](https://nodejs.org/api/corepack.html) is recommended), and
 Elixir (`~> 1.15`) with Phoenix.
 
-Start the server, dashboard and runner together with source watching.
+Start the server, the legacy dashboard and the runner with source watching.
 [Host configuration changes](docs/reference/configuration/runner.md#applying-host-configuration)
 take effect when the runner restarts.
 
@@ -151,8 +98,8 @@ take effect when the runner restarts.
 ```
 
 This reads `server/.env` (`KAOIRO_CLIENT_TOKENS` is required), starts Phoenix
-(:4000), the Vite dashboard (:5173, HMR), and the runner (`tsx watch`), and
-stops them all with Ctrl-C. Start agents (wrappers) through the dashboard's
+(:4000), the legacy dashboard (Vite on :5173, HMR), and the runner (`tsx watch`), and
+stops them all with Ctrl-C. Start agents (wrappers) through the legacy dashboard's
 "+ Launch" action ("+ 起動" in Japanese), which routes through the runner. For environment and token
 settings or starting each component separately, see "Local development" in
 [server/README.md](server/README.md).
@@ -163,7 +110,7 @@ settings or starting each component separately, see "Local development" in
 |---|---|
 | wrapper (TypeScript, pnpm workspace) | `cd wrapper && pnpm test` / `pnpm typecheck` / `pnpm build` |
 | runner (TypeScript) | `cd runner && pnpm test` / `pnpm typecheck` / `pnpm build` |
-| dashboard (Svelte, not a pnpm workspace member) | `cd dashboard && pnpm install && pnpm test` / `pnpm check` / `pnpm build` |
+| legacy dashboard (Svelte, not a pnpm workspace member) | `cd dashboard && pnpm install && pnpm test` / `pnpm check` / `pnpm build` |
 | device approval (independent Svelte package) | From `server/device-ui`, run `pnpm install --frozen-lockfile`, then `pnpm test` / `pnpm check` / `pnpm build` |
 | server (Elixir/Phoenix) | `cd server && mix test` / `mix format` / `mix phx.server` |
 
@@ -207,9 +154,9 @@ data flow.
 - **Server: Elixir / OTP + Phoenix**
   - Aggregates wrappers through WebSocket (Phoenix Channels).
   - Fans out updates through PubSub to clients in real time.
-- **Client: Web front end (TypeScript)** (static image variants for rendering)
-  - The reference dashboard (Svelte 5 + Vite) is in `dashboard/`. It is an
-    independent root and lockfile, not a pnpm workspace member.
+- **Client: Web front end (TypeScript)** — kaoiro://agents is maintained in
+  [kaoiro-client.web](https://github.com/sakuraiyuta/kaoiro-client.web) and
+  distributed with the server. The legacy dashboard is in `dashboard/`.
 - **Runner: TypeScript / Node** (`@kaoiro/runner`, distributed as a
   self-contained tarball that requires Node).
 - The TypeScript side is a pnpm workspace. The shared `@kaoiro/protocol`
@@ -219,7 +166,8 @@ data flow.
 
 The supported engines are **Claude Code**, **Codex**, **Antigravity**,
 **Grok Build**, and **Muse**. Grok requires its CLI on PATH and uses a resident ACP host
-([Grok reference](docs/reference/engines/grok-acp.md)). Muse requires
+([Grok reference](docs/reference/engines/grok-acp.md)). It supports attachments
+and cold resume; model and effort choices depend on the host. Muse requires
 Muse Code 1.4.21 or later on PATH, logged in with `muse login`, and uses
 a resident ACP host over its experimental `muse acp` command
 ([Muse reference](docs/reference/engines/muse-acp.md)). Antigravity requires an
@@ -312,12 +260,3 @@ somewhere eventually.
 Finally, `iro` in kaoiro means color. I also mixed a spoonful of hope into the
 name: that kaoiro might add a little color to work that can so easily feel
 bleak.
-
-## Grok Build engine
-
-Grok Build runs as one resident ACP session with the kaoiro tools served over an
-authenticated HTTP MCP server and a server-composed persona. Grok accepts
-attachments, supports cold resume and can show earlier messages on resume.
-Model and effort switching and context reporting depend on the configuration
-options Grok advertises. See the
-[Grok capabilities](docs/reference/engines/grok-acp.md#capabilities).
