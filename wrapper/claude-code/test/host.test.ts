@@ -9576,8 +9576,9 @@ describe("AgentHost phase-2 pushed input receipts", () => {
     const ready = deferred();
     const pushedSeen = deferred();
     const releaseHook = deferred();
+    const states: Envelope[] = [];
     const host = new AgentHost(config, {
-      onState: () => {}, deliveryPolicy: legacyDeliveryPolicy(),
+      onState: e => states.push(e), deliveryPolicy: legacyDeliveryPolicy(),
       queryFn: makeQueryFn(({ prompt, options }) => asQuery((async function* () {
         const input = prompt[Symbol.asyncIterator]();
         const signal = { signal: new AbortController().signal };
@@ -9590,7 +9591,9 @@ describe("AgentHost phase-2 pushed input receipts", () => {
         const pushed = (await input.next()).value!;
         pushedSeen.resolve();
         if (scenario === "owner retired") {
-          yield result("success", { result: "T done" });
+          yield result("success", {
+            result: "T done", session_id: "s", result_index: 0,
+          });
           await releaseHook.promise;
         }
         else {
@@ -9604,7 +9607,7 @@ describe("AgentHost phase-2 pushed input receipts", () => {
     });
     const running = host.run();
     try {
-      await host.send("T");
+      await host.send("T", undefined, ["peer-cid"], "peer", { source: "peer" });
       await ready.promise;
       const token = host.activeInterAgentTurnToken()!;
       expect(host.pushLiveInput({ kind: "fold", text: id => `fold_id: ${id}`, envelopes: [], conversationIds: [] })).toMatchObject({ kind: "pushed" });
@@ -9612,6 +9615,9 @@ describe("AgentHost phase-2 pushed input receipts", () => {
       await pushedSeen.promise;
       if (scenario === "owner retired") {
         expect(await Promise.race([waited, new Promise(resolve => setTimeout(() => resolve("late"), 50))])).toBe(false);
+        const end = states.find(e => e.state === "waiting_input");
+        expect(end?.state).toBe("waiting_input");
+        expect(end?.ext.turn_origin).toBeUndefined();
       } else expect(await waited).toBe(false);
       releaseHook.resolve();
       host.close();

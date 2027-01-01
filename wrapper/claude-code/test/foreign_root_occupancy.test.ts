@@ -143,11 +143,13 @@ async function* firstTurn(c: Ctx, options: { background?: boolean } = {}): Async
 describe("peer completion", () => {
   it.each([
     "clean", "permission", "operator", "question", "notification fold",
-    "unregistered", "tainted", "task result", "handoff result", "late result",
+    "unregistered", "tainted", "foreign hook", "task result", "handoff result",
+    "late result",
   ])("checks the first waiting_input after a %s turn", async (mode) => {
     const rig = makeRig(async function* (c) {
       yield* firstTurn(c);
-      await c.rig.host.send("next", undefined, ["cid"], "peer", {
+      const text = mode === "tainted" ? NOTE_TEXT() : "next";
+      await c.rig.host.send(text, undefined, ["cid"], "peer", {
         source: mode === "operator" ? "operator" : "peer",
       });
       const input = (await c.input.next()).value;
@@ -166,7 +168,9 @@ describe("peer completion", () => {
         yield taskNotification();
         await prompt(c, "p2", NOTE_TEXT());
       } else if (mode === "tainted") {
-        await prompt(c, "p2", NOTE_TEXT());
+        await prompt(c, "p2", text, { source: "system" });
+      } else if (mode === "foreign hook") {
+        await prompt(c, "foreign", "A new SDK prompt");
       }
       const origin = mode === "task result" ? { kind: "task-notification" }
         : mode === "handoff result" ? { kind: "peer" } : undefined;
