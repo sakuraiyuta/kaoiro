@@ -26,13 +26,14 @@ const browser = await chromium.launch({
 try {
   const context = await browser.newContext({ locale: "en-US" });
   const errors = [], violations = [], joins = [];
-  await context.addInitScript(() => {
+  const recordCsp = () => {
     document.addEventListener("securitypolicyviolation", e => {
       window.__cspViolations = [
         ...(window.__cspViolations || []), e.violatedDirective,
       ];
     });
-  });
+  };
+  await context.addInitScript(recordCsp);
   const web = await context.newPage();
   const observe = page => {
     page.on("console", m => {
@@ -120,6 +121,7 @@ try {
   violations.push(...await web.evaluate(() => window.__cspViolations || []));
   violations.push(...await legacy.evaluate(() => window.__cspViolations || []));
   const fresh = await browser.newContext({ locale: "en-US" });
+  await fresh.addInitScript(recordCsp);
   const signedOut = await fresh.newPage(); observe(signedOut);
   await signedOut.goto(`${origin}/web/index.html`);
   await signedOut.getByText(loginHint).waitFor();

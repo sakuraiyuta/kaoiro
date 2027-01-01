@@ -52,6 +52,7 @@ For each kaoiro-client.web release pin, compare its `build-info.json` revision
 with the reviewed client commit and review the change. Before promoting it,
 scan the release with the same secret scanner and coverage checks used in
 [trial publication](.github/workflows/publish-trial.yml).
+Review the client entry in `standalone/trial-scan-allow.sha256` on each update.
 
 ## LGPL-3.0-or-later
 

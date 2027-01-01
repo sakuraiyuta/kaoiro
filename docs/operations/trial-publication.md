@@ -20,9 +20,10 @@ image digests for the
 [acceptance](trial-acceptance.md).
 Do not rebuild between acceptance and publication.
 
-The image scan stops on any unregistered finding. Its only exceptions are
-public Phoenix 1.8.18 authentication templates, each matched by image path
-and file hash in `standalone/trial-scan-allow.sha256`. A changed registered file
+The image scan stops on any unregistered finding. Its exceptions are public
+Phoenix 1.8.18 authentication templates and a minified Mermaid parser, each
+matched by image path and file hash in `standalone/trial-scan-allow.sha256`.
+A changed registered file
 stops the run; review its source and the finding before changing an exception.
 The scan covers
 `/opt/kaoiro`, `/app`, image configuration and history across layers. The

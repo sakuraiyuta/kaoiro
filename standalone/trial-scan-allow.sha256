@@ -4,3 +4,4 @@ e0aa3ada46da3bd2cb7123e40ff509a9e37cc18363f37c47d67ffbe7d7e7f3b5  app/lib/phoeni
 3c1b8e7e6be6bb203979c9d39d9fdfc7e81c3a79932d582e648c61e8963597f1  app/lib/phoenix-1.8.18/priv/templates/phx.gen.auth/settings_live_test.exs.eex
 0a818348e1cb25666dcd6859e99a865f2e4b214008e71ddfac248933f223c5cc  app/lib/phoenix-1.8.18/priv/templates/phx.gen.auth/context_functions.ex.eex
 22683561dca1b80911b144dadcbf64fec023c41ec57085b44b8ddf0b5cd57f20  app/lib/phoenix-1.8.18/priv/templates/phx.gen.auth/test_cases.exs.eex
+76bb18c9218a51caf26466f1535ea878ffe85c4031ec706c0ce63cfcb736d0eb  app/lib/kaoiro_server-0.1.0/priv/static/web/assets/dist-Dz_LcQjY.js
