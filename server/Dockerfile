@@ -66,8 +66,8 @@ ENV KAOIRO_BUILD_IDENTITY_FILE=/app/build-info.json
 RUN pnpm build
 
 FROM docker.io/node:22-slim AS web
-ADD --checksum=sha256:e9910b72352f62e64a651d73137d2a2b6b915f390a7f8bd6466d32e1eada0536 \
-  https://github.com/sakuraiyuta/kaoiro-client.web/releases/download/v0.1.0/kaoiro-client.web-0.1.0.tar.gz /tmp/web.tar.gz
+ADD --checksum=sha256:99e3ad4c4228ce77bbb9ef9814dacd5041eae1c88fef55ddb59bb10e410d25a1 \
+  https://github.com/sakuraiyuta/kaoiro-client.web/releases/download/v0.1.1/kaoiro-client.web-0.1.1.tar.gz /tmp/web.tar.gz
 RUN mkdir /out && tar -xzf /tmp/web.tar.gz -C /out \
   && test -s /out/index.html && test -s /out/icon.svg \
   && test -s /out/build-info.json && test -s /out/LICENSE \
