@@ -63,13 +63,12 @@ defmodule KaoiroServer.MixProject do
   # See the documentation for `Mix` for more info on aliases.
   defp aliases do
     [
-      # The dashboard lives outside server/ (../dashboard, issue #44) and is
-      # NOT part of `setup`: a Node/pnpm failure must not break the server
-      # build. Release bundling happens in the Dockerfile's node stage; run
-      # these two by hand for a local non-Vite (priv/static) dashboard.
+      # Local web builds are explicit so Elixir setup needs only Hex.
       setup: ["deps.get"],
-      "dashboard.setup": ["cmd --cd ../dashboard pnpm install"],
-      "dashboard.build": ["cmd --cd ../dashboard pnpm build"],
+      "device_ui.setup": ["cmd --cd device-ui pnpm install --frozen-lockfile"],
+      "device_ui.build": ["cmd --cd device-ui pnpm build"],
+      "dashboard.setup": ["cmd --cd ../dashboard pnpm install", "device_ui.setup"],
+      "dashboard.build": ["cmd --cd ../dashboard pnpm build", "device_ui.build"],
       precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"]
     ]
   end

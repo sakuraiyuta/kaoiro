@@ -207,7 +207,7 @@ and the other conditions above, upgrading enables device login even with
 `/oauth/device` and `/oauth/token` at the reverse proxy.
 To serve it, forward `/device`, `/device-ui/assets/`, `/auth/` and
 `/session` (including its subpaths) unchanged to the same server.
-In development, `/device` returns 503 until `mix dashboard.build` has
+In development, `/device` returns 503 until `mix device_ui.build` has
 built the page, even if `auth-methods` reports the grant as available.
 
 Pending codes are not persisted; a restart drops them and the devices start

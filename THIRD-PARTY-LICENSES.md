@@ -3,10 +3,10 @@
 kaoiro's own source is MIT-licensed (see [LICENSE](LICENSE)). This file
 records third-party dependencies whose license requires notice beyond a
 standard permissive license, plus a summary of the full dependency
-license distribution across the project's 4 dependency roots
-(`wrapper/` + `runner/` share one pnpm lockfile, `dashboard/` is an
-independent pnpm root, `server/` is Elixir/mix). No GPL or AGPL
-dependency was found in any root.
+license distribution across the audited dependency roots.
+`wrapper/` and `runner/` share one pnpm lockfile, `dashboard/` and
+`server/device-ui/` have their own pnpm lockfiles, and `server/` uses
+Elixir/Mix. The audit below found no GPL or AGPL dependency.
 
 ## Notices shipped with the release
 
@@ -37,7 +37,9 @@ URLs and SHA-256 hashes. They are:
 
 The runner build stops when the selected sharp-libvips version differs from
 the pin. The server build stops when the builder's OTP or Elixir version
-differs from the pins.
+differs from the pins. Server notices include the dashboard, device UI,
+and Hex dependency stores. The device UI's copy of Svelte and esm-env must
+carry its license text before duplicate npm package notices are merged.
 
 ### Updating the pins
 
@@ -73,12 +75,12 @@ license text and notices are preserved when redistributed.
 
 Upstream: <https://github.com/lovell/sharp-libvips>
 
-## MPL-2.0 (dashboard/ only)
+## MPL-2.0 (dashboard and device UI)
 
 - `lightningcss@1.32.0`
 - `lightningcss-linux-x64-gnu@1.32.0`
 - `lightningcss-linux-x64-musl@1.32.0`
-- `dompurify@3.4.10` — dual-licensed `(MPL-2.0 OR Apache-2.0)`; kaoiro
+- Dashboard only: `dompurify@3.4.10` — dual-licensed `(MPL-2.0 OR Apache-2.0)`; kaoiro
   relies on the Apache-2.0 option
 
 MPL-2.0 is a file-level weak copyleft: it applies only to modifications
@@ -87,6 +89,23 @@ application. kaoiro does not modify the source of any of the packages
 above, so no MPL obligation propagates to kaoiro's own code.
 
 Full license text: <https://www.mozilla.org/en-US/MPL/2.0/>
+
+## Device approval provider icons
+
+These assets are distributed with the device approval page. They come from
+the kaoiro-client.web asset set. The files live in
+`server/device-ui/src/lib/provider-logos/`.
+
+| File | Upstream artwork and source | SHA-256 |
+|---|---|---|
+| `google-light.png` | [Google sign-in assets](https://developers.google.com/static/identity/images/signin-assets.zip), Android + Web, PNG @4x, Light, Square, no text | `2bc2ae8e4c67de66d74bf1deed12cd8f22981270266a487576b671b0b4df361c` |
+| `google-dark.png` | [Google sign-in assets](https://developers.google.com/static/identity/images/signin-assets.zip), Android + Web, PNG @4x, Dark, Square, no text | `0da0f2b6250ddbde07200b1d49555111c314fe32bde94c9f7a306227650e50d5` |
+| `github.svg` | [GitHub logos](https://brand.github.com/GitHub_Logos.zip), GitHub_Invertocat_White.svg | `ccd84c89b1056345608fc3489357f8acc7397e49a3cdc2d418b6c8016911d47b` |
+| `nextcloud.svg` | [Nextcloud white icon](https://nextcloud.com/c/uploads/2022/09/nextcloud-icon-white-noBG.svg) | `155271c751d51942d14a8610dad3d7f253b3a5d91f1901bf826d4a03f2c01e3c` |
+
+The upstream files were retrieved on 2027-01-01. These service assets are
+listed separately from the project's MIT-licensed source and dependency
+license inventory.
 
 ## Proprietary dependency (not open source)
 
@@ -114,6 +133,7 @@ JavaScript have not been confirmed.
 `wrapper/` and `runner/` share a single pnpm lockfile and resolve to an
 identical dependency closure (`runner` depends on the full `wrapper`
 workspace), so they are reported together.
+The device UI dependencies are a subset of the dashboard lock.
 
 ## Audit method
 

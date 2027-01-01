@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import { rememberCode } from "./deviceLink";
+  import ProviderLinks from "./ProviderLinks.svelte";
+  import type { OAuthProvider } from "./login";
   import {
     decideDeviceCode,
     formatRemaining,
@@ -21,7 +22,7 @@
     /** What the verification URI or the tab's stored state carried. */
     initialCode: string | null;
     /** OAuth providers to log in with again, for a 401 or a shared-token 403. */
-    providers: { id: string; label: string }[];
+    providers: OAuthProvider[];
     onClose: () => void;
     onLogout: (code: string) => void;
   } = $props();
@@ -139,7 +140,7 @@
         spellcheck="false"
         disabled={busy}
       />
-      <button type="submit" disabled={busy || code.trim() === ""}>
+      <button class="primary" type="submit" disabled={busy || code.trim() === ""}>
         {busy ? msg().deviceApproval.checking : msg().deviceApproval.check}
       </button>
     </form>
@@ -147,9 +148,9 @@
     {@const info = view.info}
     {@const issued = issuedAtText(info.issuedAt)}
     <dl class="info">
-      <dt>code</dt>
+      <dt>{msg().deviceApproval.codeLabel}</dt>
       <dd class="code">{info.userCode}</dd>
-      <dt>client</dt>
+      <dt>{msg().deviceApproval.clientLabel}</dt>
       <dd>{info.clientId} <span class="note">{msg().deviceApproval.selfReported}</span></dd>
       {#if issued !== null}
         <dt>{msg().deviceApproval.issued}</dt>
@@ -159,14 +160,14 @@
       <dd>{formatRemaining(info.expiresIn)}</dd>
       <dt>{msg().deviceApproval.identityToApprove}</dt>
       <dd>{info.identity.provider} / {info.identity.uid}</dd>
-      <dt>role</dt>
+      <dt>{msg().deviceApproval.roleLabel}</dt>
       <dd>{info.role}</dd>
     </dl>
     <p class="note">{msg().deviceApproval.connectsAs}</p>
     <p class="warn">
       {msg().deviceApproval.verifyWarning}
     </p>
-    <div class="actions">
+    <div class="actions decisions">
       <button type="button" disabled={busy} onclick={() => void decide(info, "approve")}>{msg().deviceApproval.approve}</button>
       <button type="button" disabled={busy} onclick={() => void decide(info, "deny")}>{msg().deviceApproval.deny}</button>
     </div>
@@ -182,18 +183,18 @@
   {:else}
     {@const error = view.error}
     <p role="alert">{errorText(error)}</p>
+    {#if needsLogin(error)}
+      <ProviderLinks {providers} {code} />
+    {/if}
     <div class="actions">
-      {#if needsLogin(error)}
-        {#each providers as provider (provider.id)}
-          <a class="button" href={`/auth/${provider.id}?device=1`}
-            onclick={(event) => rememberCode(event, code)}>
-            {msg().deviceApproval.loginWith({ provider: provider.label })}
-          </a>
-        {/each}
-      {:else}
-        <button type="button" onclick={() => (view = { kind: "entry" })}>{msg().deviceApproval.enterAgain}</button>
+      {#if !needsLogin(error)}
+        <button type="button" onclick={() => (view = { kind: "entry" })}>
+          {msg().deviceApproval.enterAgain}
+        </button>
       {/if}
-      <button type="button" onclick={onClose} disabled={busy}>{msg().common.close}</button>
+      <button type="button" onclick={onClose} disabled={busy}>
+        {msg().common.close}
+      </button>
     </div>
   {/if}
 </section>
@@ -203,79 +204,47 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 0.5rem;
+    flex-wrap: wrap;
+    gap: 8px;
   }
-
-  h1 {
-    margin: 0;
-    font-size: var(--fs-body);
-  }
-
-  form label { font-size: var(--fs-body-sm); }
-
   form {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
-    margin-top: 0.8rem;
+    gap: 8px;
+    margin-top: 12px;
   }
-
-  p {
-    margin: 0.6rem 0;
-    overflow-wrap: anywhere;
-  }
-
-  .note {
-    font-size: var(--fs-body-sm);
-    color: var(--fg-dim);
-  }
-
+  .note, .warn, .info dt { font-size: var(--fs-small); }
+  .note, .info dt { color: var(--sub); }
   .warn {
-    font-size: var(--fs-body-sm);
+    padding: 8px 12px;
+    border: 1px solid var(--warn-edge);
+    border-radius: 4px;
+    color: var(--warn-text);
+    background: var(--warn-soft);
   }
-
   .info {
     display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 0.3rem 0.8rem;
-    margin: 0.8rem 0 0;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 4px 12px;
+    margin: 12px 0 0;
   }
-
   @media (max-width: 480px) {
     .info { grid-template-columns: minmax(0, 1fr); }
-    .head { flex-wrap: wrap; }
+    .info dd { margin-bottom: 4px; }
   }
-
-  input { min-width: 0; }
-
-  .info dt {
-    color: var(--fg-dim);
-    font-size: var(--fs-body-sm);
-  }
-
-  .info dd {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-
+  .info dd { margin-inline: 0; margin-top: 0; }
   .code {
     font-family: monospace;
-    font-size: var(--fs-body);
     letter-spacing: 0.05em;
   }
-
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.6rem;
-    margin-top: 0.8rem;
+    gap: 8px;
+    margin-top: 12px;
   }
-
-  .button {
-    padding: 0.35rem 0.8rem;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    color: inherit;
-    text-decoration: none;
+  .decisions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 </style>

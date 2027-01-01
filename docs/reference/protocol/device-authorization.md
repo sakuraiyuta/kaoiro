@@ -120,6 +120,13 @@ must check it before making a decision. A login uses
 stores the code in this tab when leaving for OAuth and clears it on return.
 If storage is unavailable, type the code again.
 
+On load the approval page first uses the explicit language (`ja` or `en`)
+saved by kaoiro-client.web in `kaoiro-client-ng.locale`, then the dashboard
+`locale` field in `kaoiro:settings:v1`. Otherwise it uses the first Japanese
+or English entry in the browser's language list, defaulting to English.
+The page reads these settings from its own origin and follows the browser's
+light or dark appearance.
+
 The page calls these with its OAuth session cookie and a JSON body. A
 request carrying an `Authorization` header is refused with
 `400 {"error":"cookie_session_required"}`; no session (or an identity that

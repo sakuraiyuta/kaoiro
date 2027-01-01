@@ -31,7 +31,8 @@ count as a restriction.
   `opencode` is an opt-in external wrapper built from the workspace.
 - Server: Elixir / OTP + Phoenix.
 - Client: Web (TypeScript). The bundled dashboard uses Svelte 5 + Vite
-  (`dashboard/`, a separate root with its own lockfile, outside the pnpm workspace).
+  (`dashboard/`). Device approval lives in `server/device-ui/`. Both are
+  independent pnpm roots with their own locks.
 - Runner: TypeScript / Node (`@kaoiro/runner`, the host-resident supervision
   layer — ADR-0023). The TS side uses a pnpm workspace (shared types in
   `@kaoiro/protocol`).
@@ -72,6 +73,8 @@ count as a restriction.
   `pnpm build`.
 - dashboard (Svelte): `cd dashboard && pnpm test` / `pnpm check` /
   `pnpm build` (run `pnpm install` separately because it is outside the workspace).
+- Device UI (Svelte): `cd server/device-ui` and run `pnpm install
+  --frozen-lockfile`, then `pnpm test` / `pnpm check` / `pnpm build`.
 - server (Elixir/Phoenix): `cd server && mix test` / `mix format` /
   `mix phx.server`.
 - Start all layers for development: `./scripts/dev.sh`.
@@ -121,7 +124,8 @@ and log messages. When editing an existing Japanese document, you may
 translate the sections you change into English; a full rewrite is not
 required. Exceptions are places where Japanese itself is the specification,
 such as `docs/specs/personas.md`, the Japanese UI tables under
-`dashboard/src/lib/i18n/ja/`, the Japanese trial manual
+`dashboard/src/lib/i18n/ja/` and `server/device-ui/src/lib/i18n/ja/`
+(and their `ja.ts` table), the Japanese trial manual
 (`docs/operations/trial-manual/ja/`), and the Japanese landing page
 (`ja/index.html` on `gh-pages`). Conversations with the operator and
 inter-agent messages follow the session's language setting (do not switch

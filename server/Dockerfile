@@ -78,6 +78,18 @@ RUN mkdir /out && tar -xzf /tmp/web.tar.gz -C /out \
        test -s "/out/icons/$name.png" || exit 1; \
      done
 
+FROM docker.io/node:22-slim AS device-ui
+
+WORKDIR /app/server/device-ui
+RUN corepack enable
+COPY server/device-ui/package.json server/device-ui/pnpm-lock.yaml \
+     server/device-ui/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY server/device-ui/device.html server/device-ui/svelte.config.js \
+     server/device-ui/tsconfig.json server/device-ui/vite.config.ts ./
+COPY server/device-ui/src ./src
+RUN pnpm build
+
 FROM ${BUILDER_IMAGE} AS builder
 
 # install build dependencies
@@ -123,11 +135,11 @@ RUN printf 'otp %s\nelixir %s\n' \
            _build/${MIX_ENV}/lib/file_system/priv/inotifywait.exe
 
 # priv carries the bundled persona pack (ADR-0008) and favicon/robots;
-# the dashboard build from the dashboard stage is layered on top (the
-# standard assets.deploy flow is replaced by the node stage above).
+# Dashboard, device approval, and the bundled web client are layered on top.
 COPY server/priv priv
 COPY --from=dashboard /app/server/priv/static priv/static
 COPY --from=web /out priv/static/web
+COPY --from=device-ui /app/server/priv/static/device-ui priv/static/device-ui
 
 COPY server/lib lib
 
@@ -140,17 +152,19 @@ COPY server/config/runtime.exs config/
 COPY server/rel rel
 RUN mix release
 
-# Third-party notices of the image (issue 1691). The dashboard stage's installed
-# dependencies and the builder's Hex deps are read; the file is copied into the
-# final image below.
+# The dashboard, device UI and Hex dependency stores supply the notices
+# for the final image (issue 1691).
 FROM dashboard AS notices
 COPY scripts/collect-notices.mjs /app/scripts/collect-notices.mjs
 COPY scripts/notices /app/scripts/notices
+COPY --from=device-ui /app/server/device-ui/node_modules \
+     /app/notice-input/device-ui/node_modules
 COPY --from=builder /app/deps /app/notice-input/deps
 COPY --from=builder /app/toolchain-versions.txt /app/notice-input/toolchain-versions.txt
 COPY --from=web /out/THIRD-PARTY-NOTICES.txt /app/notice-input/web-notices.txt
 RUN mkdir -p /out && node /app/scripts/collect-notices.mjs server \
-      --dashboard /app/dashboard --hex /app/notice-input/deps \
+      --dashboard /app/dashboard --device-ui /app/notice-input/device-ui \
+      --hex /app/notice-input/deps \
       --toolchain /app/notice-input/toolchain-versions.txt \
       --client-notices /app/notice-input/web-notices.txt \
       --out /out/THIRD-PARTY-NOTICES.txt

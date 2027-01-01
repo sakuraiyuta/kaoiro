@@ -10,7 +10,8 @@ This is a web application written using the Phoenix web framework.
 
 - **This app has no LiveView.** `phoenix_live_view` is not a dependency and
   there is no `core_components.ex` / `Layouts` module. The UI is the
-  Svelte dashboard in `../dashboard`, served as static assets.
+  Svelte dashboard in `../dashboard` and standalone `device-ui/` package.
+  Phoenix serves their static build output.
 - The server's own surface is Phoenix **Channels** (`wrapper:<agent_id>` /
   `agents:lobby` / `runner:<host_id>`) plus a few plain controllers
   (`AuthController` / `SessionController`). See `README.md` for the module map.

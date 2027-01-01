@@ -1,8 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import DeviceApproval from "./lib/DeviceApproval.svelte";
-  import { readDeviceLink, rememberCode } from "./lib/deviceLink";
-  import { authErrorMessage, oauthProviderLabel } from "./lib/login";
+  import ProviderLinks from "./lib/ProviderLinks.svelte";
+  import brandMark from "./brand-mark.svg";
+  import { readDeviceLink } from "./lib/deviceLink";
+  import { authErrorMessage, isOAuthProvider, type OAuthProvider }
+    from "./lib/login";
   import { currentLocale, msg } from "./lib/i18n/index.svelte";
 
   type Link = ReturnType<typeof readDeviceLink>;
@@ -10,7 +13,7 @@
   let link = $state<Link>(null);
   type Phase = "loading" | "login" | "entry" | "unavailable" | "failed";
   let phase = $state<Phase>("loading");
-  let providers = $state<{ id: string; label: string }[]>([]);
+  let providers = $state<OAuthProvider[]>([]);
   let attempt = 0;
 
   export function open(next: Link) {
@@ -34,9 +37,7 @@
       const { device, oauth } = await methods.json();
       if (id !== attempt) return;
       if (!Array.isArray(oauth)) throw new Error();
-      providers = oauth
-        .filter((p) => ["github", "google", "nextcloud"].includes(p))
-        .map((id) => ({ id, label: oauthProviderLabel(id) }));
+      providers = oauth.filter(isOAuthProvider);
       if (device !== true || !providers.length) {
         phase = "unavailable";
         return;
@@ -53,6 +54,7 @@
 </script>
 
 <main>
+  <img class="brand-mark" src={brandMark} alt="" />
   {#if phase !== "entry"}
     <h1>{msg().deviceApproval.title}</h1>
   {/if}
@@ -71,12 +73,7 @@
     {/if}
     {#if phase === "login"}
       <p>{msg().app.loginForDevice}</p>
-      {#each providers as provider (provider.id)}
-        <a href={`/auth/${provider.id}?device=1`}
-          onclick={(e) => rememberCode(e, link?.code ?? "")}>
-          {msg().deviceApproval.loginWith({ provider: provider.label })}
-        </a>
-      {/each}
+      <ProviderLinks {providers} code={link.code ?? ""} />
     {:else}
       <DeviceApproval initialCode={link.code} {providers}
         onClose={() => open({ code: null, error: null })}
@@ -90,14 +87,21 @@
 
 <style>
   main {
-    width: min(32rem, 100%);
-    margin: 5vh auto;
-    padding: 1.25rem;
+    width: min(480px, calc(100% - 28px));
+    margin: clamp(24px, 8vh, 68px) auto 24px;
+    padding: 26px 28px 20px;
     overflow-wrap: anywhere;
-    background: var(--bg-card);
-    border: 1px solid var(--line);
-    border-radius: 0.75rem;
+    background: var(--paper);
+    border-radius: 4px;
+    box-shadow: var(--shadow);
   }
-  h1 { font-size: 1.25rem; }
-  a { display: block; color: var(--fg); padding: 0.75rem 0; }
+  .brand-mark {
+    display: block;
+    width: 36px;
+    height: 36px;
+    margin-bottom: 12px;
+  }
+  @media (max-width: 640px) {
+    main { padding: 18px; }
+  }
 </style>
