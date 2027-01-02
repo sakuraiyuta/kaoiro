@@ -38,6 +38,11 @@ export interface TurnWatchdogOptions {
    * admission using the host's CURRENT active token if known, rather than
    * guessing that the stale watched token still owns the SDK stream. */
   failStopUnattributed: () => void;
+  /** Whether this turn waits for the operator. Read when the limit is
+   * reached: an open wait starts the count again instead of an interrupt.
+   * The timer keeps running meanwhile, so no missed report can leave the
+   * turn unwatched. */
+  hasOpenWait?: (turnToken: string) => boolean;
   /** Monotonic elapsed-time source; wall-clock changes must not postpone
    * liveness recovery. */
   nowMs?: () => number;
@@ -62,6 +67,7 @@ export class TurnWatchdog {
   readonly #requestInterrupt: (turnToken: string) => boolean;
   readonly #failStop: (turnToken: string) => boolean;
   readonly #failStopUnattributed: () => void;
+  readonly #hasOpenWait: (turnToken: string) => boolean;
   readonly #nowMs: () => number;
   readonly #setTimer: (callback: () => void, delayMs: number) => unknown;
   readonly #clearTimer: (timer: unknown) => void;
@@ -74,6 +80,7 @@ export class TurnWatchdog {
     this.#requestInterrupt = options.requestInterrupt;
     this.#failStop = options.failStop;
     this.#failStopUnattributed = options.failStopUnattributed;
+    this.#hasOpenWait = options.hasOpenWait ?? (() => false);
     // Performance#now validates its receiver in Node. Keeping the bare
     // method here made the first production start() throw ERR_INVALID_THIS;
     // retain the Performance receiver inside a closure (issue #239).
@@ -127,6 +134,14 @@ export class TurnWatchdog {
     this.#arm(watched.inactivityMs);
   }
 
+  /** A wait for the operator ended, so the count starts anew. Unlike SDK
+   * output this does not end the grace after an interrupt request. */
+  waitEnded(turnToken: string): void {
+    const watched = this.#watched;
+    if (watched?.turnToken !== turnToken || watched.phase !== "monitoring") return;
+    this.#restart(watched);
+  }
+
   /** Change the budget without treating a local state change as SDK output. */
   setInactivityLimit(
     turnToken: string,
@@ -160,6 +175,11 @@ export class TurnWatchdog {
     this.#timer = this.#setTimer(() => this.#onTimer(), delayMs);
   }
 
+  #restart(watched: WatchedTurn): void {
+    watched.lastProgressAtMs = this.#nowMs();
+    this.#arm(watched.inactivityMs);
+  }
+
   #disarm(): void {
     if (this.#timer === null) return;
     this.#clearTimer(this.#timer);
@@ -174,6 +194,10 @@ export class TurnWatchdog {
       const idleMs = this.#nowMs() - watched.lastProgressAtMs;
       if (idleMs < watched.inactivityMs) {
         this.#arm(watched.inactivityMs - idleMs);
+        return;
+      }
+      if (this.#hasOpenWait(watched.turnToken)) {
+        this.#restart(watched);
         return;
       }
       watched.phase = "interrupting";

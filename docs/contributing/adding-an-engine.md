@@ -156,7 +156,8 @@ packages instead of reimplementing transport or state logic:
   - Recovery checkpointing (`RecoveryReporter`, `writeRecoveryCheckpoint`,
     `RECOVERY_CHECKPOINT_UNAVAILABLE_EXIT_CODE` = `79`).
   - Turn inactivity watchdog (`TurnWatchdog`,
-    `resolveStandardTurnWatchdogSettings`), delivery policy
+    `resolveStandardTurnWatchdogSettings`; pass `hasOpenWait` and report
+    `waitEnded` so that waiting for the operator does not count), delivery policy
     (`DeliveryPolicyController`), build metadata (`loadWrapperBuildInfo`), and
     log redaction (`redactCredentials`, `writeRedactedStderr`,
     `boundErrorDetail`).

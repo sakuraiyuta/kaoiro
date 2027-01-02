@@ -613,6 +613,7 @@ export async function runClaudeCli(
     failStopUnattributed: () => {
       host.failStopForWatchdogAttributionUnknown();
     },
+    hasOpenWait: (turnToken) => host.hasOpenWait(turnToken),
   });
 
   // phase-28 C2: holds an operator-approved reset until the turn boundary,
@@ -1434,6 +1435,7 @@ export async function runClaudeCli(
     onTurnProgress: ({ turnToken }) => {
       turnWatchdog.progress(turnToken);
     },
+    onTurnWaitEnded: ({ turnToken }) => turnWatchdog.waitEnded(turnToken),
     onPromptAdmitted: (turnToken) => {
       deliveryStages.submitted(turnToken, "prompt_hook");
       interAgent?.confirmReplyInput(turnToken);

@@ -276,6 +276,22 @@ shows the capped model-wait value. Its source identifies whether the
 model-wait field was set explicitly (`config`) or omitted (`default`).
 Other engines use their general inactivity limit throughout the active turn.
 
+Time in which the turn itself waits for the operator, with an approval or a
+question open, does not count in Claude Code, Grok and Muse. When the last
+open one ends, the full limit starts again. Codex and Antigravity still count
+it, so a request that nobody answers ends with its turn at the general
+inactivity limit ([ADR-0064](../../adr/0064-codex-app-server-approval-requests.md)).
+Where the wait does not count, an engine that hangs during it is noticed only
+after somebody answers, interrupts or terminates the agent, and so is a tool
+that hangs beside it. In Claude Code an interrupt request makes the time of
+the waits that are open at that moment count again, because a hung engine
+never ends them ([issue #2265](https://github.com/sakuraiyuta/kaoiro/issues/2265)).
+
+While the server is unreachable, the open request stays in the wrapper. The
+agent shows it again after it reconnects, and it has to be answered then: an
+answer sent while the agent was disconnected is lost. If the server does not
+come back, stop the agent on its host.
+
 The same values also bound other waits of the same engine: the inactivity value
 bounds the Claude wait for a resume receipt, an unconfirmed Antigravity delivery and Grok's
 idle session, and is shown in the Codex approval dialog; the abort grace bounds
@@ -285,7 +301,8 @@ most 3 s). What each Claude scheduler key controls is in
 
 When `permission_timeout_ms` is absent, each consumer applies its own default:
 permission requests of Claude Code, Antigravity, Grok and Muse and Codex
-app-server approvals wait without a deadline; the Codex bridge gate waits at
+app-server approvals wait without a deadline of their own, though the turn
+watchdog ends some of them as described above; the Codex bridge gate waits at
 most 300 s; Grok and Muse session-reset approvals keep their own cap. Questions
 to the operator also wait without a deadline until answered, cancelled or
 closed.

@@ -27,6 +27,12 @@ Extended on 2026-12-17 with D6, the fixed form for the
 [standalone trial](0085-standalone-trial.md)
 ([issue #1631](https://github.com/sakuraiyuta/kaoiro/issues/1631)).
 
+Revised on 2027-01-02
+([issue #2265](https://github.com/sakuraiyuta/kaoiro/issues/2265)): the turn
+watchdog does not interrupt a turn while an approval or a question of that
+turn is open. Claude Code follows this now. Codex follows in its own change;
+until then D4 and D5 describe it.
+
 This ADR supersedes [ADR-0033](0033-permission-model-dual-axis.md) F3's
 "approval fixed to `never`" **for the app-server backend only**. F3 stays in
 force for the exec backend, and the rest of ADR-0033 stands. It closes the
@@ -170,7 +176,7 @@ There is no runner or wrapper setting for it.
 | A second broker for approvals | Two brokers would fight over ADR-0022's single slot. |
 | Server-side engine knowledge instead of `values` | Keeps the server and dashboard engine-neutral only with `values`. |
 | An empty grant for `item/permissions/requestApproval` | Not measured; `-32601` fails closed (P5 measured `-32601` on a file change). |
-| Suspend the watchdog while an approval waits | A separate decision for both engines; Claude's `canUseTool` wait is not suspended either. |
+| Suspend the watchdog while an approval waits | Left open on 2026-09-30 as a separate decision for both engines, when Claude's `canUseTool` wait was not suspended either. Decided on 2027-01-02, see Status. |
 | Map a deny to `cancel` because `availableDecisions` omits `decline` | `cancel` also interrupts the turn; `decline` was measured to be honoured. |
 
 ## Related
