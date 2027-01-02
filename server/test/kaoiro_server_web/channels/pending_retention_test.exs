@@ -1,6 +1,7 @@
 defmodule KaoiroServerWeb.PendingRetentionTest do
   # issue 503: an ext-less envelope that follows a pending permission or
   # question must not erase the pending state the next join snapshot shows.
+  # issue 2249: nor may a refusal erase the shown limits, context and model.
   use KaoiroServerWeb.ChannelCase, async: false
 
   alias KaoiroServer.AgentStates
@@ -282,6 +283,116 @@ defmodule KaoiroServerWeb.PendingRetentionTest do
     reconnected = join_wrapper(id)
     push_ok(reconnected, instruction_rejected(id, "idle"))
     refute_pending(snapshot_entry(id))
+  end
+
+  @refusals ~w(attach_rejected instruction_rejected)
+  @shown %{
+    "rate_limits" => %{"seven_day" => %{"utilization" => 0, "resets_at" => 1_800_000_000}},
+    "context" => %{"used_tokens" => 10, "max_tokens" => 100, "used_percentage" => 10.0},
+    "context_budget" => %{"target_tokens" => 50},
+    "model" => "shown-model",
+    "effort" => "high"
+  }
+  # The server decides by these, or the client chooses its controls by them.
+  @decided %{
+    "engine" => "codex",
+    "session_capabilities" => %{"supports_context_usage" => true},
+    "permission" => %{"sandbox" => "workspace-write"},
+    "permission_mode" => "default",
+    "permission_gate" => %{"status" => "open"},
+    "effective" => %{"model" => "shown-model"}
+  }
+
+  defp said(id, type, ext, session \\ "s-1") do
+    envelope = envelope(id, type, "idle", ext)
+    if session, do: Map.put(envelope, "session_id", session), else: envelope
+  end
+
+  defp shown(entry), do: Map.delete(entry["ext"] || %{}, "delivery_policy")
+
+  for refusal <- @refusals do
+    test "#{refusal} keeps exactly the shown values, live and at join, until a state ends them",
+         %{id: id} do
+      wrapper = join_wrapper(id)
+      push_ok(wrapper, said(id, "state_change", Map.merge(@decided, @shown)))
+      join_operator()
+
+      # The second one follows an envelope that holds only what was kept.
+      for _ <- 1..2 do
+        push_ok(wrapper, said(id, unquote(refusal), %{}))
+        assert_push "envelope", %{"type" => unquote(refusal)} = live
+        assert shown(live) == @shown
+      end
+
+      assert_push "snapshot", _
+      assert shown(snapshot_entry(id)) == @shown
+
+      push_ok(wrapper, said(id, "state_change", %{"model" => "next"}))
+      push_ok(wrapper, said(id, unquote(refusal), %{}))
+      assert shown(snapshot_entry(id)) == %{"model" => "next"}
+    end
+  end
+
+  test "a shown value that the refusal names wins, also as null", %{id: id} do
+    wrapper = join_wrapper(id)
+
+    for refusal <- @refusals, key <- Map.keys(@shown), named <- [nil, "named"] do
+      push_ok(wrapper, said(id, "state_change", @shown))
+      push_ok(wrapper, said(id, refusal, %{key => named}))
+      assert shown(AgentStates.get_envelope(id)) == Map.put(@shown, key, named)
+    end
+  end
+
+  test "shown values stay only after a refusal, on one connection and in one session",
+       %{id: id} do
+    other = spawn_link(fn -> Process.sleep(:infinity) end)
+
+    for {type, stored, next, owner, kept} <- [
+          {"attach_rejected", "s-1", "s-1", self(), @shown},
+          {"attach_rejected", nil, nil, self(), @shown},
+          {"attach_rejected", nil, "s-1", self(), @shown},
+          {"attach_rejected", "s-1", "s-2", self(), %{}},
+          {"attach_rejected", "s-1", nil, self(), %{}},
+          {"attach_rejected", "s-1", "s-1", other, %{}},
+          {"permission_request", "s-1", "s-1", self(), %{}}
+        ] do
+      :ok = AgentStates.put(said(id, "state_change", @shown, stored), owner: self())
+      :ok = AgentStates.put(said(id, type, %{}, next), owner: owner)
+      got = shown(AgentStates.get_envelope(id))
+      assert {type, stored, next, owner, got} == {type, stored, next, owner, kept}
+    end
+  end
+
+  test "a reconnect after a disconnect shows none of the earlier values", %{id: id} do
+    Process.flag(:trap_exit, true)
+    wrapper = join_wrapper(id)
+    push_ok(wrapper, said(id, "state_change", @shown))
+    :ok = close(wrapper)
+    push_ok(join_wrapper(id), said(id, "attach_rejected", %{}))
+    assert shown(snapshot_entry(id)) == %{}
+  end
+
+  test "after a refusal peers see the shown values but the context, and viewers nothing",
+       %{id: id} do
+    wrapper = join_wrapper(id)
+    asker = join_wrapper(id <> "-asker")
+    push_ok(wrapper, said(id, "state_change", Map.merge(@decided, @shown)))
+
+    row = fn ->
+      assert_reply push(asker, "directory_request", %{"version" => "0"}), :ok, %{"agents" => all}
+      all |> Enum.find(&(&1["agent_id"] == id)) |> Map.take(Map.keys(@shown))
+    end
+
+    assert row.() == Map.delete(@shown, "context_budget")
+    join_client(:viewer)
+    assert_push "snapshot", %{"agents" => %{^id => _}}
+    push_ok(wrapper, said(id, "attach_rejected", %{}))
+    assert row.() == Map.take(@shown, ~w(rate_limits model effort))
+
+    refute_push "envelope", %{"agent_id" => ^id}
+    join_client(:viewer)
+    assert_push "snapshot", %{"agents" => agents}
+    refute Map.has_key?(agents, id)
   end
 
   defp offer(marker) do

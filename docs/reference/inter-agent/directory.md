@@ -1,7 +1,7 @@
 ---
 title: Peer directory
 status: provisional
-last_updated: 2026-12-29
+last_updated: 2027-01-02
 ---
 
 # Peer directory
@@ -231,8 +231,8 @@ directory-only entries. Merge rules:
 Do not decide from the presence of `ext.context`. Project it only when
 `ext.session_capabilities.supports_context_usage == true` and
 `used_tokens`, `max_tokens`, and `used_percentage` are all numeric. If the
-capability is absent (old wrapper) or explicitly `false` (Codex), **omit the
-field** and emit neither `null` nor an inferred value
+capability is absent (old wrapper, or a rejected upload or instruction until the
+next `state_change`) or explicitly `false` (Codex), **omit the field** and emit neither `null` nor an inferred value
 ([ADR-0040](../../adr/0040-context-usage-capability.md) D1's three-state decision,
 aligned with the dashboard). Do not disclose the
 capability field itself to peers.

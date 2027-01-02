@@ -1,7 +1,7 @@
 ---
 title: Permission request contract
 status: accepted
-last_updated: 2026-12-29
+last_updated: 2027-01-02
 description: Which request an answer belongs to, truncated requests, session approval offers and the set_permission request contract.
 ---
 
@@ -225,7 +225,10 @@ serialize their exclusion: neither can pass a check and commit across the other.
 
 An `instruction_rejected` or `attach_rejected` becomes the latest envelope and
 names neither engine nor capabilities until the next `state_change`. Every
-command that needs them is refused in that time. `set_permission` is the one
+command that needs them is refused in that time; the
+[shown values](session-lifecycle.md#session-lifecycle) that the server keeps do not
+change that.
+`set_permission` is the one
 exception, so that an agent stopped by a
 [block the operator can end](permission-state.md#a-block-the-operator-can-end)
 stays recoverable: its checks then use the engine, the switch capability and the

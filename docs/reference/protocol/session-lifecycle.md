@@ -1,7 +1,7 @@
 ---
 title: Session lifecycle contract
 status: accepted
-last_updated: 2027-01-01
+last_updated: 2027-01-02
 description: Planned wrapper disconnect/reconnect cycles, session visibility semantics, resume/restore, and identity fields.
 ---
 
@@ -80,6 +80,15 @@ timeouts are wrapper opt-in, with configuration in issue #60). A deny still keep
 session alive. The server only relays instruction and approval **without interpreting their
 contents**, remaining agent-independent. Delivery is not guaranteed: relay to a disconnected
 wrapper is lost and the requester restores `ext.pending_permission` from the next join snapshot.
+
+**Shown values after a rejection**: when an `instruction_rejected` or `attach_rejected` becomes
+the latest envelope, the server also keeps the stored `ext.rate_limits`, `ext.context`,
+`ext.context_budget`, `ext.model` and `ext.effort` that it does not name, under the same
+connection and session rule ([issue #2249](https://github.com/sakuraiyuta/kaoiro/issues/2249)).
+A named key wins, also as `null`, and a `state_change` that omits a key ends it. The engine, the
+capabilities and the reported permissions are not kept, because the server decides by them: until
+the next `state_change` they are absent, and
+[commands that need them are refused](permission-requests.md#after-a-rejection-without-metadata).
 
 **Reconnect resynchronization**: After disconnect, the client simply rejoins the channel;
 `snapshot` / `task_snapshot` / `delivery_snapshot` resynchronize all projections. The three

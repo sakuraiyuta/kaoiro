@@ -101,6 +101,12 @@ defmodule KaoiroServer.AgentStates do
   # by omission; any other stored type keeps what the agent is blocked on.
   @pending_keys ~w(pending_permission pending_question)
 
+  # issue 2249: what a refusal leaves on display. Only keys that no check of the
+  # server reads: a kept engine, capability or permission key would change what
+  # a command answers after a refusal (issue 1657).
+  @refusals ~w(attach_rejected instruction_rejected)
+  @display_keys ~w(rate_limits context context_budget model effort)
+
   @wire_projection_bytes TransportLimits.snapshot_payload_budget(
                            "snapshot",
                            "agents",
@@ -645,13 +651,13 @@ defmodule KaoiroServer.AgentStates do
       existing = Map.get(agents, agent_id)
       mode_support = permission_mode_support(report, existing, owner)
 
-      carried = carried_pending(existing, report, owner)
+      carried = carried_ext(existing, report, owner)
       question_dialog = question_dialog?(report, named.capabilities, carried, existing)
 
       envelope =
         existing
         |> preserve_newer_permission_control(report)
-        |> retain_pending(carried)
+        |> retain_ext(carried)
 
       prior = if existing, do: get_in(existing.envelope, ["ext", "delivery_policy"])
 
@@ -1271,28 +1277,28 @@ defmodule KaoiroServer.AgentStates do
   # question must not erase it, or the next join snapshot hides a dialog the
   # blocked agent will never re-announce. That includes the initial
   # `permission_request` / `question_request` of the other kind (issue 1657).
-  # A key the incoming ext carries, even as an explicit null, wins.
-  defp carried_pending(_existing, %{"type" => "state_change"}, _owner), do: %{}
+  # A refusal also keeps the display keys. A key the incoming ext carries, even
+  # as an explicit null, wins.
+  defp carried_ext(_existing, %{"type" => "state_change"}, _owner), do: %{}
 
-  defp carried_pending(existing, envelope, owner) do
+  defp carried_ext(existing, envelope, owner) do
     if continues?(existing, envelope, owner) do
-      named = ext_map(envelope)
+      stored = ext_map(existing.envelope)
+      pending = stored |> Map.take(@pending_keys) |> Map.filter(fn {_, v} -> is_map(v) end)
+      shown = if envelope["type"] in @refusals, do: Map.take(stored, @display_keys), else: %{}
 
-      for {key, value} <- Map.take(ext_map(existing.envelope), @pending_keys),
-          is_map(value) and not Map.has_key?(named, key),
-          into: %{},
-          do: {key, value}
+      pending |> Map.merge(shown) |> Map.drop(Map.keys(ext_map(envelope)))
     else
       %{}
     end
   end
 
-  defp retain_pending(envelope, carried) when carried == %{}, do: envelope
+  defp retain_ext(envelope, carried) when carried == %{}, do: envelope
 
-  defp retain_pending(envelope, carried),
+  defp retain_ext(envelope, carried),
     do: Map.put(envelope, "ext", Map.merge(ext_map(envelope), carried))
 
-  # A pending request belongs to one connection and one session. The first ID
+  # A kept key belongs to one connection and one session. The first ID
   # assignment continues a session; a changed or lost ID does not.
   defp continues?(%{owner: owner, envelope: stored}, envelope, owner) do
     case {session_id(stored), session_id(envelope)} do
