@@ -449,7 +449,9 @@ compaction when possible. There are two receipt budgets, both starting at yield:
   occupancy and resumes afterwards, without restoring spent time.
 - The total budget uses the resolved Claude watchdog `inactivityMs` (default
   30 minutes). Unlike the watchdog, it counts occupied time and never renews
-  on SDK progress or notification changes. A shorter watchdog setting can
+  on SDK progress or notification changes. It also counts while that
+  notification turn waits for the operator, so an approval left open for the
+  whole budget expires the note. A shorter watchdog setting can
   therefore expire a note during one healthy long notification turn. An absent
   or invalid direct Host budget falls back to 30 minutes; it cannot disable
   the limit. The CLI retains its existing invalid-configuration rejection.
@@ -591,6 +593,13 @@ type PermissionResult =
 With `permissionMode: 'default'`, `canUseTool` is called for tools not decided
 by a rule/mode. kaoiro leaves the Promise pending, waits for client-UI approval
 or denial, and returns `behavior` = the driver for `waiting_permission`.
+
+The wait has no deadline unless `permission_timeout_ms` is set, and the
+[turn watchdog](../configuration/runner.md#behaviour-settings) does not count
+it. A wait that no turn owns, such as one of a background subagent, holds
+nothing off. Neither does a wait that was open when an interrupt was
+requested; one that opens later does. If the CLI hangs while it waits,
+terminate the agent and restore it.
 
 On a confirmed [session offer](../protocol/permission-requests.md#remembering-a-tool-approval),
 the host returns one `updatedPermissions` entry with `type: "addRules"`,
@@ -964,11 +973,11 @@ that deadline, operator approval time does not expire the binding. Each later
 resolution still requires the same origin object and a non-aborted signal;
 retirement, reset or rebinding cannot revive a call. A call refused during
 acquisition cannot gain a successful resolution from late evidence.
-The permission wait retains its independent limits: the default inactivity
-watchdog interrupts after 30 minutes, director yield may retire the call, and
-an explicit reply ticket still expires 300 seconds after handoff. A ticket
-expiration closes the approval dialog normally and reports
-`expired_reply_ticket` in the tool result, without a dedicated failure banner.
+The permission wait retains its independent limits: director yield may retire
+the call, a configured `permission_timeout_ms` denies it, and an explicit reply
+ticket still expires 300 seconds after handoff. A ticket expiration closes the
+approval dialog normally and reports `expired_reply_ticket` in the tool result,
+without a dedicated failure banner.
 `receive_held_input` shares this resolver but is automatically allowed by the
 default tool policy. The legacy native-continuations-off path
 does not use this shared acquisition deadline.

@@ -217,7 +217,9 @@ advertises `permission_switch_axes.approval` with `values: ["untrusted",
 "on-request", "never"]` (launch value and ceiling `never`) once permission
 sync is negotiated, writes the operator's selected approval into each
 `turn/start`, and routes command and file-change approval requests to the
-operator. Approvals have no deadline unless `permission_timeout_ms` is set.
+operator. Approvals have no deadline unless `permission_timeout_ms` is set,
+but the Codex turn watchdog ends an unanswered one with its turn
+([limits of the turn watchdog](runner.md#behaviour-settings)).
 Config false is equivalent to absence and does not override a persona-list
 opt-in. The variable `KAOIRO_CODEX_APPROVAL_AXIS` is no longer read: `1` no
 longer opts in, and `0` no longer masks config true. These controls apply to

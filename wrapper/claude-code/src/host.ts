@@ -182,6 +182,10 @@ interface TurnBoundWait {
   /** Decider-side id of this request, so abandoning it can invalidate the
    *  broker entry too. null when no decider stamped a pending record. */
   requestId: string | null;
+  /** An interrupt was requested while this wait was open. The engine ends
+   *  such a wait; one that hangs never does, so it must not hold off the
+   *  turn watchdog. */
+  interruptRequested?: boolean;
   abandon: () => void;
 }
 
@@ -515,6 +519,9 @@ export interface AgentHostOptions {
    * timers: only SDK output is evidence that the blocked SDK turn progressed
    * (issue #238). */
   onTurnProgress?: (info: { turnToken: string }) => void;
+  /** Invoked when a permission or question wait of this turn ended, whatever
+   * ended it. {@link AgentHost.hasOpenWait} tells whether another is open. */
+  onTurnWaitEnded?: (info: { turnToken: string }) => void;
   /** Invoked for an SDK ResultMessage, alongside (not instead of) onLog's
    *  result envelope (issue #127; extended issue #211 段階3 direction 2 for
    *  coalescing), OR for a stream-end cancellation of an accepted wrapper
@@ -2056,6 +2063,9 @@ export class AgentHost implements EngineAdapter {
   async interrupt(): Promise<void> {
     const interrupted = this.#activeTurn;
     if (interrupted !== null && interrupted.kind !== "sdk_notification") interrupted.interrupted = true;
+    for (const wait of this.#turnBoundWaits) {
+      if (wait.owner !== null && wait.owner === interrupted?.turnToken) wait.interruptRequested = true;
+    }
     const control = this.#nativeRegistry?.beginInterrupt();
     this.#pendingNative?.controller.abort();
     this.toolOrigins.retire();
@@ -2082,6 +2092,16 @@ export class AgentHost implements EngineAdapter {
   async stopTask(taskId: string): Promise<void> {
     this.#nativeRegistry?.stopTask(taskId);
     await this.#query?.stopTask(taskId);
+  }
+
+  /** Whether this exact turn waits for the operator, for the turn watchdog.
+   * A wait that an interrupt should already have ended does not count; one
+   * that opened after the request does. */
+  hasOpenWait(turnToken: string): boolean {
+    for (const wait of this.#turnBoundWaits) {
+      if (wait.owner === turnToken && !wait.interruptRequested) return true;
+    }
+    return false;
   }
 
   /** Requests an interrupt only when this exact watchdog token still owns the
@@ -3988,6 +4008,8 @@ export class AgentHost implements EngineAdapter {
         // Removal only: a wait that reached its own settlement legitimately
         // must NOT invalidate the decider request it just answered.
         this.#turnBoundWaits.delete(wait);
+        // Every way out of a wait ends in its caller's `finally`.
+        if (owner !== null) this.#options.onTurnWaitEnded?.({ turnToken: owner });
       },
     };
   }
