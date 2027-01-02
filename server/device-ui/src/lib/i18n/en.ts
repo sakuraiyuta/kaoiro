@@ -18,7 +18,6 @@ export const en = {
     logout: "Log out",
   },
   common: {
-    close: "Close",
     loading: "Loading…",
   },
 } satisfies Messages;

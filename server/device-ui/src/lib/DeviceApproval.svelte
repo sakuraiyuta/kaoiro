@@ -178,7 +178,7 @@
       <p role="status">{msg().deviceApproval.denied}</p>
     {/if}
     <div class="actions">
-      <button type="button" onclick={onClose} disabled={busy}>{msg().common.close}</button>
+      <button type="button" onclick={onClose} disabled={busy}>{msg().deviceApproval.enterAnotherCode}</button>
     </div>
   {:else}
     {@const error = view.error}
@@ -193,7 +193,7 @@
         </button>
       {/if}
       <button type="button" onclick={onClose} disabled={busy}>
-        {msg().common.close}
+        {msg().deviceApproval.backToStart}
       </button>
     </div>
   {/if}

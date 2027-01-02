@@ -32,8 +32,11 @@ export const deviceApproval = {
     + "自分が今始めたログインでなければ、拒否してください。",
   approve: "承認",
   deny: "拒否",
-  approved: "承認しました。端末は数秒で接続します。",
-  denied: "拒否しました。端末にも伝わります。",
+  approved:
+    "承認しました。端末は数秒で接続します。このタブは閉じて構いません。",
+  denied: "拒否しました。端末にも伝わります。このタブは閉じて構いません。",
+  enterAnotherCode: "別のコードを入力",
+  backToStart: "最初の画面に戻る",
   loginWith: (p: { provider: string }) => `${p.provider} でログイン`,
   enterAgain: "入力し直す",
   remainingSeconds: (p: { seconds: number }) => `${p.seconds} 秒`,

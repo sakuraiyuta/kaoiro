@@ -243,8 +243,9 @@ the server accepts the flow only for requests the proxy marks as https.
    `provider:uid`; check that it is you.
 
 Use the URL from the client. The dashboard no longer opens the approval
-dialog at `/index.html?device=1`. Closing the result returns to an empty
-code field at `/device`.
+dialog at `/index.html?device=1`. After a decision, the page says that the tab
+can be closed. **Enter another code** returns to an empty code field at
+`/device`.
 
 The approval page works with the bundled dashboard off. If the identity is
 wrong, log out on that page and select the right account at the provider.

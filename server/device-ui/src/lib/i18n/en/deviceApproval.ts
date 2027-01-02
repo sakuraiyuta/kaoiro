@@ -33,8 +33,12 @@ export const deviceApproval = {
     "Make sure it matches the code shown on the device. Deny it unless you just started this login yourself.",
   approve: "Approve",
   deny: "Deny",
-  approved: "Approved. The device connects within a few seconds.",
-  denied: "Denied. The device is told that it was denied.",
+  approved:
+    "Approved. The device connects within a few seconds. You can close this tab.",
+  denied:
+    "Denied. The device is told that it was denied. You can close this tab.",
+  enterAnotherCode: "Enter another code",
+  backToStart: "Back to the start",
   loginWith: ({ provider }) => `Log in with ${provider}`,
   enterAgain: "Enter again",
   remainingSeconds: ({ seconds }) => `${seconds} s`,

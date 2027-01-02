@@ -17,7 +17,6 @@ export const ja = {
     logout: "ログアウト",
   },
   common: {
-    close: "閉じる",
     loading: "読み込み中…",
   },
 };

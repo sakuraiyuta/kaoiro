@@ -217,6 +217,7 @@ describe("confirm", () => {
       }),
     ]);
     expect(pageText()).toContain("数秒で接続します");
+    expect(pageText()).toContain("このタブは閉じて構いません。");
   });
 
   it("a code typed loosely is looked up as typed, and the decision uses the server's normalized form", async () => {
@@ -236,14 +237,15 @@ describe("confirm", () => {
     fake.decision = () => decisionOk("denied");
     button("拒否").click();
     await vi.waitFor(() => expect(pageText()).toContain("拒否しました"));
+    expect(pageText()).toContain("このタブは閉じて構いません。");
     expect(calls("/session/device/decision")[0]!.body).toEqual({ user_code: CODE, identity, decision: "deny" });
   });
 
-  it("closing the result starts again with an empty code", async () => {
+  it("the result's button starts again with an empty code", async () => {
     await toConfirm();
     button("承認").click();
     await vi.waitFor(() => expect(pageText()).toContain("承認しました"));
-    button("閉じる").click();
+    button("別のコードを入力").click();
     await vi.waitFor(() => expect(codeInput()?.value).toBe(""));
     expect(stored()).toBeNull();
   });
@@ -285,6 +287,13 @@ describe("errors", () => {
     expect(pageText()).toContain("見つかりません");
     button("入力し直す").click();
     await vi.waitFor(() => expect(codeInput()?.value).toBe(CODE));
+  });
+
+  it("404 unknown_code: the back button starts again with an empty code", async () => {
+    await toError(UNKNOWN_CODE);
+    button("最初の画面に戻る").click();
+    await vi.waitFor(() => expect(codeInput()?.value).toBe(""));
+    expect(pageText()).not.toContain("見つかりません");
   });
 
   it("410 expired: tells the operator to log in again on the device", async () => {
@@ -352,6 +361,7 @@ describe("errors", () => {
   it("401: says the session ended and goes to OAuth the same way", async () => {
     await toError(UNAUTHORIZED);
     expect(pageText()).toContain("ログインの期限が切れました");
+    expect(button("最初の画面に戻る")).toBeTruthy();
     follow(document.querySelector<HTMLAnchorElement>("main a.provider-button")!);
     expect(stored()).toBe(CODE);
     // Back from OAuth the entry is open again with the code in place.

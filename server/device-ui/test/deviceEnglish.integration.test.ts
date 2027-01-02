@@ -1,7 +1,12 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { mount, unmount } from "svelte";
 import { expect, it, vi } from "vitest";
-import { createDeviceFake, installDeviceFetch, lookupOk } from "./deviceApprovalFake";
+import {
+  createDeviceFake,
+  decisionOk,
+  installDeviceFetch,
+  lookupOk,
+} from "./deviceApprovalFake";
 
 it("renders the approval page in the web client's preferred language", async () => {
   localStorage.setItem("kaoiro-client-ng.locale", "en");
@@ -47,6 +52,34 @@ it("renders the approval page in the web client's preferred language", async () 
     component.open({ code: null, error: null });
     await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent)
       .toBe("This server does not provide device approval."));
+  } finally {
+    await unmount(component);
+    vi.unstubAllGlobals();
+    localStorage.removeItem("kaoiro-client-ng.locale");
+  }
+});
+
+it("the English result says the tab can be closed and offers a new code", async () => {
+  localStorage.setItem("kaoiro-client-ng.locale", "en");
+  const fake = createDeviceFake({
+    lookup: () => lookupOk({ expires_in: 65 }),
+    decision: () => decisionOk("approved"),
+  });
+  installDeviceFetch(fake);
+  const { default: DevicePage } = await import("../src/DevicePage.svelte");
+  const component = mount(DevicePage, {
+    target: document.body,
+    props: { initial: { code: "BCD-FGH-JKL", error: null } },
+  });
+  try {
+    await vi.waitFor(() => expect(document.querySelector("form")).toBeTruthy());
+    document.querySelector("form")!.requestSubmit();
+    await vi.waitFor(() => expect(document.querySelector("dl.info")).toBeTruthy());
+    const buttons = () => [...document.querySelectorAll<HTMLButtonElement>("main button")];
+    buttons().find((b) => b.textContent?.trim() === "Approve")!.click();
+    await vi.waitFor(() => expect(document.querySelector('[role="status"]')?.textContent)
+      .toBe("Approved. The device connects within a few seconds. You can close this tab."));
+    expect(buttons().map((b) => b.textContent?.trim())).toContain("Enter another code");
   } finally {
     await unmount(component);
     vi.unstubAllGlobals();
