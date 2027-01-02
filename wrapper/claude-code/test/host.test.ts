@@ -4426,7 +4426,7 @@ describe("AgentHost — subagent/workflow task envelopes (issue #170)", () => {
     expect(warnings[1]).toContain("t1");
   });
 
-  it("task_updated (ADR-0019 対象外) は warn するが onTask は呼ばない", async () => {
+  it("task_updated (ADR-0019 対象外) は warn も onTask もせず、未知の task_* だけ warn する", async () => {
     const tasks: Envelope[] = [];
     const warnings: string[] = [];
     const host = new AgentHost(config, {
@@ -4441,6 +4441,7 @@ describe("AgentHost — subagent/workflow task envelopes (issue #170)", () => {
           task_id: "t1",
           patch: { status: "killed" },
         }),
+        msg({ type: "system", subtype: "task_future", task_id: "t1" }),
         taskNotification("t1"),
         result("success", { result: "" }),
       ]),
@@ -4448,8 +4449,7 @@ describe("AgentHost — subagent/workflow task envelopes (issue #170)", () => {
     });
     await host.run();
     expect(tasks).toHaveLength(2); // started, completed — task_updated skipped
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("task_updated");
+    expect(warnings).toEqual([expect.stringContaining("subtype=task_future")]);
   });
 
   it("throttle: 間隔内の task_progress は間引かれ、間隔経過後の変化ありは通る (ADR-0048 F2)", async () => {
