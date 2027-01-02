@@ -33,6 +33,7 @@ it("replays only the instructions of the operator", async () => {
     const fresh = !summary && !last.includes("tool_result");
     const bash = (command: string, extra = {}) => ({ name: "Bash", input: { command, description: "fixture", ...extra } });
     const use = fresh && last.includes("OP-NOTIFY") ? bash(waitFor("task"), { run_in_background: true })
+      : fresh && last.includes("OP-MIDDLE") ? bash(waitFor("middle"))
       : fresh && last.includes("OP-TOOL") ? bash(waitFor("tool"))
       : summary || reserved || !JSON.stringify(body.messages).includes("OP-COMPACT") ? undefined
       : searched || offered(compact) ? { name: compact, input: { reason: "probe", resume_prompt: "NOTE-2281" } }
@@ -109,10 +110,14 @@ it("replays only the instructions of the operator", async () => {
     peer(3, "PEER-YIELD", "yield");
     await check(() => expect(wire.received.some(x => x.event === "yield_claim")).toBe(true));
     await go("tool"); await ended(2);
+    instruct("OP-MIDDLE");
+    await check(() => expect(sent("log").filter(x => (x.payload.payload as any).kind === "tool_use")).toHaveLength(3));
+    wire.push("instruction", { version: "0", text: "OP-MIDTOOL", delivery_intent: "early" });
+    await check(() => expect(pushes).toHaveLength(4)); await go("middle"); await ended(1);
     instruct("OP-COMPACT"); await ended(3);
     instruct("OP-LAST"); await ended(1);
     // Each pushed input became a turn of its own, by its receipt.
-    expect({ pushes, receipts }).toEqual({ pushes: ["fold", "fold", "cut"], receipts: ["root", "root", "root"] });
+    expect({ pushes, receipts }).toEqual({ pushes: ["fold", "fold", "cut", "fold"], receipts: ["root", "root", "root", "fold"] });
 
     const projects = join(root, "config", "projects");
     const files = (await readdir(projects, { recursive: true })).filter(f => /\/[0-9a-f-]{36}\.jsonl$/.test(f));
@@ -131,14 +136,18 @@ it("replays only the instructions of the operator", async () => {
     }
     const shown = (logs: any[]) => logs.filter(log => log.payload.kind === "user").map(log => log.payload.text);
     const live = shown(sent("log").map(x => x.payload));
-    expect(live).toEqual(["OP-NOTIFY", "OP-SLOW", "OP-SLOW again", "OP-FOLD", "OP-COMPACT", "OP-LAST"]);
+    expect(live).toEqual(["OP-NOTIFY", "OP-SLOW", "OP-SLOW again", "OP-FOLD", "OP-MIDDLE", "OP-MIDTOOL", "OP-COMPACT", "OP-LAST"]);
     // A running session never echoes the launch prompt, but the operator wrote it.
-    // The header of a pushed instruction stays for now (issue #2284).
-    expect(shown(reconstructHistory(transcript, config, "s", () => "T"))
-      .map(shownText => shownText.replace(/^\[Mid-turn operator instruction\]\nfold_id: [0-9a-f]{32}\n\n/, "")))
-      .toEqual(["OP-INITIAL", ...live]);
+    const replay = reconstructHistory(transcript, config, "s", () => "T") as any[];
+    expect(shown(replay)).toEqual(["OP-INITIAL", ...live]);
+    // The row follows the tool result; its time is that of the arrival.
+    const at = (test: (payload: any) => boolean) => Date.parse(replay.find(log => test(log.payload)).ts);
+    const folded = at(x => x.text === "OP-MIDTOOL");
+    const id = replay.find(log => log.payload.kind === "tool_use" && log.payload.input.command?.includes("middle")).payload.tool_use_id;
+    expect(folded).toBeGreaterThan(at(x => x.kind === "tool_use" && x.tool_use_id === id));
+    expect(folded).toBeLessThan(at(x => x.kind === "tool_result" && x.tool_use_id === id));
   } finally {
-    await go("task"); await go("tool"); held?.();
+    await go("task"); await go("tool"); await go("middle"); held?.();
     host?.close(); await running; await wire.close(); provider.closeAllConnections();
     await new Promise<void>(resolve => provider.close(() => resolve()));
     await rm(root, { recursive: true, force: true });

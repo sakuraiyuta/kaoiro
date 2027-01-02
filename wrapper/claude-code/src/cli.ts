@@ -52,7 +52,7 @@ import {
 } from "@kaoiro/agent-common";
 import { writeRedactedStderr } from "@kaoiro/agent-common";
 import { buildKaoiroMcpServer } from "./inter_agent_sdk.js";
-import { formatClaudeFoldText } from "./fold_text.js";
+import { formatClaudeFoldText, formatOperatorFoldText } from "./fold_text.js";
 import { READ_ONLY_TOOLS } from "./read_only_tools.js";
 import { resolveNativeContinuations } from "./native_continuations_setting.js";
 import {
@@ -1154,7 +1154,7 @@ export async function runClaudeCli(
                      link?.deliveryModes()?.early === "fold" && host.canFoldLiveInput()) {
             const pushed = host.pushLiveInput({
               kind: "fold",
-              text: foldId => `[Mid-turn operator instruction]\nfold_id: ${foldId}\n\n${text}`,
+              text: foldId => formatOperatorFoldText(foldId, text),
               envelopes: [],
               conversationIds: [],
               operatorInput: true,

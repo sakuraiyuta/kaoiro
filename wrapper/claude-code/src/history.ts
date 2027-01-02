@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { sdkMessageToLogs } from "./adapter.js";
+import { parseOperatorFoldText } from "./fold_text.js";
 import { hasMachineInputMark } from "./machine_input.js";
 import {
   clipText,
@@ -85,8 +86,8 @@ export function sessionSidecarPath(
 
 /** One parsed JSONL transcript line — only the fields the mapping reads. The
  *  SDK persists each message as `{ type, message: { role, content }, ... }`
- *  plus bookkeeping lines (queue-operation / attachment / last-prompt / mode
- *  / system / ...) that are not user/assistant and are skipped. */
+ *  plus lines of other types (queue-operation / attachment / last-prompt / mode
+ *  / system / ...). Of those, only an attachment can hold something to show. */
 interface JsonlLine {
   type?: unknown;
   isMeta?: unknown;
@@ -96,6 +97,7 @@ interface JsonlLine {
   isCompactSummary?: unknown;
   timestamp?: unknown;
   message?: { role?: unknown; content?: unknown };
+  attachment?: { type?: unknown; commandMode?: unknown; prompt?: unknown };
 }
 
 /** Pulls an operator-instruction text from a user line's string content or
@@ -147,19 +149,47 @@ function isMachineInput(
     (text.startsWith("<local-command-") || hasMachineInputMark(line.uuid));
 }
 
+/** The text of an operator instruction that the CLI folded into a running turn.
+ *  It keeps such an input only as an attachment, next to notifications, peer
+ *  messages and its own reminders, so the header of the wrapper decides. The
+ *  row must carry its time, which is that of the arrival. */
+function foldedInstructionText({ attachment, timestamp }: JsonlLine): string | null {
+  if (attachment?.type !== "queued_command" || attachment.commandMode !== "prompt") return null;
+  const { prompt } = attachment;
+  if (typeof prompt !== "string" || parseOperatorFoldText(prompt) === null) return null;
+  return typeof timestamp === "string" && !Number.isNaN(Date.parse(timestamp)) ? prompt : null;
+}
+
+/** The display line of an instruction, without the header of a pushed one.
+ *  Null when `foldIds` holds that push already: each is shown once. */
+function instructionPayloads(text: string, foldIds: Set<string>): LogPayload[] {
+  const fold = parseOperatorFoldText(text);
+  if (fold !== null) {
+    if (foldIds.has(fold.foldId)) return [];
+    foldIds.add(fold.foldId);
+  }
+  const { text: clipped, truncated } = clipText(fold?.text ?? text);
+  return [truncated ? { kind: "user", text: clipped, truncated: true } : { kind: "user", text: clipped }];
+}
+
 /** Maps one parsed JSONL line to its display LogPayloads: assistant speech /
  *  tool calls and user tool_results reuse the live adapter; a user
  *  instruction adds the `user` echo (#31) the live path emits outside the
  *  adapter. Both are emitted for a user line, so a message mixing
  *  instruction text and tool_result keeps both. `toolNames` is shared across
- *  lines so a tool_result can name its tool. Non-user/assistant and meta
- *  lines map to nothing. */
+ *  lines so a tool_result can name its tool. An attachment maps to the
+ *  instruction it may hold; other and meta lines map to nothing. */
 function lineToPayloads(
   line: JsonlLine,
   toolNames: Map<string, string>,
   commandPrompts: ReadonlySet<unknown>,
+  foldIds: Set<string>,
 ): LogPayload[] {
   const type = line.type;
+  if (type === "attachment") {
+    const text = foldedInstructionText(line);
+    return text === null ? [] : instructionPayloads(text, foldIds);
+  }
   if (type !== "user" && type !== "assistant") return [];
   // Skip synthetic/meta user lines (injected reminders, command echoes) so
   // they are not surfaced as operator instructions.
@@ -169,12 +199,9 @@ function lineToPayloads(
   if (type === "user") {
     const text = userInstructionText(line.message?.content);
     if (text !== null && !isMachineInput(line, text, commandPrompts)) {
-      const { text: clipped, truncated } = clipText(text);
-      payloads.push(
-        truncated
-          ? { kind: "user", text: clipped, truncated: true }
-          : { kind: "user", text: clipped },
-      );
+      // Only after the check above: the text an operator folded may itself
+      // start like machine input.
+      payloads.push(...instructionPayloads(text, foldIds));
     }
   }
 
@@ -203,6 +230,7 @@ export function reconstructHistory(
   const envelopes: Envelope[] = [];
   const toolNames = new Map<string, string>();
   const commandPrompts = new Set<unknown>();
+  const foldIds = new Set<string>();
   for (const raw of jsonlText.split("\n")) {
     if (raw.trim() === "") continue;
     let line: JsonlLine;
@@ -211,7 +239,7 @@ export function reconstructHistory(
       line = JSON.parse(raw) as JsonlLine;
       const caveat = commandCaveatPromptId(line);
       if (caveat !== null) commandPrompts.add(caveat);
-      payloads = lineToPayloads(line, toolNames, commandPrompts);
+      payloads = lineToPayloads(line, toolNames, commandPrompts, foldIds);
     } catch {
       // One odd row must not cost the whole replay.
       continue;

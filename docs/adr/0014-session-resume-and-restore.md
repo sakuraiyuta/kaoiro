@@ -704,6 +704,10 @@ From phase-1 onward, the #22/#23 runner implementation is assumed.
     turn, but resume reconstruction does not project it into a `kind=user`
     log. Otherwise the same content as the durable IA envelope bubble would be
     displayed twice as an operator instruction.
+  - **2027-01-02 correction
+    ([#2284](https://github.com/sakuraiyuta/kaoiro/issues/2284))**: `attachment`
+    rows are not all bookkeeping. One kind holds an operator instruction folded into
+    a running turn, and the Claude Code replay shows it.
   - **2026-08-08 correction (#102)**: This addendum treating
     `InterAgentHistory` as authoritative and exempt from the cap was superseded
     by [ADR-0051](0051-history-restart-resilience.md) D3. Replay IA with ingress stamps from the wrapper-host sidecar;
