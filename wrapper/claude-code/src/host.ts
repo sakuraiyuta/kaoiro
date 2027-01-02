@@ -2617,6 +2617,8 @@ export class AgentHost implements EngineAdapter {
   }
 
   #recordTaskStart(message: SDKTaskStartedMessage): void {
+    // Only the admission path without native continuations reads the records.
+    if (this.#options.nativeContinuations) return;
     let background: boolean;
     let taskType: TaskRecord["taskType"];
     if (message.task_type === "local_bash" || message.task_type === "local_agent") {
@@ -3719,14 +3721,16 @@ export class AgentHost implements EngineAdapter {
           this.#applyTaskEvent(taskEvent);
         } else if (
           message.type === "system" &&
+          message.subtype !== "task_updated" &&
           typeof (message as { subtype?: unknown }).subtype === "string" &&
           (message as { subtype: string }).subtype.startsWith("task_")
         ) {
           // Fail-visible (こはく指示 2026-08-09): a task_* subtype
-          // sdkMessageToTask() does not recognize (task_updated, or any
-          // future addition) — or a task_notification whose status fell
-          // outside completed/failed/stopped — must not vanish silently,
-          // and must not be allowed to skew the active-task count either.
+          // sdkMessageToTask() does not recognize (any future addition;
+          // task_updated is known and has no place in the task envelope) —
+          // or a task_notification whose status fell outside
+          // completed/failed/stopped — must not vanish silently, and must
+          // not be allowed to skew the active-task count either.
           this.#warn(
             `[kaoiro] unrecognized task_* message: subtype=${(message as { subtype: string }).subtype}`,
           );

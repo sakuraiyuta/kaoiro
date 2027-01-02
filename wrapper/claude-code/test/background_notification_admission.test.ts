@@ -146,6 +146,7 @@ async function admit(scenario: {
   prompt: string;
   promptSession?: string;
   hooks?: number;
+  native?: boolean;
 }): Promise<Outcome> {
   const outcome: Outcome = { starts: [], bound: undefined, child: undefined, warnings: [] };
   let host!: AgentHost;
@@ -177,7 +178,7 @@ async function admit(scenario: {
     return Object.assign(gen(), { interrupt: async () => {} }) as unknown as Query;
   }) as unknown) as QueryFn;
   host = new AgentHost(config, {
-    onState: () => {}, queryFn,
+    onState: () => {}, queryFn, ...(scenario.native ? { nativeContinuations: true } : {}),
     onTurnStart: ({ turnToken, kind }) => outcome.starts.push({ token: turnToken, kind }),
     warn: (message) => { outcome.warnings.push(message); },
   });
@@ -502,5 +503,11 @@ describe("AgentHost — task record limit", () => {
     });
     expectRejected(outcome);
     expect(outcome.warnings.filter((line) => line.includes("task record limit reached"))).toHaveLength(1);
+  });
+
+  it("keeps no records with native continuations, which never read them (issue #2266)", async () => {
+    const frames = Array.from({ length: 65 }, (_, index) => bashStarted({ ...BASH, id: `task-${index}`, run: `run-${index}` }, true));
+    const outcome = await admit({ mode: "fold", native: true, frames, prompt: "note" });
+    expect(outcome.warnings.filter((line) => line.includes("task record limit reached"))).toEqual([]);
   });
 });
