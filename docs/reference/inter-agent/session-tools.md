@@ -2,7 +2,7 @@
 title: Inter-agent session tools
 description: Exact contract for agent-requested compaction, context threshold notices, and session reset.
 status: provisional
-last_updated: 2026-12-12
+last_updated: 2027-01-02
 related: [protocol, inter-agent-messaging]
 ---
 
@@ -87,7 +87,10 @@ is per epoch and resets at compaction or conversation reset.
   permanently.
 - **MUST**: Use the same serialized route as operator instructions,
   inter-agent messages, and `request_compact`. Drop a notice whose epoch changes
-  while queued; never carry an old-epoch notice into a new epoch.
+  while queued; never carry an old-epoch notice into a new epoch. This covers
+  both the wait for that route and the wait in the host's input queue, where
+  other input goes first. `threshold_notice` in the lifecycle log records the
+  queueing, so a notice dropped later keeps its entry.
 
 Do not show the notice continuously or reinject every turn (#158 P3, avoid
 context anxiety). Wording should state that recovery options exist and no

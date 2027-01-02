@@ -1172,6 +1172,9 @@ export class AgentHost implements EngineAdapter {
    *  or a conversation reset re-arms it and nothing else does — that is the
    *  whole dedup: one notice per epoch, never a per-turn nag (P3). */
   #contextNoticeSent = false;
+  /** Queue token of the last threshold notice, so that the end of its epoch
+   *  can take it out while it still waits behind other input (issue #2258). */
+  #contextNoticeToken = "";
   /** Settling gate for a context epoch that has just opened (phase-28 BR
    *  MF1 / MF1-R). Non-null means a compaction or reset happened and
    *  `getContextUsage()` has not yet been shown to reflect it — Track S
@@ -1822,8 +1825,9 @@ export class AgentHost implements EngineAdapter {
     this.#queue.push(turn);
     // Optimistic `sending` state (#32): raised here, where the host knows the
     // instruction was accepted, rather than waiting for an SDK message that
-    // may not land until the model's first token.
-    this.#apply({ kind: "user_send" });
+    // may not land until the model's first token. A context notice can still
+    // be taken back, so only its hand-over in #input() raises it.
+    if (turn.turnToken !== this.#contextNoticeToken) this.#apply({ kind: "user_send" });
     this.#wake();
   }
 
@@ -5211,7 +5215,9 @@ export class AgentHost implements EngineAdapter {
     };
     this.#contextGeneration += 1;
     this.#context = null;
-    // New epoch, new notice budget (phase-28 B1).
+    // New epoch, new notice budget (phase-28 B1). The old epoch's notice may
+    // still wait in the input queue.
+    this.removeQueuedInput(this.#contextNoticeToken);
     this.#contextNoticeSent = false;
     if (hadReading) this.#emitState(this.#machine.state);
     void this.#refreshContextUsage();
@@ -5358,12 +5364,19 @@ export class AgentHost implements EngineAdapter {
       // acted on. Injecting now would deliver the old epoch's warning into
       // the new one, which is exactly what the operator just fixed.
       if (this.#closed || generation !== this.#contextGeneration) return;
-      await this.send(text);
+      this.#contextNoticeToken = randomUUID();
+      await this.send(text, undefined, undefined, this.#contextNoticeToken);
       // ふじ Stage B round 1 must-fix B4 (2026-08-31): emit AFTER the
       // guards and the actual `send()`, not before queueing — see
       // #maybeFireResumeReservation's identical fix for the false-
       // positive this closes (a record with no injection delivered).
-      this.#emitSessionLifecycle("threshold_notice");
+      try {
+        this.#emitSessionLifecycle("threshold_notice");
+      } catch (err) {
+        // The notice is queued all the same. Re-arming below would queue a
+        // second one, and the token would no longer name this one.
+        writeRedactedStderr(`context threshold notice not recorded: ${String(err)}\n`);
+      }
     }).catch((err: unknown) => {
       // Closed or full queue. Re-arm rather than burning the epoch's one
       // notice on a send that never reached the model — but only while the
@@ -5714,7 +5727,8 @@ export class AgentHost implements EngineAdapter {
       }
       if (this.#queue.length > 0) {
         await this.#waitForNotificationBoundary();
-        if (this.#closed && this.#queue.length === 0) return;
+        // The wait can outlive a context notice that was alone in the queue.
+        if (this.#queue.length === 0) continue;
         if (this.#slotOpen()) continue;
         const turn = this.#pickNextRoot();
         const prepared = this.#options.prepareInput?.(turn.turnToken);

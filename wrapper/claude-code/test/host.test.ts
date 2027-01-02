@@ -10788,6 +10788,94 @@ describe("reserved resume receipt", () => {
 
 });
 
+// issue #2258: a notice that still waits when its epoch ends is not delivered.
+describe("a context notice at the end of its epoch", () => {
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); };
+  const compacted = msg({ type: "system", subtype: "compact_boundary",
+    compact_metadata: { trigger: "manual", pre_tokens: 598_041, post_tokens: 17_546 } });
+  const cleared = msg({ type: "conversation_reset", new_conversation_id: "n" });
+  type Scene = { host: AgentHost; used: number; chain: Promise<unknown>; reading?: Promise<void>;
+    say: (text: string, source?: "operator" | "peer") => Promise<void>;
+    hook: (id: string, text: string) => Promise<unknown> };
+  /** Runs one scripted turn per input and returns what the SDK was given. */
+  async function scene(turns: ((s: Scene) => AsyncGenerator<SDKMessage>)[], extra: Partial<AgentHostOptions> = {}) {
+    const given: string[] = [], s = { used: 100_000, chain: Promise.resolve() } as unknown as Scene;
+    const enqueueInjection = (task: () => Promise<void>) => {
+      const queued = s.chain.then(task);
+      s.chain = queued.catch(() => {});
+      return queued;
+    };
+    s.say = (text, source) => enqueueInjection(() => s.host.send(text, undefined, [], undefined, source && { source }));
+    s.host = new AgentHost(config, { onState: () => {}, enqueueInjection, phase2RootScheduling: () => true, ...extra,
+      queryFn: makeQueryFn(({ prompt, options }) => asQuery((async function* () {
+        s.hook = (id, text) => options.hooks!.UserPromptSubmit!.at(-1)!.hooks[0]!({ hook_event_name: "UserPromptSubmit",
+          session_id: "s", prompt_id: id, prompt: text } as never, undefined, { signal: new AbortController().signal });
+        const input = prompt[Symbol.asyncIterator]();
+        yield msg({ type: "system", subtype: "init", session_id: "s" });
+        // Like the SDK, ask for the next input while the current turn runs.
+        for (let i = 0, next = input.next(); ; i++) {
+          const turn = await Promise.race([next, settle().then(settle)]);
+          if (!turn?.value) return;
+          const text = turn.value.message.content as string;
+          given.push(/usage: \d+/.exec(text)?.[0] ?? text);
+          next = input.next();
+          await s.hook(`p${i}`, text);
+          if (turns[i]) yield* turns[i]!(s);
+        }
+      })(), async () => {}, async () => {
+        await s.reading;
+        return { totalTokens: s.used, maxTokens: 1_000_000, percentage: Math.round(s.used / 10_000) };
+      })) });
+    await s.host.run("work");
+    return given;
+  }
+  const uses = (used: number) => async function* (s: Scene) { s.used = used; yield result("success"); await settle(); };
+
+  it.each([["compaction", compacted], ["reset", cleared]].flatMap(([name, end]) =>
+    ["in the queue", "before the queue", "in the queue without a record"].map(where => [where, name, end] as const)))(
+    "waiting %s, goes with a %s; other input stays and the new epoch gives one notice", async (where, _name, end) => {
+      let free = () => {}, lose = where.endsWith("record");
+      const given = await scene([
+        async function* (s) {
+          await s.say("a", "peer"); await s.say("b", "peer");
+          if (where.startsWith("before")) s.chain = new Promise<void>(r => { free = r; });
+          yield* uses(597_127)(s);
+        },
+        uses(598_000),
+        async function* (s) {
+          void s.say("Work notice"); void s.say("c", "peer"); void s.say("d", "operator"); await settle();
+          yield end as SDKMessage; s.used = 17_000; free(); await settle();
+          yield result("success"); await settle();
+        },
+        ...[250_000, 610_000, 620_000, 630_000].map(uses),
+      ], { onSessionLifecycle: kind => {
+        if (kind === "threshold_notice" && lose) { lose = false; throw new Error("not recorded"); }
+      } });
+      expect(given).toEqual(["work", "a", "b", "d", "c", "Work notice", "usage: 610000"]);
+    });
+  it("stays when a compaction starts and fails", async () => {
+    const status = (fields: object) => msg({ type: "system", subtype: "status", status: null, ...fields });
+    expect(await scene([async function* (s) { await s.say("/compact"); yield* uses(597_127)(s); }, async function* () {
+      yield status({ status: "compacting" }); yield status({ compact_result: "failed" });
+      yield result("success"); await settle();
+    }])).toEqual(["work", "/compact", "usage: 597127"]);
+  });
+  it.each([["compaction", compacted], ["reset", cleared]])(
+    "alone behind a turn of the SDK's own, goes with a %s and leaves the input open and no sending state", async (_name, end) => {
+      let state: string | undefined;
+      expect(await scene([async function* (s) {
+        let read!: () => void;
+        s.reading = new Promise(r => { read = r; });
+        s.used = 597_127; yield result("success");
+        await s.hook("N", "native work"); read(); await settle();
+        yield end as SDKMessage; s.used = 17_000; await settle(); state = s.host.state;
+        yield result("success", { origin: { kind: "task-notification" } }); await settle();
+        void s.say("later");
+      }])).toEqual(["work", "later"]);
+      expect(state).toBe("waiting_input");
+    });
+});
+
 describe("native recovery observation", () => {
   it.each([false, true])("classifies raw pre-init launch failure (candidate=%s)", async candidate => {
     const root = mkdtempSync(join(tmpdir(), "kaoiro-claude-recovery-")); const path = join(root, "checkpoint");
