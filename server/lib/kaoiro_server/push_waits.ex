@@ -69,6 +69,13 @@ defmodule KaoiroServer.PushWaits do
        when kind in @waiting and previous in ~w(busy waiting_input),
        do: {kind, System.unique_integer([:positive, :monotonic])}
 
+  # Moving between an open approval and an open question keeps the ticket, so
+  # the device gets no second wake for the same agent (issue 2286).
+  defp transition(previous, number, kind)
+       when kind in ~w(waiting_permission waiting_question) and
+              previous in ~w(waiting_permission waiting_question),
+       do: {kind, number}
+
   defp transition(_, _, kind), do: {kind, nil}
 
   @impl true
