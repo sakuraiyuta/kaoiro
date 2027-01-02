@@ -1,7 +1,7 @@
 ---
 title: Send and wait
 status: provisional
-last_updated: 2026-12-25
+last_updated: 2027-01-02
 description: Send and wait contracts and compatibility.
 ---
 
@@ -178,7 +178,8 @@ it never grants an automatic retry. Legacy unscoped failure notices preserve
 this conservative guidance. For `api_error`, check `list_agents` first. If
 the peer is `waiting_input`, a short new inquiry about completed work is
 permitted even before the failed input is identified. Do not resend inputs
-from the failed turn. See [API error advice](errors.md#receiver-handling).
+from the failed turn. `auto_mode_unchecked` also keeps its own advice when
+the input is not identified. See [API error advice](errors.md#receiver-handling).
 
 - Default is `false`; existing fire-and-forget and next-turn injection are
   unchanged.

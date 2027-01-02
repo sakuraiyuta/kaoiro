@@ -78,6 +78,7 @@ import type {
   TaskEvent,
 } from "./adapter.js";
 import {
+  AUTO_MODE_UNCHECKED,
   cwdChangedHookToCwd,
   sdkMessageToCompactNotice,
   sdkMessageToModelFallback,
@@ -138,7 +139,7 @@ const FAILURE_REASONS = new Set([
 const FAILURE_CLASSES = new Set([
   "authentication_failed", "oauth_org_not_allowed", "account_on_hold", "verification_required", "billing_error",
   "rate_limit", "overloaded", "invalid_request", "model_not_found", "server_error", "unknown", "max_output_tokens",
-  "cloud_credential_error",
+  "cloud_credential_error", AUTO_MODE_UNCHECKED,
 ]);
 const boundedFailureField = (value: string | undefined, allowed: ReadonlySet<string>): string =>
   value === undefined ? "absent" : allowed.has(value) ? value : "unknown";
@@ -3852,7 +3853,8 @@ export class AgentHost implements EngineAdapter {
               terminalReason === "api_error" && result.error_code === "rate_limit";
             this.#completeActiveTurn(
               {
-                ...(!rateLimit && terminalReason !== undefined ? { reason: terminalReason === "blocking_limit" ? "prompt_too_long" : terminalReason } : {}),
+                ...(!rateLimit && terminalReason !== undefined ? { reason: terminalReason === "blocking_limit" ? "prompt_too_long"
+                  : result.error_code === AUTO_MODE_UNCHECKED ? AUTO_MODE_UNCHECKED : terminalReason } : {}),
                 ...(rateLimit ? { detail: "rate limit" } : result.error_detail !== undefined
                   ? { detail: result.error_detail }
                   : {}),

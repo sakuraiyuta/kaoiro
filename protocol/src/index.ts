@@ -73,9 +73,10 @@ export interface ResultPayload {
    *  prefer `error_summary` for the primary display line and treat this as
    *  the optional detail-expansion (issue #287). */
   error_detail?: string;
-  /** Machine-readable API-level error class (issue #287), e.g. the SDK's
-   *  own `authentication_failed` / `rate_limit` / ... enum. Set only when
-   *  the wrapper's underlying SDK classified the failure at that level
+  /** Machine-readable error class (issue #287), e.g. the SDK's own
+   *  `authentication_failed` / `rate_limit` / ... enum. Set only when the
+   *  wrapper's underlying SDK classified the failure at the API level, or
+   *  by the wrapper itself as `auto_mode_unchecked` (issue #2257)
    *  (distinct from `error_subtype`, which is the turn-termination
    *  subtype); absent otherwise, including on success. Wire-typed as a
    *  plain string so an SDK enum value the wrapper does not yet recognize

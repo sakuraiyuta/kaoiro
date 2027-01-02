@@ -19,6 +19,7 @@ import {
   sdkMessageToTerminalReason,
 } from "../src/adapter.js";
 import { reduceStates } from "@kaoiro/agent-common";
+import unchecked from "./fixtures/claude-cli-2.1.358-unchecked-actions.json" with { type: "json" };
 
 // The bridge only reads a few fields; build minimal shapes and cast.
 function msg(shape: unknown): SDKMessage {
@@ -706,6 +707,47 @@ describe("adapter + state machine", () => {
     const trace = reduceStates(stream.flatMap(sdkMessageToEvents));
     expect(trace).not.toContain("done");
     expect(trace).toEqual(["idle", "error", "error", "waiting_input"]);
+  });
+});
+
+describe("a turn with actions that auto mode could not check (issue #2257)", () => {
+  const notice = { is_error: true, error_subtype: "error_during_execution", error_code: "auto_mode_unchecked",
+    error_summary: "返事は最後まで終わりましたが、auto mode が確認できなかった操作は実行されていません。何が済んだかをこのエージェントに聞き、必要なら残りを改めて頼んでください。" };
+  const denied = (...values: (string | undefined)[]) => ({ permission_denials: values.map(value => (
+    { ...unchecked.repeated.permission_denials[0], ...(value === undefined ? {} : { auto_mode_unchecked: value }) })) });
+
+  it.each(["once", "several"] as const)("names the reason and stays an error (%s, recorded result)", name => {
+    const message = msg(unchecked[name]);
+    expect(sdkMessageToResult(message)).toEqual(notice);
+    expect(reduceStates([message].flatMap(sdkMessageToEvents))).toEqual(["error", "waiting_input"]);
+  });
+
+  it("keeps the reply of a turn whose repeated call ran (recorded result)", () => {
+    expect(sdkMessageToResult(msg(unchecked.repeated))).toEqual({ text: "REPLY TEXT" });
+  });
+
+  it.each([["no_verdict"], ["no_check_in_session"], ["nobody_to_ask", "no_verdict"]])("covers %s %s", (...values) => {
+    expect(sdkMessageToResult(msg({ ...unchecked.once, ...denied(...values) }))).toEqual(notice);
+  });
+
+  it.each([
+    ["an error subtype", { subtype: "error_during_execution", errors: [] }],
+    ["no error", { is_error: false }],
+    ["an API error", { terminal_reason: "api_error" }],
+    ["no terminal reason", { terminal_reason: undefined }],
+    ["an API status", { api_error_status: 529 }],
+    ["only checked refusals", denied(undefined)],
+    ["nobody to ask", denied("nobody_to_ask")],
+    ["an unknown value", denied("future_value")],
+  ])("leaves %s as it was", (_name, change) => {
+    const payload = sdkMessageToResult(msg({ ...unchecked.once, ...change }));
+    expect(payload).not.toHaveProperty("error_code");
+    expect(payload).not.toHaveProperty("error_summary");
+  });
+
+  it("lets the SDK's own error class win", () => {
+    expect(sdkMessageToResult(msg(unchecked.once), "server_error")).toMatchObject({
+      error_code: "server_error", error_summary: "API サーバでエラーが発生しました。" });
   });
 });
 

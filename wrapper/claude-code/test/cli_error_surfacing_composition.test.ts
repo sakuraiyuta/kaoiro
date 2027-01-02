@@ -25,10 +25,11 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
+import type { Envelope, InterAgentTool, WrapperConfig } from "@kaoiro/agent-common";
 import { runClaudeCli } from "../src/cli.js";
 import { AgentHost } from "../src/host.js";
 import type { AgentHostOptions } from "../src/host.js";
+import unchecked from "./fixtures/claude-cli-2.1.358-unchecked-actions.json" with { type: "json" };
 
 const config: WrapperConfig = {
   agent_id: "self.agent",
@@ -156,17 +157,24 @@ describe("Claude CLI error surfacing — production sink negative control (issue
   });
 });
 
+const UNCHECKED = { reason: "completed", errorClass: "auto_mode_unchecked", code: "auto_mode_unchecked",
+  summary: "返事は最後まで終わりましたが、auto mode が確認できなかった操作は実行されていません。何が済んだかをこのエージェントに聞き、必要なら残りを改めて頼んでください。" } as const;
+
 it.each([
+  { ...UNCHECKED, raw: unchecked.once },
+  { ...UNCHECKED, raw: unchecked.several, replied: true },
   { reason: "blocking_limit", errorClass: "invalid_request", code: "context_overflow", summary: "コンテキストの上限に達しました。" },
   { reason: "api_error", errorClass: "rate_limit", code: "rate_limit", summary: "レート制限に達しました。" },
   { reason: "api_error", errorClass: "rate_limit", code: "rate_limit",
     summary: "レート制限に達しました。", inboundNotice: true },
-] as const)("$code failure after peer input (notice=$inboundNotice)", async scenario => {
+] as const)("$code failure after peer input (notice=$inboundNotice, replied=$replied)", async scenario => {
   vi.stubEnv("KAOIRO_CLAUDE_NATIVE_CONTINUATIONS", "0");
   let linkOptions!: Record<string, any>;
   const sent: Envelope[] = [];
   const notices: Envelope[] = [];
   const prompts: string[] = [];
+  let tool!: InterAgentTool;
+  let turnToken!: string;
   const stderr = captureWrites(process.stderr);
   const queryFn: QueryFn = ((args: { prompt: AsyncIterable<SDKUserMessage>; options: any }) => {
     async function* gen(): AsyncGenerator<SDKMessage, void> {
@@ -176,6 +184,13 @@ it.each([
       await args.options.hooks.UserPromptSubmit.at(-1).hooks[0]({ hook_event_name: "UserPromptSubmit",
         session_id: "s", prompt_id: "p", prompt: root.message.content as string }, undefined, { signal: new AbortController().signal });
       yield { type: "system", subtype: "init", session_id: "s" } as SDKMessage;
+      if ("replied" in scenario) await tool.invoke({ to: "peer", conversation_id: "c1", kind: "response", body: "reply" },
+        { origin: { token: turnToken } });
+      if ("raw" in scenario) {
+        yield { type: "assistant", message: { content: [{ type: "text", text: "REPLY TEXT" }] } } as unknown as SDKMessage;
+        yield { ...scenario.raw, result_index: 0, session_id: "s" } as unknown as SDKMessage;
+        return;
+      }
       yield { type: "assistant", message: { content: [] }, error: scenario.errorClass } as unknown as SDKMessage;
       yield { type: "result", subtype: "success", is_error: true, result_index: 0, session_id: "s",
         terminal_reason: scenario.reason, result: "private content" } as SDKMessage;
@@ -194,7 +209,9 @@ it.each([
         acknowledgeInterAgentDelivery: () => {}, retireInterAgentDeliveries: () => true,
         flushInterAgentRetirements: async () => {}, reportDisconnectIntent: async () => true } as never;
     },
-    createHost: (cfg, options) => { host = new AgentHost(cfg, { ...options, queryFn }); host.probeRateLimits = async () => {}; return host; },
+    buildMcpServer: interAgent => { tool = interAgent; return {} as never; },
+    createHost: (cfg, options) => { host = new AgentHost(cfg, { ...options, queryFn,
+      onTurnStart: turn => { turnToken = turn.turnToken; options.onTurnStart?.(turn); } }); host.probeRateLimits = async () => {}; return host; },
   });
   try {
     await vi.waitFor(() => expect(host).toBeDefined());
@@ -213,6 +230,8 @@ it.each([
       expect(prompts).toHaveLength(1);
       expect(prompts[0]).toContain("peer-error(rate_limit)");
       expect(notices).toEqual([]);
+    } else if ("replied" in scenario) {
+      expect(notices.map(e => e.payload)).toEqual([expect.objectContaining({ kind: "response", body: "reply" })]);
     } else {
       await vi.waitFor(() => expect(notices).toContainEqual(expect.objectContaining({
         payload: expect.objectContaining({ conversation_id: "c1", error: expect.objectContaining({ code: scenario.code }) }),
@@ -225,5 +244,14 @@ it.each([
       expect(notice.payload.error).not.toHaveProperty("reset_delay_seconds");
     }
     expect(JSON.stringify(stderr.calls)).not.toContain("private content");
+    if ("raw" in scenario) {
+      if (!("replied" in scenario)) expect(notices.map(e => e.payload.error)).toEqual([{ code: scenario.code,
+        message: "the peer's turn ran to its end, but auto mode could not check some of its tool calls, so those calls did not run" }]);
+      const states = sent.filter(e => e.type === "state_change").map(e => e.state);
+      expect(states).toContain("error");
+      expect(states).not.toContain("done");
+      const shown = JSON.stringify([notices, sent.filter(e => e.type === "result")]);
+      for (const text of ["REPLY TEXT", "COMMAND TEXT", "Bash"]) expect(shown).not.toContain(text);
+    }
   } finally { host?.close(); await running; stderr.restore(); vi.unstubAllEnvs(); }
 }, 10_000);

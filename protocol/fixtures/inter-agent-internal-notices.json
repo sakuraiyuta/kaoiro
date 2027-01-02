@@ -16,6 +16,11 @@
   },
   {
     "notice_type": "turn_failure",
+    "code": "auto_mode_unchecked",
+    "message": "the peer's turn ran to its end, but auto mode could not check some of its tool calls, so those calls did not run"
+  },
+  {
+    "notice_type": "turn_failure",
     "code": "timeout",
     "message": "the peer's turn timed out"
   },

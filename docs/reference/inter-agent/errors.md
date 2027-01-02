@@ -2,7 +2,7 @@
 title: Inter-agent error notices
 description: Error notices, their sources, stale-turn resynchronization, and server-synthesized reachability rules.
 status: provisional
-last_updated: 2026-12-25
+last_updated: 2027-01-02
 related: [protocol, inter-agent-messaging]
 ---
 
@@ -62,6 +62,7 @@ a received unknown code retains its value and receives generic guidance.
 | `rate_limit` | usage or quota exceeded | Immediate retry is futile; wait or escalate. |
 | `context_overflow` | context length exceeded | Retry with the same content is futile; summarize/split or escalate. |
 | `api_error` | engine/API error or classification fallback | May be temporary, not proof of a broken session. Do not resend the failed input: work may already have run. Check `list_agents`. If the peer is `waiting_input`, ask briefly what was completed. If that inquiry fails, tell the operator. Do not request a reset based on this notice alone. |
+| `auto_mode_unchecked` | Claude Code only: the turn ran to its end, but auto mode could not check some tool calls, so those did not run ([issue #2257](https://github.com/sakuraiyuta/kaoiro/issues/2257)) | Do not resend the input. Ask what completed and what did not run. Do not reset the session based on this notice. |
 | `receipt_unknown` | the input was written and the peer may already have read it | Do not send this input again. |
 | `timeout` | peer processing timed out (Antigravity: a tool step past the `antigravity.tool_timeout_ms` deadline, when configured, ended the turn with `error_detail: tool_timeout`, [antigravity tools and permissions](../engines/antigravity-tools-permissions.md#tool-children-prompts-disabled-absolute-tool-deadline-issue-350)) | Wait, then retry. |
 | `permission_gate_blocked` | peer reached the permission dispatch deadline before an execution started | Ask the operator to reapply the same permission values (allocating a new revision), then resend. Never retry automatically. |
@@ -152,7 +153,9 @@ classifies the observed `api_error`/assistant `rate_limit` success-subtype
 failure as `rate_limit` without inventing a reset time. A different cause with
 the same fields is indistinguishable; `rapid_refill_breaker` and SDK 0.3.284
 remain unmeasured, and the reset-bearing control applies to Antigravity, not
-Claude. Engine reason/detail strings are used **only for internal
+Claude. A Claude turn that completed with unchecked actions is classified as
+`auto_mode_unchecked` ([how it is recognized](../engines/claude-events.md#state-derivation-mapping)).
+Engine reason/detail strings are used **only for internal
 classification**. Always use a fixed code-specific template for
 `error.message` and `body`, never exposing raw exception text to a peer LLM;
 the template also guarantees the required secret masking.
@@ -274,8 +277,8 @@ notice the sender sees.
 
 ### Receiver handling
 
-- For `api_error`, the receiving wrapper adds the fixed advice above as
-  local `peer_error.guidance` in synchronous results and uses the same advice
+- For `api_error` and `auto_mode_unchecked`, the receiving wrapper adds the
+  fixed advice above as local `peer_error.guidance` in synchronous results and uses the same advice
   in asynchronous text, including unattributed failures. Wire message/body
   and the unattributed warning stay unchanged. This is receiver advice,
   not an additional envelope field.
