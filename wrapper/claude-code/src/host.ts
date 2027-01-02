@@ -1,6 +1,7 @@
 import type { RecoveryReporter } from "@kaoiro/wrapper-core";
 import type { OperatorAnswer, OperatorAnswers, ReplyBasis, DetachedReplyBasis, ReplyOrigin } from "@kaoiro/agent-common";
 import { NativeTranscriptReader, type NativeAnchor } from "./native_transcript.js";
+import { NotificationWait } from "./notification_wait.js";
 import { ContinuationRegistry } from "./continuation_registry.js";
 import { ContinuationProofs } from "./continuation_proof.js";
 import { parseContinuationBlocks, shortenNativeSummary } from "./continuation_markers.js";
@@ -982,6 +983,8 @@ export class AgentHost implements EngineAdapter {
   }>();
   readonly #nativeLeases = new Map<string, { anchor: NativeAnchor; origin: Record<string, unknown>; sources: ReadonlyArray<{ taskId: string; runId: string }>; epoch: number }>();
   readonly #notificationCandidates = new Map<string, NotificationCandidate>();
+  /** null without native continuations, where the candidates above wait. */
+  readonly #notificationWait: NotificationWait | null;
   readonly #taskRecords = new Map<string, TaskRecord>();
   #taskRecordsFullWarned = false;
   readonly #promptOwners = new Map<string, { sessionId: string; token: string; kind: "wrapper_input" | "sdk_notification"; tainted?: boolean }>();
@@ -1284,6 +1287,8 @@ export class AgentHost implements EngineAdapter {
   constructor(config: WrapperConfig, options: AgentHostOptions) {
     this.#config = config;
     this.#options = options;
+    this.#notificationWait = options.nativeContinuations
+      ? new NotificationWait(() => this.#rootLive(), () => this.#wakeTurnBoundary()) : null;
     this.#deliveryPolicy = options.deliveryPolicy ?? new DeliveryPolicyController();
     this.#queryFn = options.queryFn ?? query;
     this.#probeFn = options.probeFn ?? runClaudeProbe;
@@ -2018,6 +2023,7 @@ export class AgentHost implements EngineAdapter {
     this.toolOrigins.retire();
     if (this.#activeTurn?.kind === "sdk_notification") this.toolOrigins.retireIndependent(this.#activeTurn.turnToken);
     this.#clearNotificationCandidates();
+    this.#notificationWait?.clear();
     this.#closed = true;
     this.#options.answerSlot?.close();
     this.#wakeReceiptWaiters();
@@ -2235,6 +2241,7 @@ export class AgentHost implements EngineAdapter {
 
   #openInterval(known: string | null = this.#sessionId): void {
     this.#nativeRegistry?.tick(true);
+    this.#notificationWait?.sync();
     this.#intervalSession = known;
   }
 
@@ -2302,6 +2309,7 @@ export class AgentHost implements EngineAdapter {
     this.#resumePendingRootClock();
     this.#intervalAmbiguous = false;
     for (const candidate of this.#notificationCandidates.values()) this.#armNotificationCandidate(candidate);
+    this.#notificationWait?.sync();
     this.#wakeTurnBoundary();
   }
 
@@ -2322,6 +2330,7 @@ export class AgentHost implements EngineAdapter {
     // The terminal owner remains unresolved, but its send authority must end now.
     this.toolOrigins.freeze();
     this.#clearNotificationCandidates();
+    this.#notificationWait?.clear();
     this.#startupProbeAbort.abort();
     if (this.#gcTimer !== null) {
       clearInterval(this.#gcTimer);
@@ -2743,6 +2752,13 @@ export class AgentHost implements EngineAdapter {
     }, 10_000);
   }
 
+  /** The native registry already tells a background run from a foreground one. */
+  #waitForNotification(message: SDKMessage): void {
+    if (!this.#notificationWait || message.type !== "system" || message.subtype !== "task_notification") return;
+    const run = this.#nativeRegistry?.source(message.task_id);
+    if (run?.background && run.runId === message.run_id) this.#notificationWait.completed(run.taskId, run.runId);
+  }
+
   #clearNotificationCandidates(): void {
     for (const candidate of this.#notificationCandidates.values()) if (candidate.timeout) clearTimeout(candidate.timeout);
     this.#notificationCandidates.clear();
@@ -2841,6 +2857,19 @@ export class AgentHost implements EngineAdapter {
     }
     return true;
   }
+
+  async #admitHook(input: HookInput, signal: AbortSignal): Promise<void> {
+    const wait = this.#notificationWait, session = this.#sessionId;
+    const settle = input.hook_event_name === "UserPromptSubmit" && !input.agent_id ? wait?.arrived(input.prompt, signal) : undefined;
+    await this.#observeNativeHook(input);
+    // The CLI has already ended an aborted prompt, and a prompt of a replaced
+    // session: no result would close the interval it opens here.
+    if (wait && (signal.aborted || (this.#sessionId !== session && this.#sessionId !== input.session_id))) return;
+    this.#admitPrompt(input);
+    settle?.();
+  }
+
+  #rootLive(): boolean { return this.#activeTurn !== null || this.#foreignOccupancy !== null; }
 
   #admitPrompt(input: HookInput): void {
     if (input.hook_event_name !== "UserPromptSubmit" || !input.prompt_id || input.agent_id || this.#closed ||
@@ -3459,7 +3488,7 @@ export class AgentHost implements EngineAdapter {
         ...userHooks,
         UserPromptSubmit: [
           ...(userHooks.UserPromptSubmit ?? []),
-          { hooks: [async (input) => { if (!await this.#admitResume(input)) { await this.#observeNativeHook(input); this.#admitPrompt(input); } return {}; }] },
+          { hooks: [async (input, _toolUseId, { signal }) => { if (!await this.#admitResume(input)) await this.#admitHook(input, signal); return {}; }] },
         ],
         PreToolUse: [
           ...(userHooks.PreToolUse ?? []),
@@ -3659,6 +3688,7 @@ export class AgentHost implements EngineAdapter {
               if (this.#admissionFailStopped) continue;
             }
             this.#clearNotificationCandidates();
+            this.#notificationWait?.clear();
             this.#promptOwners.clear();
             this.#retiredPromptIds.clear();
             this.#retiredResults.length = 0;
@@ -3755,6 +3785,7 @@ export class AgentHost implements EngineAdapter {
         if (message.type === "system" && message.subtype === "task_started") this.#recordTaskStart(message);
         if (message.type === "system" && message.subtype === "task_updated") this.#recordTaskUpdate(message);
         this.#rememberNotification(message);
+        this.#waitForNotification(message);
         if (taskEvent) {
           this.#applyTaskEvent(taskEvent);
         } else if (
@@ -5867,7 +5898,7 @@ export class AgentHost implements EngineAdapter {
   #slotOpen(): boolean {
     // #input has already drained pushed writes, active turns and receipts.
     return this.#options.answerSlot?.wanted(
-      this.#foreignOccupancy !== null || this.#notificationCandidates.size > 0,
+      this.#foreignOccupancy !== null || this.#notificationPending(),
     ) === true &&
       this.#queue.every(turn => turn.inputSource === "peer") &&
       !(this.#answerLast && this.#queue.length > 0);
@@ -5963,12 +5994,16 @@ export class AgentHost implements EngineAdapter {
     }
   }
 
+  #notificationPending(): boolean {
+    return this.#notificationCandidates.size > 0 || this.#notificationWait?.waiting === true;
+  }
+
   async #waitForNotificationBoundary(): Promise<void> {
-    while (this.#notificationCandidates.size > 0 || this.#activeTurn?.kind === "sdk_notification" ||
+    while (this.#notificationPending() || this.#activeTurn?.kind === "sdk_notification" ||
         this.#foreignOccupancy !== null) {
       if (this.#closed && this.#queue.length === 0) return;
       await new Promise<void>((resolve) => {
-        if (this.#notificationCandidates.size === 0 && this.#activeTurn?.kind !== "sdk_notification" &&
+        if (!this.#notificationPending() && this.#activeTurn?.kind !== "sdk_notification" &&
             this.#foreignOccupancy === null) resolve();
         else this.#turnBoundaryNotify = resolve;
       });
@@ -6021,6 +6056,7 @@ export class AgentHost implements EngineAdapter {
     }
     this.#intervalAmbiguous = false;
     for (const candidate of this.#notificationCandidates.values()) this.#armNotificationCandidate(candidate);
+    this.#notificationWait?.sync();
     if (turn !== null) {
       this.#options.onTurnEnd?.({
         turnToken: turn.turnToken,
@@ -6068,6 +6104,7 @@ export class AgentHost implements EngineAdapter {
     }
     this.#pushedQueue.length = 0;
     this.#clearNotificationCandidates();
+    this.#notificationWait?.clear();
     this.#startupProbeAbort.abort();
     this.#abortActiveTurn(error);
     const queuedTurns = this.#queue.splice(0);

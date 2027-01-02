@@ -244,7 +244,8 @@ independent notification turn from confirmed completed input. An unknown task,
 subagent call, retired prompt ID, or unmatched result cannot borrow the newest
 wrapper turn. Notification candidates received during a live turn are retained
 until its terminal boundary; unmatched candidates release the next-input
-barrier after a bounded 10-second wait.
+barrier after a bounded 10-second wait. With native continuations the
+[wait below](#waiting-for-a-notification-turn) takes their place.
 For an Agent notification, the hook may strictly omit `<output-file>` or carry
 the exact path from its SDK `task_notification` frame. Either form requires the
 known one-use background-task candidate, matching session, task and parent tool
@@ -942,6 +943,37 @@ without input text or reply tickets. An accepted receipt remains owned by
 the existing prompt-hook path across a later off transition, even when its
 SDK pull follows the policy ack. See the
 [operator-visible boundary](../inter-agent/delivery.md#live-delivery-policy-boundary).
+
+## Waiting for a notification turn
+
+The CLI opens a turn of its own after a background task completes. An input
+handed over just before it would leave the owner of the next result unknown,
+and the host would stop. With native continuations, the host therefore holds
+the next input back from the `task_notification` of a background Bash, Agent or
+Workflow until the turn of that notification has ended, or until the
+notification has joined the running turn.
+
+The wait always ends. While no root turn is live, it lasts at most 1 second
+until the next prompt hook arrives, and at most 12 seconds in all, however many
+hooks arrive. When either time runs out, the host hands the next input over as
+if nothing were pending. An input can therefore start up to 1 second late when
+no notification turn follows, for example after `TaskStop` or an interrupt. If
+reading the transcript takes longer than the 12 seconds, the host can still
+stop as described above.
+
+The wait grants no reply right and does not change how a result finds its
+owner. A prompt hook that the CLI has aborted opens no interval when it returns
+late, because the CLI has already ended that turn. A resume note after a
+compaction keeps its [own rules](#reserved-resume-notes-after-compaction).
+
+The host does not wait for these completions, and the next input can go first:
+
+- a task that the [registry](#native-continuation-ownership) cannot classify:
+  one started after its history is full, or after native continuations became
+  unavailable
+- a task that completes again before the notification of its earlier completion
+  has started
+- an event of a running `Monitor`, which no frame announces
 
 ## Native continuation ownership
 
