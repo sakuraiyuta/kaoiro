@@ -62,7 +62,8 @@ async function defaultEffort(request: Request, model: string, cwd?: string): Pro
 
 /** What the server of the question takes over from the entry of `kaoiro`, where
  * a user filters or gates the question by its older name. Throws when Codex
- * cannot tell: the question must not appear to a user who turned it off. */
+ * cannot tell: the question must not appear to a user who turned it off. Only
+ * a field that is absent counts as not set. */
 export async function questionServerChoice(request: Request, cwd?: string): Promise<RpcObject> {
   const unread = "Could not read the Codex config for the question tool";
   const response = await request("config/read", { ...(cwd === undefined ? {} : { cwd }), includeLayers: false })
@@ -74,8 +75,10 @@ export async function questionServerChoice(request: Request, cwd?: string): Prom
   const [kaoiro, own] = ["kaoiro", QUESTION_SERVER].map(name => rpcObject(servers) ? servers[name] : undefined);
   if (!rpcObject(kaoiro) || !rpcObject(own) || typeof kaoiro.enabled !== "boolean") throw new Error(unread);
   const { enabled, enabled_tools: only = [QUESTION_TOOL], disabled_tools: not = [] } = kaoiro;
-  const [before, now] = [kaoiro, own].map(({ tools = {} }) => rpcObject(tools) ? tools[QUESTION_TOOL] ?? {} : undefined);
+  const [before, now] = [kaoiro, own].map(({ tools = {} }) =>
+    !rpcObject(tools) ? undefined : QUESTION_TOOL in tools ? tools[QUESTION_TOOL] : {});
   if (!Array.isArray(only) || !Array.isArray(not) || !rpcObject(before) || !rpcObject(now)) throw new Error(unread);
+  if ([before, now].some(({ approval_mode: mode }) => mode !== undefined && !nonempty(mode))) throw new Error(unread);
   if (!enabled || !only.includes(QUESTION_TOOL) || not.includes(QUESTION_TOOL)) return { enabled: false };
   return before.approval_mode === undefined || now.approval_mode !== undefined ? {}
     : { tools: { [QUESTION_TOOL]: { approval_mode: before.approval_mode } } };

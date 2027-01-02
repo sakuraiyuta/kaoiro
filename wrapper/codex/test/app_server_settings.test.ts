@@ -122,6 +122,8 @@ it.each([
   { config: { mcp_servers: { kaoiro__ask: { enabled: true } } } }, servers({ enabled: undefined }, {}),
   servers({ enabled_tools: ASK }, {}), servers({ disabled_tools: ASK }, {}), servers({ tools: ASK }, {}),
   servers({ tools: { [ASK]: "prompt" } }, {}), servers({}, { tools: ASK }),
+  servers({ tools: { [ASK]: null } }, {}), servers(prompt, { tools: { [ASK]: null } }),
+  servers({ tools: { [ASK]: { approval_mode: null } } }, {}), servers(prompt, { tools: { [ASK]: { approval_mode: null } } }),
 ])("does not take an answer that it cannot read for an empty one: %j", async response => {
   await expect(questionServerChoice(async () => response)).rejects.toThrow("Could not read the Codex config");
 });
