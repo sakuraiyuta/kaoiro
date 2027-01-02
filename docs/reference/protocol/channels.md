@@ -329,8 +329,11 @@ To read the [matter](../inter-agent/state-sheets.md#reading-the-matter) also
 declare `sheet_matter: "v1"` and require the echo on the first and current
 join. Then `include_matter: true` on `sheet_target` adds `matter`
 (`{title, goal}`, or null if none is open). It always belongs to the
-returned `target`. A close or move during the read gives `stale_target`.
-Without the capability the server refuses the key as `unknown_field`.
+returned `target`. If the last check finds another room or target, the
+reply is `stale_target`. A move or close after that check
+[can go unnoticed](../inter-agent/matters.md#what-agents-can-read).
+On a join with state sheets but without this capability the server returns
+`invalid_payload` with the `field` `unknown_field`.
 
 For panels also declare and require `panels: "v1"` on both the first and
 current join. Without state sheets the server returns `sheet_unavailable`.

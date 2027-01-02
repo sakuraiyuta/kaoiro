@@ -123,10 +123,12 @@ records threats and mitigations before full operation or external release
 ## Operator-authored matter text
 
 [Matter records](../reference/inter-agent/matters.md) can retain sensitive
-goals long after a room disappears. Restrict requests and both snapshot
-routes to operators and admins. Agents can
+goals long after a room disappears. In the client API, restrict requests and
+both snapshot routes to operators and admins. Separately, agents can
 [read the open matter](../reference/inter-agent/matters.md#what-agents-can-read)
 of their room. That text cannot be taken back from session or provider.
+If the rooms file cannot be read at startup, all agents count as members of
+the lobby and can read its matter.
 The `title` and `goal` filters do not cover the tool result in a logged
 conversation at debug level. Keep the volume, staging files and backups
 private. Phoenix filters title and goal parameters. The owner's

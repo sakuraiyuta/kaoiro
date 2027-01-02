@@ -84,8 +84,10 @@ comes first. The description also asks the agent to keep the text out of its
 public status line. This is guidance to the model. kaoiro does not check it.
 On such joins the description of `list_agents` points to this read.
 
-After a reconnect to a server without the capability the wrapper returns
-`matter_unavailable` and sends nothing. A matter can still be open.
+After a reconnect that loses only this capability the wrapper returns
+`matter_unavailable` and sends nothing. A matter can still be open. If state
+sheets, or panels requested in the same call, are unavailable too, the
+reason is `sheet_unavailable`.
 Codex exec and OpenCode have no `sheet_target` and cannot read the matter.
 
 The tool result with the text goes into the conversation log that operators

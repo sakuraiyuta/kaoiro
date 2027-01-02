@@ -25,9 +25,12 @@ rooms, and it cannot change a matter. Write no secrets in a title or goal.
 - Text that an agent has read stays in its session history and goes to its
   model provider. Editing or closing the matter does not take it back.
 - An agent that moves can talk about the old matter in its new room. If a
-  move finishes between the room check and the read that follows, the
-  reply can still hold the text of the room that the agent just left.
-- Nobody tells the agent about an edit, a close or a move.
+  move finishes between the last room check and the read that follows, the
+  reply can still hold the text of the room that the agent just left. An
+  edit or close right after that read does not change the reply either.
+- The agent gets no notice when a matter is opened, edited or closed. The
+  [notice of a move](rooms.md#notices) does not include the matter
+  of the new room. The agent has to read again.
 - While the rooms file cannot be read at startup, all agents count as
   members of the lobby and can read its matter.
 
