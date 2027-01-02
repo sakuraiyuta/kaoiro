@@ -90,6 +90,19 @@ async function pendingApproval(f: ReturnType<typeof fixture>, approval: "on-requ
 }
 
 describe("CodexHost app-server approvals", () => {
+  it("does not take a turn that is over for a live one, though it still has its token", async () => {
+    let token: string | null = null;
+    const f = fixture({ overrides: { onTurnEnd: () => {
+      token = f.host.activeInterAgentTurnToken();
+      f.host.setPendingQuestion({ request_id: "late", questions: [], ts: "" });
+    } } });
+    await f.host.send("go", undefined, [], "tok");
+    await vi.waitFor(() => expect(f.turns()).toHaveLength(1));
+    f.send({ method: "turn/completed", params: { threadId: "thread", turn: { id: "turn-1", status: "completed" } } });
+    await vi.waitFor(() => expect(f.lastExt()?.pending_question).toBeDefined());
+    expect([token, f.states.at(-1)?.state]).toEqual(["tok", "waiting_input"]);
+  });
+
   it("shows the request in the single slot and writes the operator's accept", async () => {
     const f = fixture();
     await pendingApproval(f);

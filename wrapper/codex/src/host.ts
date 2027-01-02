@@ -1258,10 +1258,13 @@ export class CodexHost implements EngineAdapter {
 
   /** A request can overtake the start of the tool that asks for it. The first
    * open one then stands for that start, so that an answer before any further
-   * event returns to the tool. Nothing else about requests moves `#machine`. */
+   * event returns to the tool. Nothing else about requests moves `#machine`.
+   * A turn from the queue still has the state that the last one ended in. Its
+   * scope tells it from a turn that is over, which keeps its token for a while. */
   #noteRequest(): void {
     if (this.#pendingPermission !== null || this.#pendingQuestion !== null) return;
-    if (["idle", "sending", "thinking"].includes(this.#machine.state)) {
+    if (this.#turnScope?.signal.aborted === false ||
+        ["idle", "sending", "thinking"].includes(this.#machine.state)) {
       this.#machine = { ...this.#machine, state: "tool_running" };
     }
   }
