@@ -59,6 +59,10 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
       do: assert(caps["panel_catalog"] == "v2"),
       else: refute(Map.has_key?(caps, "panel_catalog"))
 
+    if registered? and version == "v1" and extra["sheet_matter"] == "v1",
+      do: assert(caps["sheet_matter"] == "v1"),
+      else: refute(Map.has_key?(caps, "sheet_matter"))
+
     s
   end
 
@@ -600,6 +604,93 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
 
     assert log =~ "VisibleMarker"
     refute log =~ @secret
+  end
+
+  @matter %{"sheet_matter" => "v1"}
+  @ask %{"include_matter" => true}
+
+  defp open_matter(title, goal) do
+    params = %{"room_id" => "lobby", "title" => title, "goal" => goal}
+    {:ok, %{"matter" => %{"id" => id}}} = Matters.request("open_matter", params)
+    id
+  end
+
+  test "only a join that negotiated sheet_matter can read the matter" do
+    id = open_matter("Test", "Goal")
+
+    for extra <- [%{}, %{"sheet_matter" => "v2"}, %{"sheet_matter" => true}] do
+      s = join_sheet(@id, "v1", true, "v1", extra)
+      assert error(s, @read, @ask, "invalid_payload") == %{field: "unknown_field"}
+      assert ok(s, @read) == %{"target" => id, "revision" => 0}
+      close(s)
+    end
+
+    s = join_sheet(@id, nil, true, nil, @matter)
+    error(s, @read, @ask, "sheet_unavailable")
+    close(s)
+
+    s = join_sheet(@id, "v1", true, "v1", @matter)
+    matter = %{"title" => "Test", "goal" => "Goal"}
+    assert ok(s, @read, @ask) == %{"target" => id, "revision" => 0, "matter" => matter}
+    assert %{"matter" => ^matter, "panel" => nil} = ok(s, @read, Map.merge(@ask, @include))
+
+    for params <- [%{}, %{"include_matter" => false}],
+        do: assert(ok(s, @read, params) == %{"target" => id, "revision" => 0})
+
+    assert error(s, @read, %{"include_matter" => nil}, "invalid_payload") ==
+             %{field: "include_matter"}
+
+    assert error(s, @write, Map.merge(report(), @ask), "invalid_payload") ==
+             %{field: "unknown_field"}
+  end
+
+  test "reading a matter never logs its text, but its tool result is logged at debug" do
+    old = Logger.level()
+    on_exit(fn -> Logger.configure(level: old) end)
+    Logger.configure(level: :debug)
+    {title, goal} = {"MarkedTitle", "MarkedGoal"}
+    id = open_matter(title, goal)
+    s = join_sheet(@id, "v1", true, "v1", @matter)
+
+    log =
+      capture_log(fn ->
+        assert %{"matter" => %{"title" => ^title, "goal" => ^goal}} = ok(s, @read, @ask)
+
+        ref =
+          pause(fn _ ->
+            ref = call(s, @read, @ask)
+            error(s, @read, %{}, "sheet_busy")
+            :sys.suspend(Matters)
+            ref
+          end)
+
+        try do
+          assert_reply ref, :error, %{reason: "sheet_unavailable"}, TestTimeouts.store_step()
+        after
+          :sys.resume(Matters)
+        end
+
+        {:ok, _} = Matters.request("close_matter", %{"matter_id" => id})
+        assert %{"matter" => nil} = ok(s, @read, @ask)
+      end)
+
+    assert log =~ "include_matter"
+    refute log =~ title
+    refute log =~ goal
+
+    # The same scan finds the text where it does go into the log.
+    result = %{
+      "kind" => "tool_result",
+      "text" => Jason.encode!(%{"title" => title, "goal" => goal})
+    }
+
+    log =
+      capture_log(fn ->
+        push(s, "envelope", %{"version" => "0", "type" => "log", "payload" => result})
+        ok(s, @read)
+      end)
+
+    assert log =~ title and log =~ goal
   end
 
   test "owner lost between lookup and send has not received the report" do

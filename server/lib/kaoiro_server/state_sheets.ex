@@ -135,6 +135,12 @@ defmodule KaoiroServer.StateSheets do
     {id, room, rooms} = authorize(binding, :infinity)
     key = lookup(state, {:room, room})
 
+    {matter?, command} =
+      case command do
+        {:with_matter, inner} -> {true, inner}
+        other -> {false, other}
+      end
+
     case command do
       {kind, input} when kind in [:report, :panel] ->
         with {:ok, rows} <- load(state, key, kind) do
@@ -167,12 +173,12 @@ defmodule KaoiroServer.StateSheets do
 
               panels(state, key, fn panels ->
                 result = panel_view(panels, id, view, room, catalog)
-                recheck(state, binding, key, fn _, _ -> :ok end)
+                result = Map.merge(result, confirm(state, binding, key, matter?))
                 {:ok, own(mode, rows, id, result)}
               end)
 
             mode ->
-              recheck(state, binding, key, fn _, _ -> :ok end)
+              view = Map.merge(view, confirm(state, binding, key, matter?))
               {:ok, own(mode, rows, id, view)}
           end
         end
@@ -323,15 +329,34 @@ defmodule KaoiroServer.StateSheets do
       {:error, :sheet_unavailable}
   end
 
-  defp recheck(state, binding, {room, _} = key, verify) do
+  defp confirm(state, binding, key, false) do
+    :ok = recheck(state, binding, key, fn _, _ -> :ok end)
+    %{}
+  end
+
+  defp confirm(state, binding, key, true),
+    do: %{matter: recheck(state, binding, key, fn _, _ -> :ok end, &matter/2)}
+
+  # Takes the place of the last lookup, so the text comes with the target that is compared.
+  defp matter(state, room) do
+    case Matters.sheet_matter(room, state.matters) do
+      {:ok, key, matter} -> {key, matter}
+      {:error, _} -> refuse(:sheet_unavailable)
+    end
+  end
+
+  defp target_only(state, room), do: {lookup(state, {:room, room}), :ok}
+
+  defp recheck(state, binding, {room, _} = key, verify, last \\ &target_only/2) do
     deadline = System.monotonic_time(:millisecond) + 500
     {_, current, rooms} = authorize(binding, deadline)
     if current != room, do: refuse(:stale_target)
     checked(deadline, fn -> verify.(rooms, deadline) end)
 
     checked(deadline, fn ->
-      if lookup(state, {:room, room}) != key, do: refuse(:stale_target)
-      :ok
+      {found, value} = last.(state, room)
+      if found != key, do: refuse(:stale_target)
+      value
     end)
   end
 
