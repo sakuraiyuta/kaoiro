@@ -66,6 +66,18 @@ it("stays open when it was asked outside a turn, where other tools are void", as
   });
 });
 
+it("shows no step when the host closes with it open", async () => {
+  await withCli(async (host, envelopes) => {
+    void host.send("question:own").catch(() => {});
+    await until(() => expect(host.state).toBe("waiting_question"));
+    const before = states(envelopes).length;
+    host.close();
+    await host.closed;
+    // What a turn without a question sends when the host closes.
+    expect(states(envelopes).slice(before).map((e) => e.state)).toEqual(["error", "waiting_input"]);
+  });
+});
+
 it.each(["hold-permission", "question:own"])(
   "a turn cancelled during %s leaves no tool state and no running watchdog", async (text) => {
     await withCli(async (host, envelopes, root) => {

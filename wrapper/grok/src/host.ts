@@ -1118,15 +1118,15 @@ export class GrokHost implements EngineAdapter {
         : (interrupted || operatorRefusal) && !this.#closing
           ? { reason: "interrupted" }
           : undefined;
-      this.#options.onTurnEnd?.({
+      const ended = {
         turnToken: turn.token,
         conversationIds: turn.conversations,
         ...(endError === undefined ? {} : { error: endError }),
         settled: this.#closing
           ? { authoritative: false, why: "the wrapper is shutting down" }
           : settled,
-      });
-      this.#signal = undefined;
+      };
+      try { this.#options.onTurnEnd?.(ended); } finally { this.#signal = undefined; }
       if (!this.#closing) this.#state("waiting_input", peerResult);
       const generation = this.#current;
       if (!this.#closing && generation) void this.#refreshRateLimits(generation);
@@ -1801,14 +1801,16 @@ export class GrokHost implements EngineAdapter {
       this.#flushAssistantLog();
     }
     this.#pendingQuestion = pending;
+    // The host's close and a turn's end close the questions one by one. None of
+    // these steps shows; #execute sends the last state of a turn.
+    if (this.#closing || (!this.#active && this.#signal)) return;
     if (pending) {
       clearTimeout(this.#timer);
       this.#event({ kind: "question_request" });
     } else if (this.#active) {
       this.#event({ kind: "question_resolved" });
       this.#progress();
-    } else if (!this.#closing && !this.#signal) {
-      // Outside a turn nothing else reports it; a turn's end does (#execute).
+    } else {
       this.#state(this.state === "waiting_question" ? "waiting_input" : this.state);
     }
   }

@@ -315,9 +315,11 @@ most 300 s; Grok and Muse session-reset approvals keep their own cap. Questions
 to the operator also have no deadline of their own. Codex wants a limit for the
 [tool call that asks](../engines/codex-app-server-session.md#the-question-tool):
 kaoiro sets seven days. In Grok, Muse and Antigravity a question closes, without an
-answer, when the engine gives up on its call: measured after 300 s in Muse Code 1.5.5,
-about 300 s in Grok Build 2.0.21 and 180 s in Antigravity 1.6.7; Grok Build 1.0.52
-documents 6,000 s ([issue #2311](https://github.com/sakuraiyuta/kaoiro/issues/2311)).
+answer, when the engine gives up on its call, by ending the request or by cancelling it.
+
+How long they wait for a call was measured: 300 s in Muse Code 1.5.5, about 300 s in
+Grok Build 2.0.21 and 180 s in Antigravity 1.6.7. Grok Build 1.0.52 documents 6,000 s
+([issue #2311](https://github.com/sakuraiyuta/kaoiro/issues/2311)).
 
 `antigravity.tool_timeout_ms` is the absolute bound on one Antigravity tool
 step. Without it, no step ends for its length alone, and the inactivity

@@ -335,6 +335,8 @@ describe("a question and its call (issue #2299)", () => {
     await vi.waitFor(() => expect(states(envelopes()).some(shown)).toBe(true), { timeout: 5_000 });
     return shown(states(envelopes()).find(shown))!;
   };
+  const open = ({ envelopes }: Context, count: number) => vi.waitFor(() => expect(envelopes()
+    .filter((e) => /^(permission|question)_request$/.test(e.type))).toHaveLength(count), { timeout: 5_000 });
   const gone = ({ envelopes }: Context) => vi.waitFor(() => expect(states(envelopes()).slice(-1)
     .map((e) => [e.state, shown(e)])).toEqual([["waiting_input", undefined]]), { timeout: 5_000 });
 
@@ -357,14 +359,18 @@ describe("a question and its call (issue #2299)", () => {
     });
   });
 
-  it("reports no state when the host closes with it open", async () => {
+  it("shows no step when the host closes with one open outside and one in a turn", async () => {
     await withCli({}, async (context) => {
       await context.host.send("question:late");
       await asked(context);
+      void context.host.send("question:own").catch(() => {});
+      await open(context, 2);
       const before = states(context.envelopes()).length;
       context.host.close();
       await context.host.closed;
-      expect(states(context.envelopes()).slice(before)).toEqual([]);
+      // What a turn without a question sends when the host closes.
+      expect(states(context.envelopes()).slice(before).map((e) => e.state))
+        .toEqual(["error", "waiting_input"]);
     });
   });
 
@@ -379,19 +385,22 @@ describe("a question and its call (issue #2299)", () => {
       } as unknown as Envelope);
       await vi.waitFor(() => expect(context.results()).toHaveLength(2), { timeout: 5_000 });
       const all = states(context.envelopes());
-      const [first] = after(context.envelopes());
-      expect(shown(all[all.indexOf(first!) - 1])).toBe(id);
-      expect([first!.state, first!.ext.turn_origin, shown(first)])
-        .toEqual(["waiting_input", "peer", undefined]);
+      const ends = after(context.envelopes());
+      expect(shown(all[all.indexOf(ends[0]!) - 1])).toBe(id);
+      expect(ends.map((e) => [e.state, e.ext.turn_origin, shown(e)]))
+        .toEqual([["waiting_input", "peer", undefined]]);
     });
   });
 
-  it.each(["permission", "question:own"])(
-    "a turn cancelled during %s leaves no tool state and no running watchdog", async (text) => {
+  it.each(["permission", "question:own", "question:late question:own"])(
+    "a turn cancelled during %s leaves one state and no running watchdog", async (text) => {
       await withCli({ answer: "none", config: { turn_watchdog_inactivity_ms: 1_000 } },
-        async ({ host, envelopes }) => {
-          const turn = host.send(text);
-          await vi.waitFor(() => expect(host.state).toMatch(/^waiting_[pq]/), { timeout: 5_000 });
+        async (context) => {
+          const { host, envelopes } = context;
+          const [last, before] = text.split(" ").reverse();
+          if (before) await host.send(before).then(() => open(context, 1));
+          const turn = host.send(last!);
+          await open(context, before ? 2 : 1);
           await host.interrupt();
           await turn;
           await settle(1_400);

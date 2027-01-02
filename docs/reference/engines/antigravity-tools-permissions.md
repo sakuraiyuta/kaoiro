@@ -496,8 +496,10 @@ healthy work with the turn.
   The aborted request aborts the handler's signal, so a question, an approval
   or a `send_to_agent` reply wait closes at the cut, and at the latest when
   the turn's window closes.
-  `notifications/cancelled` arrives as a separate stateless request. By
-  itself it closes the call's question and does not abort the held call.
+  `notifications/cancelled` arrives as a separate stateless request and
+  does not by itself abort the held call. It closes the call's question if
+  its request ID names exactly one call in flight on this tool host; with
+  none or several, nothing closes.
 - **Session reset.** A reset reserved through `request_session_reset` is
   bound to the turn whose window was open; it is carried out only when that
   turn ends with a prompt response from `agy` and no interrupt, and any

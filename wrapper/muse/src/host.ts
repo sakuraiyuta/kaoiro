@@ -963,7 +963,7 @@ export class MuseHost implements EngineAdapter {
 
   setPendingQuestion(pending: PendingQuestionExt | null): void {
     this.#pendingQuestion = pending;
-    if (!this.#active) return;
+    if (!this.#active || this.#closing) return;
     if (pending) {
       this.#active.questionOpened = true;
       clearTimeout(this.#timer);
