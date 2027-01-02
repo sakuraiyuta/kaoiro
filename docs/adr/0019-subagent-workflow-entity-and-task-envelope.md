@@ -81,3 +81,13 @@ This raised the concern that if an intermediate state such as `status: killed` i
 - If `task_updated` is incorporated in the future, revise this ADR or create a new ADR first (do not silently reinterpret it as equivalent to `task_progress`/`task_notification`).
 
 **Origin**: kaoiro issue #170 implementation session (ao, 2026-08-09).
+
+## Addendum (issue #2266, 2027-01-02): `task_updated` Is No Longer Logged
+
+This replaces one statement of the addendum above: that `AgentHost` leaves `task_updated` in the log as an unknown subtype. The host knows this subtype, and since notification admission it reads `patch.is_backgrounded` and the identifiers that match the message to its task. The warning therefore named no problem, and it appeared on ordinary sessions. Any other unknown `task_*` subtype, and an unknown `task_notification` status, are still logged.
+
+The rest of that decision stands: `task_updated` does not become a task envelope, and it takes no part in the concurrent-task count. Where [ADR-0047](0047-task-envelope-schema.md) calls `task_updated` an unknown subtype, it means the scope of the task envelope, not what the host logs.
+
+**Lost:** the log no longer shows when or how often `task_updated` arrived.
+
+**Origin**: kaoiro issue #2266 (hisui, 2027-01-02).

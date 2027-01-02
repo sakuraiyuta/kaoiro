@@ -195,9 +195,11 @@ whose existence was found by SDK observation, but they are not wired to the
 `task` envelope (rationale and source: [ADR-0047](../../adr/0047-task-envelope-schema.md)
 addendum). `task_updated` is a fourth subtype whose `status` is broader than
 the coarse four-value lifecycle of [ADR-0019](../../adr/0019-subagent-workflow-entity-and-task-envelope.md)
-F3, and is outside v1 scope for the task envelope (that ADR's addendum); the
-host still logs it as an unrecognized `task_*` subtype. Only its
-`patch.is_backgrounded` is used, for notification admission.
+F3, and is outside v1 scope for the task envelope (that ADR's addenda). The
+host knows this subtype and does not warn about it; any other unknown `task_*`
+subtype is logged. Of its `patch`, only `is_backgrounded` is used, for
+notification admission; the session, task, run and tool-call IDs of the message
+are read to match it to its task.
 
 For what of these reaches the task envelope, including the `Bash` /
 `Monitor` call description, see
@@ -209,11 +211,13 @@ They are derived separately into the dedicated `task` envelope
 (server), stage 3 (dashboard overhead ring)).
 
 A background Bash, Agent or Workflow completion can resume the SDK without a
-new wrapper input. The host keeps a bounded record (64) per started
-`local_bash`, `local_agent` and `local_workflow` task, tied to its `run_id`,
-and creates a notification candidate only for a record that runs in the
-background, since a foreground Bash also emits `task_notification` without
-an autonomous continuation:
+new wrapper input. Without native continuations, the host keeps a bounded
+record (64) per started `local_bash`, `local_agent` and `local_workflow` task,
+tied to its `run_id`, and creates a notification candidate only for a record
+that runs in the background, since a foreground Bash also emits
+`task_notification` without an autonomous continuation. With native
+continuations, the default, it keeps no such record: their
+[own registry](#native-continuation-ownership) tracks the tasks.
 
 - Bash and Agent are background when `task_started.is_backgrounded` is true.
   A Bash moved to the background by its timeout starts with `false` and is
