@@ -87,6 +87,23 @@ describe("GrokInterAgentTurnCoordinator", () => {
       .toEqual(["1", "2", "3", "4", "5", "6", "7", "8"]);
   });
 
+  it("shows repeats of one server notice once in the turn text (issue #2304)", () => {
+    const h = harness();
+    const items = ["s0", "s1", "s2"].map((cid) => {
+      const entry = item("server", cid, "same notice");
+      entry.envelope.payload.turn_number = 0;
+      return entry;
+    });
+    const [batch] = h.coordinator.formBatches("server", items);
+    expect(batch!.items).toHaveLength(3);
+    expect(batch!.text).toContain(
+      "[the same notice was also sent for these conversation_ids: s1, s2]");
+    // The text the engine receives comes from prepareInput, not from formBatches.
+    const prepared = h.coordinator.prepareInput(batch!.token);
+    expect(prepared?.batch?.text).toContain(
+      "[the same notice was also sent for these conversation_ids: s1, s2]");
+  });
+
   it("accepts an oversized first message alone", () => {
     const h = harness();
     const big = item("peer", "big", "x".repeat(MAX_COALESCED_BYTES + 1));

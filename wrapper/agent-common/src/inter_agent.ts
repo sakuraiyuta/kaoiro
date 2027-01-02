@@ -3606,8 +3606,10 @@ function workStampLines(payload: Partial<InterAgentMessagePayload>, mode: Inboun
   return lines;
 }
 
-/** Formats one or more inbound envelopes from the SAME peer into the text
- *  injected for a single (possibly coalesced) SDK turn (issue #211 段階3,
+/** Formats one or more inbound envelopes from the SAME peer as one block per
+ *  envelope. A batch's SDK text comes from formatInboundTurnText(), which
+ *  shows repeated server notices once; this function is the text when no
+ *  notice repeats, and a lease recount uses it for the byte counts (issue #211 段階3,
  *  direction 2 — coalescing unit is same-peer). A single-item batch returns
  *  EXACTLY `formatInboundMessage()`'s own output, unchanged — the common,
  *  idle-wrapper case (busy-trigger flush with nothing else queued) must not
@@ -3626,17 +3628,58 @@ export function formatInboundMessages(
   if (items.length === 1) {
     return formatInboundMessage(items[0]!.envelope, { mode: items[0]!.mode });
   }
-  const preamble =
-    `[${items.length} pending inter-agent messages from the same peer, ` +
-    "in receipt order; each message includes its own conversation_id]";
   const blocks = items.map(({ envelope, mode }) =>
     formatInboundMessage(envelope, { mode }),
   );
+  return joinInboundBlocks(items.length, blocks, "");
+}
+
+type InboundItem = { envelope: Envelope; mode: InboundReplyMode };
+
+/** Joins two or more formatted blocks under one preamble. `note` is appended
+ *  inside the preamble's brackets, so an empty note keeps the plain preamble. */
+function joinInboundBlocks(
+  count: number,
+  blocks: readonly string[],
+  note: string,
+): string {
+  const preamble =
+    `[${count} pending inter-agent messages from the same peer, ` +
+    `in receipt order; each message includes its own conversation_id${note}]`;
   const first = blocks[0]!;
   const separator = first.indexOf("\n\n");
   const marker = first.slice(0, separator);
   const firstBody = first.slice(separator + 2);
   return [marker, preamble, firstBody, ...blocks.slice(1).map(block => `---\n\n${block}`)].join("\n\n");
+}
+
+/** The text one SDK turn receives for its items (issue #2304). Server notices
+ *  of one change of state share a `ts`; those whose blocks differ only in the
+ *  conversation_id show once, with the other conversation_ids in one line.
+ *  The `ts` keeps a later change of state from joining an earlier one. The
+ *  byte counts still sum each item's own block, so the limits do not move. */
+export function formatInboundTurnText(items: readonly InboundItem[]): string {
+  const groups = new Map<string, { block: string; cids: string[] }>();
+  items.forEach(({ envelope, mode }, index) => {
+    const block = formatInboundMessage(envelope, { mode });
+    const payload = envelope.payload as Partial<InterAgentMessagePayload>;
+    const cid = typeof payload.conversation_id === "string" ? payload.conversation_id : "";
+    const eligible = envelope.agent_id === "server" && (payload.turn_number ?? 0) === 0 &&
+      typeof envelope.ts === "string" && cid !== "";
+    const key = eligible ? `${envelope.ts}\n${block.split(cid).join("<conversation_id>")}` : undefined;
+    const group = key === undefined ? undefined : groups.get(key);
+    if (group !== undefined && !group.cids.includes(cid)) group.cids.push(cid);
+    else groups.set(key !== undefined && group === undefined ? key : `#${index}`, { block, cids: [cid] });
+  });
+  if (groups.size === items.length) return formatInboundMessages(items);
+  const blocks = [...groups.values()].map(({ block, cids }) => cids.length === 1
+    ? block
+    : `${block}\n\n[the same notice was also sent for these conversation_ids: ${cids.slice(1).join(", ")}]`);
+  return joinInboundBlocks(
+    items.length,
+    blocks,
+    "; a notice repeated for other conversations is shown once, followed by their conversation_ids",
+  );
 }
 
 /** What went wrong with a status line call, and what to do about it. The server

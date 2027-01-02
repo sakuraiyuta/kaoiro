@@ -4,7 +4,7 @@ import {
   canAddToCoalescedBatch,
   coalescedMessageCap,
   formatInboundMessage,
-  formatInboundMessages,
+  formatInboundTurnText,
 } from "@kaoiro/agent-common";
 import type { Envelope, InboundReplyMode } from "@kaoiro/agent-common";
 
@@ -88,7 +88,7 @@ export class GrokInterAgentTurnCoordinator {
         peer,
         items: group,
         conversationIds: conversationIdsOf(group),
-        text: formatInboundMessages(group),
+        text: formatInboundTurnText(group),
       };
       this.#batches.set(batch.token, batch);
       return batch;
@@ -119,7 +119,7 @@ export class GrokInterAgentTurnCoordinator {
       ...batch,
       items,
       conversationIds: conversationIdsOf(items),
-      text: formatInboundMessages(items),
+      text: formatInboundTurnText(items),
     };
     this.#batches.set(token, prepared);
     return { batch: prepared, removedConversationIds };

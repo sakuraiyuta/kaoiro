@@ -255,4 +255,22 @@ describe("server batch caps (issue #1005)", () => {
     expect(sizes).toEqual([1, 4, 4]);
     expect(cids).toEqual(Array.from({ length: 9 }, (_, i) => `server-${i}`));
   });
+
+  it("shows repeats of one server notice once in the turn text and splits as before (issue #2304)", () => {
+    const sizes: number[] = [];
+    const texts: string[] = [];
+    let token = 0;
+    const coordinator = new AntigravityInterAgentTurnCoordinator({
+      createTurnToken: () => `turn-${++token}`,
+      onDispatch: (batch) => { sizes.push(batch.items.length); texts.push(batch.text); },
+    });
+    coordinator.receive(serverItem(0, "busy"), "reply-owed");
+    for (let i = 1; i <= 8; i++) coordinator.receive(serverItem(i, "x".repeat(3_500)), "reply-owed");
+    drain(coordinator, "server", 2);
+    expect(sizes).toEqual([1, 4, 4]);
+    expect(texts[1]).toContain("[the same notice was also sent for these conversation_ids: server-2, server-3, server-4]");
+    // The text the engine receives comes from prepareInput, not from dispatch.
+    const prepared = coordinator.prepareInput("turn-3");
+    expect(prepared?.batch?.text).toContain("[the same notice was also sent for these conversation_ids: server-6, server-7, server-8]");
+  });
 });

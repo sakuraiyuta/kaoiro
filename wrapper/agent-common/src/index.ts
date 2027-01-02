@@ -72,6 +72,7 @@ export {
   coalescedMessageCap,
   formatInboundMessage,
   formatInboundMessages,
+  formatInboundTurnText,
   isFormattedInterAgentMessage,
 } from "./inter_agent.js";
 export type {
