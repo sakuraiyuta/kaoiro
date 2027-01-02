@@ -178,7 +178,7 @@ There is no runner or wrapper setting for it.
 | A second broker for approvals | Two brokers would fight over ADR-0022's single slot. |
 | Server-side engine knowledge instead of `values` | Keeps the server and dashboard engine-neutral only with `values`. |
 | An empty grant for `item/permissions/requestApproval` | Not measured; `-32601` fails closed (P5 measured `-32601` on a file change). |
-| Keep the watchdog running while an approval waits | The form until 2027-01-02, see Status. The engine sends nothing while it waits, so the limit could only end a legitimate wait. |
+| Keep the watchdog running while an approval waits | The form until 2027-01-02, see Status. A legitimate wait can be silent, and the watchdog cannot tell it from a hang. |
 | Map a deny to `cancel` because `availableDecisions` omits `decline` | `cancel` also interrupts the turn; `decline` was measured to be honoured. |
 
 ## Related

@@ -138,12 +138,14 @@ an owned synchronous hook, or an open question keeps the general inactivity
 limit in effect. When the last protected wait ends, a full model-wait interval
 starts.
 
-While an approval of the turn is open, no limit interrupts the turn. Its end,
-and not the response to `turn/start`, starts the limit that then applies anew.
-An interrupt closes the open approvals, so an app-server that hangs is noticed
-after it. The grace after an interrupt request never pauses. An open question
-holds nothing off: Codex cuts off the tool call that asks it, and the question
-then stays open with nobody waiting
+While an approval of the turn is open, no limit interrupts the turn. When the
+last one ends, the limit that then applies starts anew. The response to
+`turn/start` alone does not start the same limit anew. Where it switches to a
+shorter model-wait limit, that one counts from there. An interrupt closes the
+open approvals, so an app-server that hangs is noticed after it. The grace after
+an interrupt request never pauses. An open question holds nothing off: Codex
+cuts off the tool call that asks it, and the question then stays open with
+nobody waiting
 ([issue #2292](https://github.com/sakuraiyuta/kaoiro/issues/2292)).
 
 Native items are matched by thread, turn, and item ID. The watchdog
