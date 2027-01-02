@@ -300,7 +300,7 @@ export interface CodexHostOptions {
   onTurnProgress?: (info: { turnToken: string; modelWaiting: boolean }) => void;
   /** Acknowledgement or broker transition without a progress projection. */
   onTurnWaitMode?: (info: { turnToken: string; modelWaiting: boolean }) => void;
-  /** An approval of the active turn is not open any more. */
+  /** An approval or a question of the active turn is not open any more. */
   onTurnWaitEnded?: (info: { turnToken: string }) => void;
   /** Called when watchdog grace expires. The active token is deliberately not
    * settled: its outcome remains owned by supervisor recovery. */
@@ -395,7 +395,7 @@ export interface CodexHostOptions {
 
 /** Ceiling on an operator approval wait opened from inside a bridge tool
  *  call (issue #347). Below `BRIDGE_TOOL_TIMEOUT_SEC` on purpose: codex
- *  cancels the call at that point WITHOUT telling the bridge, so a wait
+ *  cancels the call at that point, which can cross the answer, so a wait
  *  that outlived it could be answered "allow" for a call the model has
  *  already seen fail. The wrapper denies first instead. The turn-scope
  *  abort (see `#turnScope`) covers the other ways a call dies; this bound
@@ -1254,19 +1254,22 @@ export class CodexHost implements EngineAdapter {
       this.#noteRequest();
     } else if (this.#pendingPermission === null) return;
     this.#pendingPermission = pending;
+    this.#requestsChanged(pending === null);
+  }
+
+  #requestsChanged(ended: boolean): void {
     this.#appServerWaitChanged?.();
-    if (pending === null && this.#activeTurnToken !== null) {
+    if (ended && this.#activeTurnToken !== null) {
       this.#options.onTurnWaitEnded?.({ turnToken: this.#activeTurnToken });
     }
     this.#emitState(this.#machine.state);
   }
 
-  /** Whether this turn waits for an approval. The broker settles those of a
-   * turn when its scope ends, so an open one is its own. A question does not
-   * count: Codex cuts off the tool call that asks it and does not say so, and
-   * the question then stays open with nobody waiting (issue #2292). */
+  /** Whether this turn waits for the operator. The brokers settle the requests
+   * of a turn when its scope ends, so an open one is its own. */
   hasOpenWait(turnToken: string): boolean {
-    return this.#activeTurnToken === turnToken && this.#pendingPermission !== null;
+    return this.#activeTurnToken === turnToken &&
+      (this.#pendingPermission !== null || this.#pendingQuestion !== null);
   }
 
   /** A request can overtake the start of the tool that asks for it. The first
@@ -1291,9 +1294,9 @@ export class CodexHost implements EngineAdapter {
       this.#noteRequest();
       this.#peerTurn = false;
     }
+    const ended = pending === null && this.#pendingQuestion !== null;
     this.#pendingQuestion = pending;
-    this.#appServerWaitChanged?.();
-    this.#emitState(this.#machine.state);
+    this.#requestsChanged(ended);
   }
 
   get historyBackend(): "app-server" { return "app-server"; }

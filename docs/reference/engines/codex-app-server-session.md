@@ -1,7 +1,7 @@
 ---
 title: "Codex app-server session and bridge"
 status: implemented
-last_updated: 2026-12-17
+last_updated: 2027-01-02
 ---
 
 # Codex app-server session and bridge
@@ -75,6 +75,34 @@ App-server thread start/resume with a bridge has a 35-second RPC deadline to
 receive the CLI's 30-second startup outcome. Other RPCs retain 25 seconds;
 an explicit transport timeout still takes precedence. The session does not
 send a turn before thread opening succeeds.
+
+### The question tool
+
+Codex takes a tool timeout only per MCP server. `ask_user_question` therefore
+comes from a second server, `kaoiro__ask`, with a limit of seven days and the
+same bridge, socket and diagnostics. Its tool is called directly and not from a
+script, where the call would return about every 31 seconds and the model would
+have to ask again
+([measurements](../../evidence/codex-app-server/question-tool-2027-01-02.md)).
+When Codex gives up on a call of either server, the bridge passes that on and
+only this call ends: its question closes, its approval is denied, its wait for
+a reply stops.
+
+`kaoiro` and `kaoiro__ask` are names that kaoiro uses. Do not give them to a
+server of your own. A hook sees the question as
+`mcp__kaoiro__ask__ask_user_question`.
+
+What the Codex config says about the question under `[mcp_servers.kaoiro]`
+still holds: `enabled`, `enabled_tools`, `disabled_tools`, and the
+`approval_mode` of the tool. The wrapper reads it once before a thread opens, so
+restart the agent after a change. If it cannot read the config, the thread does
+not open and the error says so. Use the old name for these settings: an entry
+for `kaoiro__ask` without a `command` keeps an older kaoiro from starting. In
+such an entry the `approval_mode` of the tool wins over the old name, and
+`default_tools_approval_mode` has no effect, as for `kaoiro`.
+`features.code_mode.excluded_tool_namespaces` with `mcp__kaoiro` does not hide
+the question, which is not in scripts. An administrator's list of allowed MCP
+servers has to name `kaoiro__ask` too, or only the question is missing.
 
 When the runner's `codex.internal_subagents` is omitted, thread start and
 resume carry no sub-agent override. When it is `true`, they send only

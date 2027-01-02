@@ -3,13 +3,13 @@ import { dirname } from "node:path";
 import type { ToolDescriptor, WrapperConfig, ReplyOrigin } from "@kaoiro/agent-common";
 import { AGENT_MARKER_ENV } from "@kaoiro/agent-common";
 import { selfCommand } from "@kaoiro/wrapper-core";
-import { BRIDGE_MCP_POLICY, BRIDGE_THREAD_OPEN_TIMEOUT_MS } from "./bridge_policy.js";
+import { BRIDGE_MCP_POLICY, BRIDGE_THREAD_OPEN_TIMEOUT_MS, QUESTION_MCP_POLICY, QUESTION_SERVER, QUESTION_TOOL } from "./bridge_policy.js";
 import { ToolHost } from "./toolhost.js";
 import {
   AppServerTransport, type AppServerApprovalOptions, type AppServerForeignTurn, type AppServerSteerAttempt, type AppServerSteerRequest,
   type AppServerThreadOptions, type AppServerTurn, type AppServerTurnInput,
 } from "./app_server_transport.js";
-import type { AppServerRpcOptions } from "./app_server_rpc.js";
+import type { AppServerRpcOptions, RpcObject } from "./app_server_rpc.js";
 import { projectAppServerTurn, type AppServerProjectedTurn } from "./app_server_projection.js";
 import type { AppServerHistory } from "./app_server_history.js";
 import type { AppServerContextEvent } from "./app_server_context.js";
@@ -91,6 +91,20 @@ export class AppServerSession {
       "bridge",
     ];
     const internalSubagents = options.internalSubagents;
+    const asks = options.tools?.some(tool => tool.name === QUESTION_TOOL) ?? false;
+    const bridge = (policy: object, role: "0" | "1") => ({
+      command,
+      args,
+      env: {
+        KAOIRO_BRIDGE_SOCKET: host?.socketPath,
+        // Said to both, because Codex adds the env of a user's entry.
+        KAOIRO_BRIDGE_ASKS: role,
+        ...(options.bridgeStderrPath === undefined ? {} : {
+          KAOIRO_BRIDGE_STDERR_PATH: options.bridgeStderrPath,
+        }),
+      },
+      ...policy,
+    });
     this.#threadOptions = {
       ...options.thread,
       config: {
@@ -112,23 +126,17 @@ export class AppServerSession {
         } },
         ...(host === null || command === undefined ? {} : {
           mcp_servers: {
-            kaoiro: {
-              command,
-              args,
-              env: {
-                KAOIRO_BRIDGE_SOCKET: host.socketPath,
-                ...(options.bridgeStderrPath === undefined ? {} : {
-                  KAOIRO_BRIDGE_STDERR_PATH: options.bridgeStderrPath,
-                }),
-              },
-              ...BRIDGE_MCP_POLICY,
-            },
+            kaoiro: bridge(BRIDGE_MCP_POLICY, "0"),
+            ...(asks ? { [QUESTION_SERVER]: bridge(QUESTION_MCP_POLICY, "1") } : {}),
           },
         }),
       },
     };
     this.#transport = new AppServerTransport({
       ...options.transport,
+      // A user's entry that only filters tools has no command. Codex completes it
+      // from the thread, but `config/read` sees the process and would refuse it.
+      ...(asks ? { config: ["kaoiro", QUESTION_SERVER].map(name => `mcp_servers.${name}.command=${JSON.stringify(command)}`) } : {}),
       ...(options.internalSubagents !== false && options.onChildTask
         ? { onChildTask: task => { if (!this.#closing) options.onChildTask?.(task); } } : {}),
       ...(options.onDisconnect === undefined ? {} : { onDisconnect: options.onDisconnect }),
@@ -155,9 +163,10 @@ export class AppServerSession {
     if (this.#opening || this.#threadId !== undefined) throw new Error("App-server session already opening or bound");
     this.#opening = true;
     try {
+      const thread = await this.#withQuestionChoice(this.#threadOptions);
       this.#threadId = threadId === undefined
-        ? await this.#transport.startThread(this.#threadOptions)
-        : await this.#transport.resumeThread(threadId, this.#threadOptions);
+        ? await this.#transport.startThread(thread)
+        : await this.#transport.resumeThread(threadId, thread);
       await this.#transport.readRateLimits();
       return this.#threadId;
     } catch (error) {
@@ -166,6 +175,15 @@ export class AppServerSession {
     } finally {
       this.#opening = false;
     }
+  }
+
+  async #withQuestionChoice(thread: AppServerThreadOptions): Promise<AppServerThreadOptions> {
+    const servers = thread.config?.mcp_servers as Record<string, RpcObject> | undefined;
+    if (servers?.[QUESTION_SERVER] === undefined) return thread;
+    const choice = await this.#transport.questionServerChoice(thread.cwd);
+    return { ...thread, config: { ...thread.config, mcp_servers: {
+      ...servers, [QUESTION_SERVER]: { ...servers[QUESTION_SERVER], ...choice },
+    } } };
   }
 
   async readHistory(config: WrapperConfig, now: () => string): Promise<AppServerHistory> {

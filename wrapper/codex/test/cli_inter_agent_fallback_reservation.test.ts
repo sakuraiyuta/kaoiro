@@ -68,7 +68,7 @@ async function compose(options: { holdSteerWrite?: boolean; steerOutcome?: "P" |
     if (request.method === "initialize") reply({ userAgent: "test/0.156.1" });
     if (request.method === "thread/start") reply({ thread: { id: "thread" }, model: "gpt-5.6-sol", reasoningEffort: "medium" });
     if (request.method === "account/rateLimits/read") send({ id: request.id, error: { code: -32600, message: "no account" } });
-    if (request.method === "config/read") reply({ config: { model_reasoning_effort: "low" } });
+    if (request.method === "config/read") reply({ config: { model_reasoning_effort: "low", mcp_servers: { kaoiro: { enabled: true }, kaoiro__ask: { enabled: true } } } });
     if (request.method === "turn/start") {
       number += 1;
       const id = `turn-${number}`;

@@ -1,4 +1,5 @@
-// MCP bridge — the stdio MCP server codex spawns per turn (ADR-0032 F5).
+// MCP bridge — the stdio MCP server codex spawns per turn (ADR-0032 F5). It
+// does so twice: `kaoiro__ask` offers the question, `kaoiro` all other tools.
 // It owns NO tool logic: tools/list and tools/call are forwarded over the
 // wrapper's unix socket (KAOIRO_BRIDGE_SOCKET, see toolhost.ts) so the
 // common ToolDescriptor handlers run inside the wrapper process. A blocking
@@ -10,11 +11,13 @@ import { appendFileSync } from "node:fs";
 import { createConnection, type Socket } from "node:net";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { writeRedactedStderr } from "@kaoiro/agent-common";
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
+import { QUESTION_TOOL } from "./bridge_policy.js";
 
 interface BridgeResponse {
   id: number;
@@ -95,6 +98,7 @@ class ToolHostClient {
 
   async request(
     payload: Record<string, unknown>,
+    signal?: AbortSignal,
   ): Promise<BridgeResponse> {
     const socket = await this.#connect();
     const id = this.#nextId++;
@@ -102,13 +106,18 @@ class ToolHostClient {
       this.#pending.set(id, { resolve, reject });
     });
     socket.write(`${JSON.stringify({ id, ...payload })}\n`);
+    const cancel = (): void => {
+      socket.write(`${JSON.stringify({ id, method: "cancel" })}\n`);
+    };
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener("abort", cancel, { once: true });
     const response = await promise;
     if (response.error !== undefined) throw new Error(response.error);
     return response;
   }
 }
 
-export async function main(): Promise<void> {
+export async function main(transport: Transport = new StdioServerTransport()): Promise<void> {
   try {
     const socketPath = process.env.KAOIRO_BRIDGE_SOCKET;
     if (!socketPath) {
@@ -117,27 +126,30 @@ export async function main(): Promise<void> {
       return;
     }
     const client = new ToolHostClient(socketPath);
+    // Two bridges share the socket: one offers the question, one the rest.
+    const asks = process.env.KAOIRO_BRIDGE_ASKS === "1";
     const server = new Server(
       { name: "kaoiro", version: "0.0.0" },
       { capabilities: { tools: {} } },
     );
     server.setRequestHandler(ListToolsRequestSchema, async () => {
       const response = await client.request({ method: "list_tools" });
-      return { tools: (response.tools ?? []) as never };
+      const tools = (response.tools ?? []) as { name: string }[];
+      return { tools: tools.filter(tool => (tool.name === QUESTION_TOOL) === asks) as never };
     });
-    server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    server.setRequestHandler(CallToolRequestSchema, async (request, { signal }) => {
       const response = await client.request({
         method: "call_tool",
         name: request.params.name,
         input: request.params.arguments ?? {},
         metadata: request.params._meta,
-      });
+      }, signal);
       return (response.result ?? {
         content: [{ type: "text", text: "tool host returned no result" }],
         isError: true,
       }) as never;
     });
-    await server.connect(new StdioServerTransport());
+    await server.connect(transport);
   } catch (error: unknown) {
     reportStderr(`${String(error)}\n`);
     process.exitCode = 1;

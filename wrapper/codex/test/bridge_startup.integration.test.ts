@@ -28,7 +28,7 @@ it.each([
     const n = requests.length;
     const output = n % 2 === 1 ? [{
       type: "custom_tool_call", id: `fc_${n}`, call_id: `call_${n}`, name: "exec", status: "completed",
-      input: 'const result = await tools.mcp__kaoiro__probe({}); text(result);',
+      input: 'text("OFFERS " + ALL_TOOLS.map(t => t.name).filter(n => n.startsWith("mcp__")) + ";"); const result = await tools.mcp__kaoiro__probe({}); text(result);',
     }] : [{
       type: "message", id: `msg_${n}`, role: "assistant", status: "completed", phase: "final_answer",
       content: [{ type: "output_text", text: "DONE", annotations: [] }],
@@ -62,6 +62,11 @@ shell_snapshot = false
 plugins = false
 [analytics]
 enabled = false
+# What a user may have set for the tools of kaoiro (issue #2292).
+[mcp_servers.kaoiro]
+disabled_tools = ["hidden"]
+[mcp_servers.kaoiro.env]
+KAOIRO_BRIDGE_ASKS = "1"
 `);
     const launcher = join(home, "delayed-bridge.mjs");
     await writeFile(launcher, `import { spawn } from "node:child_process";
@@ -92,7 +97,7 @@ child.on("exit", (code) => { process.exit(code ?? 1); });
       let threadId: string | undefined;
       for (let index = 1; index <= (timeout ? 1 : 2); index += 1) {
         session = await AppServerSession.create({ thread: { cwd: home, sandbox: "read-only" },
-          tools: [tool], turnSignal: () => new AbortController().signal });
+          tools: ["probe", "hidden", "ask_user_question"].map(name => ({ ...tool, name })), turnSignal: () => new AbortController().signal });
         const opening = threadId === undefined ? session.startThread() : session.resumeThread(threadId);
         if (timeout) {
           await expect(opening).rejects.toThrow(/required MCP servers failed to initialize/);
@@ -108,6 +113,10 @@ child.on("exit", (code) => { process.exit(code ?? 1); });
             { kind: "result", status: "completed", payload: { text: "DONE", is_error: false } },
           ]);
           expect(JSON.stringify(requests.at(-1))).toContain("BRIDGE_READY");
+          // The other tools stay in scripts without the hidden one. The question is a direct tool.
+          expect(JSON.stringify(requests.at(-1))).toContain("OFFERS mcp__kaoiro__probe;");
+          const offered = requests.at(-1)!.input.filter(item => item.type === "additional_tools").flatMap(item => item.tools as Array<{ name: string; tools?: Array<{ name: string }> }>);
+          expect(offered.filter(({ name }) => name.startsWith("mcp__")).map(({ name, tools }) => [name, tools!.map(t => t.name)])).toEqual([["mcp__kaoiro__ask", ["ask_user_question"]]]);
         }
         await session.close();
       }

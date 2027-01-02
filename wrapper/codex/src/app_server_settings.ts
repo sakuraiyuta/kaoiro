@@ -1,6 +1,7 @@
 import { isAbsolute } from "node:path";
 import { AppServerRpcError, rpcObject, type RpcObject } from "./app_server_rpc.js";
 import { isApprovalPolicy, type ApprovalPolicy } from "./app_server_approval.js";
+import { QUESTION_SERVER, QUESTION_TOOL } from "./bridge_policy.js";
 
 export interface AppServerTurnSettings {
   cwd?: string;
@@ -57,6 +58,27 @@ async function defaultEffort(request: Request, model: string, cwd?: string): Pro
     if (error instanceof AppServerRpcError) throw unavailable();
     throw error;
   }
+}
+
+/** What the server of the question takes over from the entry of `kaoiro`, where
+ * a user filters or gates the question by its older name. Throws when Codex
+ * cannot tell: the question must not appear to a user who turned it off. */
+export async function questionServerChoice(request: Request, cwd?: string): Promise<RpcObject> {
+  const unread = "Could not read the Codex config for the question tool";
+  const response = await request("config/read", { ...(cwd === undefined ? {} : { cwd }), includeLayers: false })
+    .catch(error => {
+      if (!(error instanceof AppServerRpcError)) throw error;
+      throw new AppServerRpcError(error.code, `${unread}: ${error.message}`, error.data, error.method);
+    });
+  const servers = rpcObject(response) && rpcObject(response.config) ? response.config.mcp_servers : undefined;
+  const [kaoiro, own] = ["kaoiro", QUESTION_SERVER].map(name => rpcObject(servers) ? servers[name] : undefined);
+  if (!rpcObject(kaoiro) || !rpcObject(own) || typeof kaoiro.enabled !== "boolean") throw new Error(unread);
+  const { enabled, enabled_tools: only = [QUESTION_TOOL], disabled_tools: not = [] } = kaoiro;
+  const [before, now] = [kaoiro, own].map(({ tools = {} }) => rpcObject(tools) ? tools[QUESTION_TOOL] ?? {} : undefined);
+  if (!Array.isArray(only) || !Array.isArray(not) || !rpcObject(before) || !rpcObject(now)) throw new Error(unread);
+  if (!enabled || !only.includes(QUESTION_TOOL) || not.includes(QUESTION_TOOL)) return { enabled: false };
+  return before.approval_mode === undefined || now.approval_mode !== undefined ? {}
+    : { tools: { [QUESTION_TOOL]: { approval_mode: before.approval_mode } } };
 }
 
 export async function appServerTurnSettings(settings: AppServerTurnSettings, request: Request): Promise<RpcObject> {

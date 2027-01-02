@@ -30,9 +30,7 @@ Extended on 2026-12-17 with D6, the fixed form for the
 Revised on 2027-01-02
 ([issue #2265](https://github.com/sakuraiyuta/kaoiro/issues/2265)): the turn
 watchdog does not interrupt a turn while an approval or a question of that
-turn is open. In Codex only an approval holds it off, because Codex cuts
-off the tool call that asks a question
-([issue #2292](https://github.com/sakuraiyuta/kaoiro/issues/2292)).
+turn is open.
 
 This ADR supersedes [ADR-0033](0033-permission-model-dual-axis.md) F3's
 "approval fixed to `never`" **for the app-server backend only**. F3 stays in

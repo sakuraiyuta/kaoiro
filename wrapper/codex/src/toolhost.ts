@@ -9,6 +9,7 @@
 //   <- { id, tools: [{ name, description, inputSchema }] }
 //   -> { id, method: "call_tool", name, input }
 //   <- { id, result: { content, isError? } }  |  { id, error }
+//   -> { id, method: "cancel" }   the call with this id; no answer of its own
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
@@ -24,9 +25,9 @@ export interface ToolHostOptions {
   resolveOrigin?: (metadata: unknown) => ReplyOrigin | undefined | Promise<ReplyOrigin | undefined>;
   /** The signal of the engine turn currently executing, or null when none
    *  is. Each call's handler context aborts when EITHER this turn signal or
-   *  the bridge connection aborts (issue #347 M2): the socket outlives the
-   *  call — codex keeps one bridge per turn and never forwards MCP
-   *  cancellation — so connection close alone would let a late operator
+   *  the bridge connection aborts (issue #347 M2), or codex cancels the
+   *  call: the socket outlives the call — codex keeps one bridge per turn —
+   *  so connection close alone would let a late operator
    *  answer act on behalf of a turn that already ended. A call arriving
    *  with no active turn gets an already-aborted signal. */
   turnSignal?: () => AbortSignal | null;
@@ -43,7 +44,8 @@ interface CallToolRequest {
   input?: Record<string, unknown>;
   metadata?: unknown;
 }
-type BridgeRequest = ListToolsRequest | CallToolRequest;
+/** With `cancel`, codex gave up on the call, for example at its tool timeout. */
+type BridgeRequest = ListToolsRequest | CallToolRequest | { id: number; method: "cancel" };
 
 export class ToolHost {
   readonly #descriptors: Map<string, ToolDescriptor>;
@@ -102,6 +104,7 @@ export class ToolHost {
   #serve(socket: Socket): void {
     let buffer = "";
     const controller = new AbortController();
+    const calls = new Map<number, AbortController>();
     this.#connections.set(socket, controller);
     socket.setEncoding("utf8");
     socket.on("error", () => {
@@ -123,24 +126,25 @@ export class ToolHost {
         const line = buffer.slice(0, newline);
         buffer = buffer.slice(newline + 1);
         if (line.trim() !== "") {
-          void this.#handleLine(socket, controller.signal, line);
+          void this.#handleLine(socket, controller.signal, calls, line);
         }
         newline = buffer.indexOf("\n");
       }
     });
   }
 
-  /** The signal a call's handler sees: connection OR active turn. */
-  #callSignal(connection: AbortSignal): AbortSignal {
+  /** The signal a call's handler sees: connection, active turn OR the call. */
+  #callSignal(connection: AbortSignal, call: AbortSignal): AbortSignal {
     const turn = this.#options.turnSignal?.();
-    if (turn === undefined) return connection;
+    if (turn === undefined) return AbortSignal.any([connection, call]);
     if (turn === null) return AbortSignal.abort();
-    return AbortSignal.any([connection, turn]);
+    return AbortSignal.any([connection, turn, call]);
   }
 
   async #handleLine(
     socket: Socket,
     connection: AbortSignal,
+    calls: Map<number, AbortController>,
     line: string,
   ): Promise<void> {
     let request: BridgeRequest;
@@ -164,14 +168,20 @@ export class ToolHost {
       });
       return;
     }
+    if (request.method === "cancel") {
+      calls.get(request.id)?.abort();
+      return;
+    }
     if (request.method === "call_tool") {
       const descriptor = this.#descriptors.get(request.name);
       if (!descriptor) {
         reply({ error: `unknown tool: ${request.name}` });
         return;
       }
+      const call = new AbortController();
+      calls.set(request.id, call);
       try {
-        const callSignal = this.#callSignal(connection);
+        const callSignal = this.#callSignal(connection, call.signal);
         const origin = await this.#options.resolveOrigin?.(request.metadata);
         const result = await descriptor.handler(request.input ?? {}, {
           signal: callSignal,
@@ -184,6 +194,8 @@ export class ToolHost {
         if (!handoffToolResult(result, () => { socket.write(JSON.stringify({ id: request.id, result }) + "\n"); })) retire();
       } catch (err) {
         reply({ error: String(err) });
+      } finally {
+        calls.delete(request.id);
       }
       return;
     }

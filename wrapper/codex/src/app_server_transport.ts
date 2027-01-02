@@ -16,7 +16,7 @@ import type { SteerResponse } from "./app_server_steer.js";
 import type { AppServerContextEvent } from "./app_server_context.js";
 import { AppServerAccountTelemetry, type AppServerRateLimits } from "./app_server_telemetry.js";
 
-import { appServerTurnSettings, type AppServerTurnSettings, type AppServerPreparedSettings, type AppServerSettingsSnapshot } from "./app_server_settings.js";
+import { appServerTurnSettings, questionServerChoice, type AppServerTurnSettings, type AppServerPreparedSettings, type AppServerSettingsSnapshot } from "./app_server_settings.js";
 
 export interface AppServerThreadOptions {
   config?: RpcObject;
@@ -288,6 +288,11 @@ export class AppServerTransport {
     } finally {
       this.#readingHistory = false;
     }
+  }
+
+  async questionServerChoice(cwd?: string): Promise<RpcObject> {
+    await this.#initialize();
+    return questionServerChoice((method, params) => this.#rpc.request(method, params).result, cwd);
   }
 
   async startThread(options: AppServerThreadOptions = {}): Promise<string> {

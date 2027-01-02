@@ -83,6 +83,8 @@ export function serverRequestKey(id: string | number): string {
 
 export interface AppServerRpcOptions {
   engineExecutable?: string;
+  /** More `--config` values of the process. */
+  config?: readonly string[];
   spawnChild?: () => ChildProcessWithoutNullStreams;
   requestTimeoutMs?: number;
   shutdownTimeoutMs?: number;
@@ -118,6 +120,7 @@ export class AppServerRpc {
     this.#options = options;
     this.#child = options.spawnChild?.() ?? spawn(resolveAppServerBinary(options.engineExecutable), [
       "--config", 'approvals_reviewer="user"', "--config", 'approval_policy="never"',
+      ...(options.config ?? []).flatMap(value => ["--config", value]),
       "app-server", "--listen", "stdio://",
     ], { stdio: ["pipe", "pipe", "pipe"], env: withAgentMarker(process.env) });
     this.#closed = new Promise((resolve) => {

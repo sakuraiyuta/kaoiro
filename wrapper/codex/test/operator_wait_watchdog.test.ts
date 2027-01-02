@@ -1,6 +1,6 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 // issue #2265: the turn watchdog does not count the time in which the turn
-// waits for an approval. Only the app-server child, the Phoenix peer and the
+// waits for the operator. Only the app-server child, the Phoenix peer and the
 // clock of the watchdog are simulated.
 
 import { setImmediate } from "node:timers/promises";
@@ -14,6 +14,7 @@ type Fixture = Awaited<ReturnType<typeof cliAppFixture>>;
 type Options = NonNullable<Parameters<typeof cliAppFixture>[3]>;
 
 let f: Fixture;
+let codex: { write: (frame: string) => unknown };
 const questions: Array<Promise<unknown>> = [];
 afterEach(async () => {
   await f.close();
@@ -52,7 +53,7 @@ async function question(): Promise<void> {
   const asked = f.tool("ask_user_question", { questions: [{
     question: "Choose", header: "Choice", multiSelect: false,
     options: [{ label: "A", description: "A" }, { label: "B", description: "B" }],
-  }] });
+  }] }, socket => { codex = socket; });
   questions.push(asked);
   void asked.catch(() => {});
   await vi.waitFor(() => expect(f.envelopes("question_request")).toHaveLength(1));
@@ -61,7 +62,11 @@ async function question(): Promise<void> {
 const decide = (allow: boolean, n = 1) => f.permissionDecision(id("permission_request", n), allow);
 const ext = () => f.envelopes("state_change").at(-1)?.ext as
   Record<string, { request_id: string } | undefined> | undefined;
-const closed = () => vi.waitFor(() => expect(ext()?.pending_permission).toBeUndefined());
+const reply = (answer: object) => f.wire.push("question_response", { request_id: id("question_request", 1), ...answer });
+const closed = () => vi.waitFor(() => {
+  expect(ext()?.pending_permission).toBeUndefined();
+  expect(ext()?.pending_question).toBeUndefined();
+});
 
 /** From the end of the last wait on, exactly one full limit. */
 async function expectFreshCount(limit: number): Promise<void> {
@@ -72,19 +77,22 @@ async function expectFreshCount(limit: number): Promise<void> {
   await vi.waitFor(() => expect(f.interrupts()).toHaveLength(1));
 }
 
-describe("an open approval of the turn", () => {
-  it.each<[string, () => void]>([
-    ["an accept", () => decide(true)],
-    ["a decline", () => decide(false)],
-    ["a resolution by the app-server",
+describe("an open wait of the turn", () => {
+  it.each<[string, () => Promise<void>, () => void]>([
+    ["an accept", approval, () => decide(true)],
+    ["a decline", approval, () => decide(false)],
+    ["an answer", question, () => reply({ answers: { Choose: "A" } })],
+    ["a cancelled question", question, () => reply({ cancelled: true })],
+    ["the end of its call in Codex", question, () => codex.write('{"id":1,"method":"cancel"}\n')],
+    ["a resolution by the app-server", approval,
       () => f.send({ method: "serverRequest/resolved", params: { threadId: "thread", requestId: 41 } })],
-  ])("holds the limit off until %s, then a full limit counts", async (_name, end) => {
+  ])("holds the limit off until %s, then a full limit counts", async (_name, open, end) => {
     for (const [tool, limit] of [[false, MODEL], [true, LIMIT]] as const) {
       await turn();
       // With its tool still open the limit stays the same, so only the
       // report of the end can start the count anew.
       if (tool) item("started", "exec-1", "commandExecution");
-      await approval();
+      await open();
       f.clock.advance(7 * LIMIT + 11);
       await settle();
       expect(f.interrupts()).toHaveLength(0);
@@ -129,6 +137,22 @@ describe("an open approval of the turn", () => {
     await expectFreshCount(MODEL);
   });
 
+  it.each(["approval", "question"])("holds the limit off while the other one is open after the %s", async first => {
+    await turn();
+    await approval();
+    await question();
+    const ends = [() => decide(true), () => reply({ answers: { Choose: "A" } })];
+    if (first === "question") ends.reverse();
+    ends[0]!();
+    await vi.waitFor(() => expect(ext()?.[first === "question" ? "pending_question" : "pending_permission"]).toBeUndefined());
+    f.clock.advance(4 * LIMIT + 3);
+    await settle();
+    expect(f.interrupts()).toHaveLength(0);
+    ends[1]!();
+    await closed();
+    await expectFreshCount(MODEL);
+  });
+
   it("leaves no timer after the end of the turn and nothing for the next one", async () => {
     await turn();
     await approval();
@@ -156,24 +180,6 @@ describe("an open approval of the turn", () => {
     expect(f.interrupts()).toHaveLength(1);
     expect(f.clock.nextDelay).toBe(1);
   });
-});
-
-it("an open question alone does not hold the limit off, as Codex gives up on it", async () => {
-  await turn();
-  await question();
-  await expectFreshCount(LIMIT);
-  await f.close();
-  // With an approval beside it, the approval decides.
-  await turn();
-  await question();
-  await approval();
-  f.clock.advance(3 * LIMIT);
-  await settle();
-  expect(f.interrupts()).toHaveLength(0);
-  decide(true);
-  await closed();
-  expect(ext()?.pending_question).toBeDefined();
-  await expectFreshCount(LIMIT);
 });
 
 it("the response to turn/start alone does not start the count anew", async () => {

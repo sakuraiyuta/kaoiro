@@ -1,6 +1,6 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { expect, it, vi } from "vitest";
-import { appServerTurnSettings } from "../src/app_server_settings.js";
+import { appServerTurnSettings, questionServerChoice } from "../src/app_server_settings.js";
 import { AppServerConnectionError, AppServerRpcError } from "../src/app_server_rpc.js";
 
 it("samples changed config on every reset and preserves an explicit effort without reading defaults", async () => {
@@ -95,4 +95,43 @@ it("resends the successful baseline on rollback and resamples default intent", a
     expect(() => prepare(unknown, pending, true)).toThrow(expect.objectContaining({ reason: "default_effort_unavailable" }));
   }
   expect(() => commit(defaults, { ...pending, model: "new" }, {})).toThrow(expect.objectContaining({ reason: "default_effort_unavailable" }));
+});
+
+const ASK = "ask_user_question", prompt = { tools: { [ASK]: { approval_mode: "prompt" } } };
+const servers = (kaoiro: object, own: object) => ({ config: { mcp_servers: {
+  kaoiro: { enabled: true, ...kaoiro }, kaoiro__ask: { enabled: true, ...own },
+} } });
+
+it.each<[string, object, object, object]>([
+  ["nothing", {}, {}, {}],
+  ["other tools only", { enabled_tools: [ASK], disabled_tools: ["whoami"], tools: { whoami: { approval_mode: "prompt" } } }, {}, {}],
+  ["the server off", { enabled: false }, {}, { enabled: false }],
+  ["a list of enabled tools without it", { enabled_tools: ["whoami"] }, {}, { enabled: false }],
+  ["it among the disabled tools", { disabled_tools: ["whoami", ASK] }, { disabled_tools: [] }, { enabled: false }],
+  ["its approval, and only that", { tools: { [ASK]: { approval_mode: "prompt", output_token_limit: 9 } } }, {}, prompt],
+  ["its approval, beside another field of the new name", prompt, { tools: { [ASK]: { output_token_limit: 9 } } }, prompt],
+  ["its approval, which the new name sets too", prompt, { tools: { [ASK]: { approval_mode: "approve" } } }, {}],
+])("the server of the question takes over what the entry kaoiro says: %s", async (_name, kaoiro, own, choice) => {
+  const request = vi.fn().mockResolvedValue(servers(kaoiro, own));
+  await expect(questionServerChoice(request, "/work")).resolves.toEqual(choice);
+  expect(request.mock.calls).toEqual([["config/read", { cwd: "/work", includeLayers: false }]]);
+});
+
+it.each([
+  null, { config: null }, { config: {} }, { config: { mcp_servers: { kaoiro: { enabled: true } } } },
+  { config: { mcp_servers: { kaoiro__ask: { enabled: true } } } }, servers({ enabled: undefined }, {}),
+  servers({ enabled_tools: ASK }, {}), servers({ disabled_tools: ASK }, {}), servers({ tools: ASK }, {}),
+  servers({ tools: { [ASK]: "prompt" } }, {}), servers({}, { tools: ASK }),
+])("does not take an answer that it cannot read for an empty one: %j", async response => {
+  await expect(questionServerChoice(async () => response)).rejects.toThrow("Could not read the Codex config");
+});
+
+it("says that the config was the reason, and keeps what the failure was", async () => {
+  const refused = new AppServerRpcError(-32600, "invalid transport", undefined, "config/read");
+  await expect(questionServerChoice(async () => { throw refused; })).rejects.toMatchObject({
+    name: "AppServerRpcError", code: -32600, method: "config/read",
+    message: "Could not read the Codex config for the question tool: invalid transport",
+  });
+  const gone = new AppServerConnectionError("gone");
+  await expect(questionServerChoice(async () => { throw gone; })).rejects.toBe(gone);
 });
