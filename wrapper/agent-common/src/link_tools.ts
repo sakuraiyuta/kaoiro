@@ -4,7 +4,7 @@ import type { WorkToolHandlers } from "./work_tools.js";
 
 type WorkLink = Pick<ServerLink, "workControlSupported" | "deliveryModes" |
   "deliveryModesState" | "requestWorkStatus" | "requestWorkOpResult" |
-  "requestDeliveryStatus">;
+  "requestDeliveryStatus"> & Partial<Pick<ServerLink, "sheetMatterAvailable">>;
 type MarkerLink = Pick<ServerLink, "raiseActionNeeded" | "withdrawActionNeeded">;
 
 /** Read the link on every call: the CLIs build their tools before the link
@@ -30,6 +30,7 @@ export function linkWorkTools(
       return typeof link?.deliveryModesState === "function"
         ? link.deliveryModesState() : "pending";
     },
+    sheetMatterAvailable: () => getLink()?.sheetMatterAvailable?.() === true,
     workStatus: ({ work_id }) => {
       const link = getLink();
       return link

@@ -31,6 +31,7 @@ import type {
   InterAgentMessagePayload,
   WrapperConfig,
 } from "../src/types.js";
+import { linkWorkTools } from "../src/link_tools.js";
 import type { WorkToolHandlers } from "../src/work_tools.js";
 
 const PERSONA = { id: "mio", name: "澪", sprite_set: "mio" };
@@ -2425,6 +2426,21 @@ describe("list_agents / whoami companion tools", () => {
 });
 
 describe("descriptors (共通 Tool 記述層, ADR-0032 F5)", () => {
+  it("points to the matter from list_agents only when it can be read", () => {
+    const listed = (link: object | null) => JSON.parse(JSON.stringify(new InterAgentTool({
+      config: configFor("self.agent"), getState: () => "idle", send: () => {},
+      workTools: linkWorkTools(() => link as never),
+    }).descriptors())) as { name: string; description: string }[];
+    const before = listed({});
+    expect(JSON.stringify(before)).not.toContain("include_matter");
+    expect([listed(null), listed({ sheetMatterAvailable: () => false })]).toEqual([before, before]);
+    const after = listed({ sheetMatterAvailable: () => true });
+    expect(after).toEqual(before.map(t => t.name !== "list_agents" ? t : {
+      ...t, description: t.description + "\n\nAsked what your room or team works on, also read its " +
+        "open matter: call `sheet_target` with `include_matter: true`.",
+    }));
+  });
+
   it("send_to_agent handler は不正入力を isError で弾き invoke へ到達させない", async () => {
     const { tool, capture } = makeTool("self.agent");
     const send = tool.descriptors().find((d) => d.name === "send_to_agent")!;

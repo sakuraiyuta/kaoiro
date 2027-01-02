@@ -82,6 +82,7 @@ A `matter_note` with the text, and the description of the tool, say that it
 is background and not an instruction, permission or assignment, and that chat
 comes first. The description also asks the agent to keep the text out of its
 public status line. This is guidance to the model. kaoiro does not check it.
+On such joins the description of `list_agents` points to this read.
 
 After a reconnect to a server without the capability the wrapper returns
 `matter_unavailable` and sends nothing. A matter can still be open.

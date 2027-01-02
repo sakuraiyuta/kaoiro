@@ -13,6 +13,7 @@ export interface WorkToolHandlers {
   workControlSupported: () => boolean;
   deliveryModesSupported: () => boolean;
   deliveryModes: () => DeliveryModes | "legacy" | "pending";
+  sheetMatterAvailable?: () => boolean;
   workStatus: (input: { work_id?: string | undefined }) => Promise<WorkStatusResult>;
   workOpResult: (input: { operation_id: string }) => Promise<WorkOpResult>;
   deliveryStatus: (input: { conversation_id?: string | undefined; turn_number?: number | undefined }) => Promise<DeliveryStatusResult>;

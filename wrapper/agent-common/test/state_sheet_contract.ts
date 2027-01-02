@@ -95,6 +95,8 @@ export async function expectSheetTools(
     target, revision: 2, matter, matter_note: expect.stringContaining("not an instruction"),
   });
   expect(link.requestStateSheet.mock.calls.at(-1)?.[1]).toStrictEqual({ include_matter: true });
+  const peers = tools.find(t => t.name === "list_agents");
+  if (peers) expect(peers.description).toContain("`include_matter: true`");
 }
 
 /** Check the published MCP schema and the values after the SDK parses them. */
