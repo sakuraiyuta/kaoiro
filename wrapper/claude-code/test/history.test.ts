@@ -300,7 +300,8 @@ describe("reconstructHistory — JSONL transcript -> log envelopes", () => {
         queued(text, { type: "file" }), queued(` ${text}`), queued(text.replace(id("a"), "a".repeat(31))),
         queued(text.replace(id("a"), "a".repeat(33))), queued(text.replace(id("a"), "g".repeat(32))), queued(pushed(" \n")),
         queued([null]), queued([{ type: "text", text }]), queued(null), line({ type: "attachment", attachment: null }),
-        queued(text, {}, { timestamp: undefined }), queued(text, {}, { timestamp: "soon" }), queued(text, {}, { timestamp: 5 }),
+        queued(text, {}, { timestamp: undefined }), queued(text, {}, { timestamp: "soon" }), queued(text, {}, { timestamp: "1" }),
+        queued(text, {}, { timestamp: "2026-06-25T09:00:05.000+09:00" }), queued(text, {}, { timestamp: 5 }),
       ]) expect(shown(turn("before"), other, turn("after")), other).toEqual(["before", "after"]);
     });
 
@@ -321,6 +322,12 @@ describe("reconstructHistory — JSONL transcript -> log envelopes", () => {
       expect(reconstruct([turn(pushed("same")), queued(pushed("same"))]).map(e => e.ts)).toEqual([now()]);
       expect(shown(queued(pushed("same")), queued(pushed("same", "b")))).toEqual(["same", "same"]);
       expect(shown(queued(pushed("same")), ...filler, turn(pushed("same"))).at(-1)).toBe("m204");
+    });
+
+    it("does not let a dropped row use up the fold_id of a good one", () => {
+      const broken = turn([{ type: "text", text: pushed("x") }, { type: "tool_result", content: [null] }]);
+      expect(shown(broken, queued(pushed("x")))).toEqual(["x"]);
+      expect(shown(queued(pushed("x"), {}, { timestamp: "1" }), turn(pushed("x")))).toEqual(["x"]);
     });
 
     it("clips the text after the header is gone", () => {

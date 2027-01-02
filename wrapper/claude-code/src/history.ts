@@ -157,7 +157,9 @@ function foldedInstructionText({ attachment, timestamp }: JsonlLine): string | n
   if (attachment?.type !== "queued_command" || attachment.commandMode !== "prompt") return null;
   const { prompt } = attachment;
   if (typeof prompt !== "string" || parseOperatorFoldText(prompt) === null) return null;
-  return typeof timestamp === "string" && !Number.isNaN(Date.parse(timestamp)) ? prompt : null;
+  const time = typeof timestamp === "string" ? Date.parse(timestamp) : NaN;
+  // Only the form the CLI writes: Date.parse also accepts a text such as "1".
+  return !Number.isNaN(time) && new Date(time).toISOString() === timestamp ? prompt : null;
 }
 
 /** The display line of an instruction, without the header of a pushed one.
@@ -195,23 +197,21 @@ function lineToPayloads(
   // they are not surfaced as operator instructions.
   if (line.isMeta === true) return [];
 
-  const payloads: LogPayload[] = [];
-  if (type === "user") {
-    const text = userInstructionText(line.message?.content);
-    if (text !== null && !isMachineInput(line, text, commandPrompts)) {
-      // Only after the check above: the text an operator folded may itself
-      // start like machine input.
-      payloads.push(...instructionPayloads(text, foldIds));
-    }
-  }
-
   // assistant speech/tool_use, or user tool_result -> reuse the live adapter.
   // The adapter reads only `.type` and `.message.content`, both present here.
   const sdkLike = { type, message: line.message } as unknown as Parameters<
     typeof sdkMessageToLogs
   >[0];
-  for (const entry of sdkMessageToLogs(sdkLike)) {
-    payloads.push(logEntryToPayload(entry, toolNames));
+  // Before the instruction: a row that fails here is dropped, and must not
+  // have used up the fold_id of a good row after it.
+  const payloads = sdkMessageToLogs(sdkLike).map(entry => logEntryToPayload(entry, toolNames));
+  if (type === "user") {
+    const text = userInstructionText(line.message?.content);
+    if (text !== null && !isMachineInput(line, text, commandPrompts)) {
+      // Only after the check above: the text an operator folded may itself
+      // start like machine input.
+      payloads.unshift(...instructionPayloads(text, foldIds));
+    }
   }
   return payloads;
 }

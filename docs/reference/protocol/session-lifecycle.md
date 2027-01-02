@@ -118,13 +118,13 @@ a running turn, with a fixed start of the row's `uuid`. The mark counts only on 
 client marks the same way is omitted too. Without such evidence a text is still shown, such as
 a notice from before the mark existed or a row of unknown origin.
 
-The CLI keeps an operator instruction that it folded into a running turn only in an
-`attachment` row. The replay reads that row by the header the wrapper put before the text, and
+For an operator instruction that the CLI folded into a running turn, the row that shows the
+fold is an `attachment`. The replay reads that row by the header the wrapper put before the text, and
 shows the instruction once, without the header and at the time it arrived; entries with the
 same time keep the order of the file. The retained 200 lines are cut in file order, where such
 an instruction stands after the tool result it arrived before. The header is known by its text
-alone: an instruction typed with the same header, a 32-digit `fold_id` and a text after them
-also loses it from the replay.
+alone: an instruction typed with the same header, a `fold_id` of 32 hexadecimal digits and a text
+after them also loses it from the replay.
 
 #### Projection hydration and restart resilience ([ADR-0051](../../adr/0051-history-restart-resilience.md))
 
