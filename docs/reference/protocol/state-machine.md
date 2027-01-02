@@ -40,6 +40,10 @@ stateDiagram-v2
   waiting_permission --> tool_running
   tool_running --> waiting_question
   waiting_question --> tool_running
+  thinking --> waiting_permission
+  waiting_permission --> thinking
+  thinking --> waiting_question
+  waiting_question --> thinking
   tool_running --> thinking
   thinking --> done
   thinking --> error
@@ -54,6 +58,13 @@ stateDiagram-v2
   sending --> disconnected
   disconnected --> idle
 ```
+
+Codex keeps sending events while a request to the operator is open. The Codex
+wrapper follows them but publishes the waiting state until the last request
+ends, `waiting_permission` when both kinds are open. Then the state is the one
+that the turn has reached meanwhile. This holds for `state_change`,
+`attach_rejected` and `instruction_rejected`. The `permission_request` and
+`question_request` notifications keep the state of their own kind.
 
 ## Related protocol topics
 

@@ -404,6 +404,10 @@ Over 16 KB, the reason, the approval ID and the command or changes are all
 dropped, and the request is
 [truncated](../protocol/permission-requests.md#truncated-requests).
 
+While a request is open, the [published state](../protocol/state-machine.md)
+is the waiting one, whatever the app-server sends. A request can also arrive
+before the `item/started` of its own command.
+
 The broker's settle runs the record's callback before the slot changes and
 reports the cause: an operator allow writes `accept`, a deny `decline`, a
 deadline `decline`; a broker abort or close writes nothing. On parent interrupt

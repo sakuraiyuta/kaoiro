@@ -671,7 +671,16 @@ export class CodexHost implements EngineAdapter {
   }
 
   get state(): KaoiroState {
-    return this.#machine.state;
+    return this.#published(this.#machine.state);
+  }
+
+  /** What to publish for a state of the turn: an open request shows over a
+   * busy one, and an approval over a question. `#machine` itself follows the
+   * app-server, which keeps sending while a request is open. */
+  #published(state: KaoiroState): KaoiroState {
+    if (state !== "thinking" && state !== "tool_running") return state;
+    return this.#pendingPermission !== null ? "waiting_permission" :
+      this.#pendingQuestion !== null ? "waiting_question" : state;
   }
 
   /** whoami snapshot (protocol-inter-agent), mirroring AgentHost's shape. */
@@ -679,7 +688,7 @@ export class CodexHost implements EngineAdapter {
     const out: WhoamiSnapshot = {
       agent_id: this.#config.agent_id,
       persona: this.#config.persona,
-      state: this.#machine.state,
+      state: this.state,
       ...effectiveStatusWhoamiFields(this.#effectiveStatusSnapshot()),
     };
     out.cwd = this.#cwd;
@@ -1240,18 +1249,20 @@ export class CodexHost implements EngineAdapter {
       // before it asks); kept fail-closed so a dialog nobody can answer is
       // never stamped onto a resting agent.
       if (this.#activeTurnToken === null) return;
-      this.#pendingPermission = pending;
-      this.#appServerWaitChanged?.();
-      this.#apply({ kind: "permission_request" });
-      return;
-    }
-    if (this.#pendingPermission === null) return;
-    this.#pendingPermission = null;
+      this.#noteRequest();
+    } else if (this.#pendingPermission === null) return;
+    this.#pendingPermission = pending;
     this.#appServerWaitChanged?.();
-    if (this.#machine.state === "waiting_permission") {
-      this.#apply({ kind: "permission_resolved" });
-    } else {
-      this.#emitState(this.#machine.state);
+    this.#emitState(this.#machine.state);
+  }
+
+  /** A request can overtake the start of the tool that asks for it. The first
+   * open one then stands for that start, so that an answer before any further
+   * event returns to the tool. Nothing else about requests moves `#machine`. */
+  #noteRequest(): void {
+    if (this.#pendingPermission !== null || this.#pendingQuestion !== null) return;
+    if (["idle", "sending", "thinking"].includes(this.#machine.state)) {
+      this.#machine = { ...this.#machine, state: "tool_running" };
     }
   }
 
@@ -1260,12 +1271,13 @@ export class CodexHost implements EngineAdapter {
    *  the MCP bridge with no canUseTool hook, so the broker's pending change
    *  is the only signal that a question dialog opened/closed. */
   setPendingQuestion(pending: PendingQuestionExt | null): void {
+    if (pending !== null) {
+      this.#noteRequest();
+      this.#peerTurn = false;
+    }
     this.#pendingQuestion = pending;
-    if (pending) this.#peerTurn = false;
     this.#appServerWaitChanged?.();
-    this.#apply({
-      kind: pending !== null ? "question_request" : "question_resolved",
-    });
+    this.#emitState(this.#machine.state);
   }
 
   get historyBackend(): "app-server" { return "app-server"; }
@@ -1580,7 +1592,7 @@ export class CodexHost implements EngineAdapter {
             turnToken, modelWaiting: modelWaiting(),
           });
           if (event.kind === "adapter") this.#apply(event.event);
-          if (event.kind === "log") this.#options.onLog?.(makeLog(this.#config, this.#machine.state, this.#now(), event.payload));
+          if (event.kind === "log") this.#options.onLog?.(makeLog(this.#config, this.state, this.#now(), event.payload));
         },
       });
       if (this.#watchdogFailStopped) return;
@@ -1841,7 +1853,7 @@ export class CodexHost implements EngineAdapter {
 
   #emitAttachRejected(payload: AttachRejectedPayload): void {
     this.#options.onAttachRejected?.(
-      makeAttachRejected(this.#config, this.#machine.state, this.#now(), payload),
+      makeAttachRejected(this.#config, this.state, this.#now(), payload),
     );
   }
 
@@ -2059,12 +2071,12 @@ export class CodexHost implements EngineAdapter {
   }
 
   #systemLog(text: string): void {
-    this.#options.onLog?.(makeLog(this.#config, this.#machine.state, this.#now(), { kind: "system", text }));
+    this.#options.onLog?.(makeLog(this.#config, this.state, this.#now(), { kind: "system", text }));
   }
 
   #emitInstructionRejected(payload: InstructionRejectedPayload): void {
     this.#options.onInstructionRejected?.(
-      makeInstructionRejected(this.#config, this.#machine.state, this.#now(), payload),
+      makeInstructionRejected(this.#config, this.state, this.#now(), payload),
     );
   }
 
@@ -2196,7 +2208,8 @@ export class CodexHost implements EngineAdapter {
     }
   }
 
-  #emitState(state: KaoiroState, peerResult = false): void {
+  #emitState(machineState: KaoiroState, peerResult = false): void {
+    const state = this.#published(machineState);
     const once = this.#effortResetOnce || this.#switchErrorOnce !== null;
     const ts = this.#now();
     const envelope = makeStateChange(
