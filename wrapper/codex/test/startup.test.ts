@@ -1,5 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawn } from "node:child_process";
 import { resolveAppServerBinary } from "../src/app_server_rpc.js";
 import { EventEmitter } from "node:events";
@@ -147,6 +147,73 @@ describe("prepareCodexStartup (issue #241)", () => {
     await host.probeAccountRateLimits();
     expect(hostStates).toEqual([]);
     expect(host.statusSnapshot()).not.toHaveProperty("rate_limits");
+  });
+
+  // issue #2246: one line where a read ends, and no read more than before.
+  describe("tells why a usage read shows nothing", () => {
+    const account = (readStatus: string, limitId = "codex", usedPercent = 0) => ({ readStatus,
+      buckets: [{ limitId, windows: { seven_day: { utilization: usedPercent } } }] }) as never;
+    const none = { readStatus: "unavailable", buckets: [] } as never;
+    const logged = () => {
+      const lines = vi.mocked(process.stderr.write).mock.calls.map(([line]) => String(line));
+      expect(lines.join("")).not.toContain("MARKER");
+      return lines.filter((line) => line.includes("usage"));
+    };
+    beforeEach(() => { vi.spyOn(process.stderr, "write").mockReturnValue(true); });
+    afterEach(() => { vi.mocked(process.stderr.write).mockRestore(); });
+    const replies = [
+      ["an RPC error", async () => none, ["codex: usage read failed (error)\n"]],
+      ["no Codex window", async () => account("available", "other"), ["codex: usage read failed (no_window)\n"]],
+      ["a true zero", async () => account("available"), []],
+    ] as const;
+
+    it.each([...replies,
+      ["a lost connection", async () => { throw new Error("MARKER"); }, ["codex: usage read failed (error)\n"]],
+    ] as const)("at the start: %s", async (_name, read, lines) => {
+      const readRateLimits = vi.fn(read), factory = vi.fn(() => ({ readRateLimits, close: async () => {} }));
+      const host = new CodexHost(config, { onState: () => {}, appendSystemPrompt: "p",
+        startupRateLimitTransportFactory: factory });
+      await host.probeAccountRateLimits();
+      expect(logged()).toEqual(lines);
+      expect([factory.mock.calls.length, readRateLimits.mock.calls.length]).toEqual([1, 1]);
+      host.close();
+    });
+
+    it("says nothing about a read that the host cut off", async () => {
+      let fail!: (error: Error) => void;
+      const host = new CodexHost(config, { onState: () => {}, appendSystemPrompt: "p",
+        startupRateLimitTransportFactory: () => ({ close: async () => {},
+          readRateLimits: () => new Promise((_ok, reject) => { fail = reject; }) }) });
+      const probe = host.probeAccountRateLimits();
+      host.close();
+      fail(new Error("closed"));
+      await probe;
+      expect(logged()).toEqual([]);
+    });
+
+    it.each(replies)("when the history opens the session: %s", async (_name, read, lines) => {
+      const snapshot = await read();
+      let notify!: (account: never) => void;
+      const create = vi.fn(async (options: { onRateLimits?: (account: never) => void }) => {
+        notify = options.onRateLimits as never;
+        return { rateLimits: snapshot, initialSettings: null, close: async () => {},
+          resumeThread: async () => "s", readHistory: async () => ({ coverage: "full", logs: [] }) };
+      });
+      const host = new CodexHost(config, { onState: () => {}, appendSystemPrompt: "p",
+        resumeSessionId: "s", rateLimitResolver: async () => new Map(),
+        appServerSessionFactory: create as never });
+      const replayed = new Promise<void>((done) => {
+        host.scheduleHistoryReplay(async (history) => { await history(); done(); });
+      });
+      const running = host.run();
+      await replayed;
+      // A later notification repeats the status of the old read.
+      notify(snapshot);
+      expect(logged()).toEqual(lines);
+      expect(create).toHaveBeenCalledTimes(1);
+      host.close();
+      await running;
+    });
   });
 
   it("cancels the startup read when the host closes", async () => {

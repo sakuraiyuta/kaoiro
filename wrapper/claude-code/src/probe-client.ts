@@ -40,6 +40,9 @@ export interface ProbeRateLimits {
   seven_day?: ProbeUsageWindow | null;
   model_scoped?: ProbeScopedWindow[];
 }
+/** Why a usage read that was asked for brought no `rate_limits`. */
+const USAGE_GAPS = ["not_offered", "no_data", "no_window", "timeout", "error"] as const;
+export type ProbeUsageGap = (typeof USAGE_GAPS)[number];
 
 export interface ProbeOutcome {
   ok: boolean;
@@ -53,6 +56,10 @@ export interface ProbeOutcome {
    *  wrapper-host probes. */
   source?: "init" | "supported_models" | "cache";
   rate_limits?: ProbeRateLimits;
+  usage_gap?: ProbeUsageGap;
+  /** On a usage probe, set only when its process was seen to end, with its
+   *  group where there is one. Absent means that it may still be running. */
+  retired?: true;
   commands?: string[];
 }
 
@@ -124,16 +131,17 @@ export async function runClaudeProbe(
       reason: "spawn_failed",
       detail: err instanceof Error ? err.message : String(err),
       elapsed_ms: Date.now() - start,
+      ...(deps.includeUsage ? { retired: true } : {}),
     };
   }
 
   const cleanup = cwd === undefined
     ? undefined : probeCleanup(child, cwd, deps);
+  let closed = false;
   const outcome = await new Promise<ProbeOutcome>((resolve) => {
     let stdout = "";
     let stderr = "";
     let settled = false;
-    let closed = false;
 
     child.stdout?.on("data", (chunk: Buffer) => {
       stdout += chunk.toString("utf8");
@@ -211,8 +219,9 @@ export async function runClaudeProbe(
       });
     });
   });
-  await cleanup?.();
-  return outcome;
+  const ended = cleanup === undefined
+    ? closed || child.pid === undefined : await cleanup();
+  return deps.includeUsage && ended ? { ...outcome, retired: true } : outcome;
 }
 
 function probeDiagnostic(deps: ProbeSpawnDeps, message: string): void {
@@ -233,15 +242,17 @@ function removeProbeCwd(cwd: string, deps: ProbeSpawnDeps): void {
   }
 }
 
+/** The returned cleanup resolves to whether the leader's close and the absence
+ *  of its group were both observed. */
 function probeCleanup(
   child: ChildProcess, cwd: string, deps: ProbeSpawnDeps,
-): () => Promise<void> {
+): () => Promise<boolean> {
   const pid = child.pid;
   const kill = deps.groupSignal ?? process.kill;
   const grace = deps.killEscalateMs ?? 2_000;
   let closed = false, retired = false, unsafe = false, fallback = false;
   let noProcess = false;
-  let running: Promise<void> | undefined;
+  let running: Promise<boolean> | undefined;
   const onClose = () => { closed = true; };
   child.once("close", onClose);
   const onError = () => { noProcess = pid === undefined; };
@@ -301,10 +312,12 @@ function probeCleanup(
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
     if (!unsafe) removeProbeCwd(cwd, deps);
+    return !unsafe;
   };
   // Signal callers may ignore the barrier: cleanup must never reject.
   return () => running ??= settle().catch(() => {
     probeDiagnostic(deps, "unexpected failure; owned cwd retained");
+    return false;
   }).finally(() => {
     child.off("close", onClose);
     child.off("error", onError);
@@ -327,8 +340,11 @@ export function parseProbeStdout(stdout: string): ProbeOutcome | null {
   }
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
+  const rateLimits = probeRateLimits(r.rate_limits);
+  const gap = USAGE_GAPS.find((known) => known === r.usage_gap);
+  const usage = { ...(rateLimits === undefined ? {} : { rate_limits: rateLimits }),
+    ...(gap === undefined ? {} : { usage_gap: gap }) };
   if (r.ok === true) {
-    const rateLimits = probeRateLimits(r.rate_limits);
     const models = Array.isArray(r.models)
       ? r.models.filter(isEngineModelInfo)
       : [];
@@ -344,7 +360,7 @@ export function parseProbeStdout(stdout: string): ProbeOutcome | null {
           ? `probe reported ok=true but 0 valid model rows (raw=${r.models.length})`
           : "probe reported ok=true without a models array",
         elapsed_ms: 0,
-        ...(rateLimits === undefined ? {} : { rate_limits: rateLimits }),
+        ...usage,
       };
     }
     const source =
@@ -357,19 +373,18 @@ export function parseProbeStdout(stdout: string): ProbeOutcome | null {
       models,
       elapsed_ms: 0,
       ...(source === undefined ? {} : { source }),
-      ...(rateLimits === undefined ? {} : { rate_limits: rateLimits }),
+      ...usage,
       ...(commands !== undefined && commands.length > 0 ? { commands } : {}),
     };
   }
   if (r.ok === false) {
-    const rateLimits = probeRateLimits(r.rate_limits);
     const reason = normalizeReason(r.reason);
     return {
       ok: false,
       reason,
       ...(typeof r.detail === "string" ? { detail: r.detail } : {}),
       elapsed_ms: 0,
-      ...(rateLimits === undefined ? {} : { rate_limits: rateLimits }),
+      ...usage,
     };
   }
   return null;

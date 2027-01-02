@@ -111,6 +111,29 @@ it.each(["schema", "missing", "json", "overflow", "percent", "timestamp"])(
   },
 );
 
+// issue #2246: an explicit null is an answer without a value, not a failure.
+it.each([
+  ["failed (exit)", { MODE: "error" }],
+  ["failed (timeout)", { MODE: "hang" }, 300],
+  ["failed (oversize)", { SIZE: "65537" }],
+  ["failed (shape)", { SAMPLE: '{"schemaVersion":1}' }],
+  ["failed (shape)", { SAMPLE: '{"schemaVersion":2,"allowance":null}' }],
+  ["failed (shape)", { SAMPLE: '{"schemaVersion":1,"allowance":{"weekly":"MARKER"}}' }],
+  ["returned no allowance", { SAMPLE: '{"schemaVersion":1,"allowance":null}' }],
+  ["returned no allowance", { SAMPLE: '{"schemaVersion":1,"allowance":{"weekly":null}}' }],
+  [undefined, {}],
+])("reports once per process: %s (%#)", async (outcome, sample, deadlineMs = 20_000) => {
+  const lines: string[] = [];
+  const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+  reader = new MuseRateLimitReader(exe, root, Object.assign(env, sample), changed, deadlineMs,
+    (line) => { lines.push(line); });
+  await reader.read();
+  clock.mockReturnValue(300_000);
+  await reader.read();
+  expect(lines).toEqual(outcome === undefined ? [] : [`muse: usage read ${outcome}`]);
+  expect(readFileSync(join(root, "reads"), "utf8").trim().split("\n")).toHaveLength(2);
+});
+
 it.skipIf(process.platform === "win32")(
   "waits for TERM-resistant group cleanup before starting timeout backoff", async () => {
     reader = new MuseRateLimitReader(exe, root, env, changed, 800);

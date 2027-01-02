@@ -175,6 +175,29 @@ describe("optional usage probe", () => {
     });
   });
 
+  const week = { utilization: 0, resets_at: null };
+  it.each([
+    ["not_offered", async () => ({ rate_limits_available: false, rate_limits: null })],
+    // The form of an HTTP 429 (issue #2246).
+    ["no_data", async () => ({ rate_limits_available: true, rate_limits: null })],
+    ["no_data", async () => ({ rate_limits: null })],
+    ["no_window", async () => ({ rate_limits_available: true, rate_limits: { five_hour: null } })],
+    ["error", async () => { throw new Error("MARKER"); }],
+    ["timeout", () => new Promise(() => {})],
+    [undefined, async () => ({ rate_limits_available: true, rate_limits: { seven_day: week } })],
+  ])("tells why a usage reply has no limits: %s", async (gap, usage) => {
+    const fakeQuery = (() => ({
+      initializationResult: async () => ({ models: [{ value: "sonnet", displayName: "Sonnet" }] }),
+      usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: usage,
+      close: () => {},
+    })) as unknown as typeof query;
+    const emitted: { usage_gap?: string; rate_limits?: unknown }[] = [];
+    await runProbe(["--usage"], fakeQuery, (result) => emitted.push(result), 5);
+    expect(emitted[0]!.usage_gap).toBe(gap);
+    expect(emitted[0]!.rate_limits).toEqual(gap === undefined ? { seven_day: week } : undefined);
+    expect(JSON.stringify(emitted)).not.toContain("MARKER");
+  });
+
   it("reports the catalog when /usage times out", async () => {
     let closed = false;
     const fakeQuery = (() => ({

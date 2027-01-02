@@ -430,6 +430,7 @@ export class MuseHost implements EngineAdapter {
     this.#process = childProcess;
     this.#rateLimits = new MuseRateLimitReader(
       executable, this.#options.cwd, env, () => this.republishState(),
+      undefined, (line) => writeRedactedStderr(`${line}\n`),
     );
     const connection = connectAcp(childProcess.child, {
       update: (notification) => this.#update(notification),

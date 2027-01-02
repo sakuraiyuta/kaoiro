@@ -12,7 +12,7 @@ import { AppServerTurnStartUnknownError, type AppServerApprovalOptions, type App
 import { APPROVAL_POLICIES, isApprovalPolicy, type ApprovalPolicy } from "./app_server_approval.js";
 import { SteerRecord, type SteerOutcome, type SteerResponse } from "./app_server_steer.js";
 import type { AppServerRateLimits } from "./app_server_telemetry.js";
-import { codexAccountRateLimits, readStartupRateLimits, type StartupRateLimitTransportFactory } from "./startup_rate_limits.js";
+import { codexAccountRateLimits, codexUsageGap, readStartupRateLimits, type StartupRateLimitTransportFactory } from "./startup_rate_limits.js";
 import { type CodexPermissionAssessment } from "./app_server_permission.js";
 import { successfulResetEffort, AppServerSettingsError } from "./app_server_settings.js";
 import { prepareCodexToolHome } from "./tool_home.js";
@@ -726,7 +726,9 @@ export class CodexHost implements EngineAdapter {
             this.#options.startupRateLimitTransportFactory,
           )
           : this.#options.startupRateLimitResolver(this.#startupRateLimitAbort.signal));
-        if (this.#closed || this.#startupRateLimitAbort.signal.aborted || this.#nativeRateLimitsSeen || next.size === 0) return;
+        if (this.#closed || this.#startupRateLimitAbort.signal.aborted) return;
+        if (next.size === 0) this.#warnUsageRead("no_window");
+        if (this.#nativeRateLimitsSeen || next.size === 0) return;
         if (rateLimitsDiffer(this.#rateLimits, next)) {
           this.#rateLimits.clear();
           for (const [window, snapshot] of next) this.#rateLimits.set(window, snapshot);
@@ -734,6 +736,7 @@ export class CodexHost implements EngineAdapter {
         }
       } catch {
         // An unavailable account read is unknown, not a startup failure.
+        if (!this.#closed && !this.#startupRateLimitAbort.signal.aborted) this.#warnUsageRead("error");
       }
     })();
     this.#startupRateLimitProbe = probe;
@@ -755,6 +758,11 @@ export class CodexHost implements EngineAdapter {
     const result = this.#imageOperation.then(operation);
     this.#imageOperation = result.then(() => {}, () => {});
     return result;
+  }
+
+  /** Called where a read ends: a later notification repeats its old status. */
+  #warnUsageRead(gap: "error" | "no_window" | undefined): void {
+    if (gap !== undefined) this.#warn(`codex: usage read failed (${gap})`);
   }
 
   #applyAppServerRateLimits(account: AppServerRateLimits): void {
@@ -1431,6 +1439,7 @@ export class CodexHost implements EngineAdapter {
         return (this.#options.appServerSessionFactory ?? AppServerSession.create)(options);
       },
       onRateLimits: (account) => this.#applyAppServerRateLimits(account),
+      onRateLimitsRead: (account) => this.#warnUsageRead(codexUsageGap(account)),
       onContext: event => {
         if (this.#closed) return;
         if (event.kind === "bound") this.#clearCompacting();

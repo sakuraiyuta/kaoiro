@@ -2,7 +2,7 @@
 title: Claude events
 description: Actual message/callback specification of the TypeScript Claude Agent SDK and its verified derivation mapping to kaoiro state.
 status: accepted
-last_updated: 2026-12-29
+last_updated: 2027-01-02
 related: [protocol, plugin-model, architecture, subagent-tasks]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -94,6 +94,24 @@ deferred until the first input. The runner's catalog probe does not request
 usage. A missing account source leaves `rate_limits` absent.
 Closing the host cancels an outstanding startup probe and terminates its
 subprocess through the probe client's existing signal escalation.
+
+A read that brings no current window (a share of use, 0 included, whose reset
+is not over) is repeated 6 minutes after its process ended, and once more 20
+minutes after that, each up to 20% later so that agents started together
+spread. The waits do not depend on the reason. Nothing is read again after a
+current window, `rate_limits_available: false`, the first accepted input, the
+end of the host, or a probe that was not seen to end. Each failure writes one
+line to stderr with `no_data`, `no_window`, `timeout`, `error` or the reason of
+the failed probe.
+
+Measured with SDK 0.3.358 and CLI 2.1.358
+([#2246](https://github.com/sakuraiyuta/kaoiro/issues/2246)): when the vendor's
+usage endpoint answers HTTP 429, the reply is `rate_limits_available: true` with
+`rate_limits: null` and no error, and the CLI does not ask again for 300 s. It
+answers from its own copy while that is at most 60 minutes old, which the
+wrapper cannot tell from a new value. One refusal still stood 8 minutes after
+the measuring reads had stopped and was over after 13. Whether asking meanwhile
+prolongs it is unknown. Check these again when the SDK changes.
 
 The [live measurement](../../evidence/issue-408/2026-09-26-pre-turn-rate-limits.md)
 records the SDK and startup results.
