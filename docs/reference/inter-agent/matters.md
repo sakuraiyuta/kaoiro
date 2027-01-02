@@ -2,7 +2,7 @@
 title: Room matters
 description: Operator requests, snapshots, history and recovery for room matters.
 status: accepted
-last_updated: 2026-12-29
+last_updated: 2027-01-02
 ---
 
 # Room matters
@@ -15,13 +15,28 @@ a matter. It keeps its original room ID and label even after deletion.
 [Operator questions](operator-questions.md#matter) keep the ID and title of
 the matter that was open when they were asked. Closing it leaves them open.
 
+## What agents can read
+
+An agent can read the title and goal of the open matter in its own room,
+the lobby included, with [`sheet_target`](state-sheets.md#reading-the-matter).
+It gets them only when it asks. It cannot read closed matters or other
+rooms, and it cannot change a matter. Write no secrets in a title or goal.
+
+- Text that an agent has read stays in its session history and goes to its
+  model provider. Editing or closing the matter does not take it back.
+- An agent that moves can talk about the old matter in its new room. If a
+  move finishes between the room check and the read that follows, the
+  reply can still hold the text of the room that the agent just left.
+- Nobody tells the agent about an edit, a close or a move.
+- While the rooms file cannot be read at startup, all agents count as
+  members of the lobby and can read its matter.
+
 ## Lobby protocol
 
 Check the `agents:lobby` join reply for `matters: "v1"`. Without it, omit
-these requests. Viewers get neither this capability nor snapshots. There
-is no wrapper tool or bundled dashboard control in this unit. The
-bundled dashboard reads the snapshot only to title its
-[state sheet](../ui/design.md#state-sheet).
+these requests. Viewers get neither this capability nor snapshots. The
+bundled dashboard has no control for matters. It reads the snapshot only to
+title its [state sheet](../ui/design.md#state-sheet).
 
 Send a map containing `version: "0"` and only the fields below. The server
 checks the current role before validating fields. It warns and continues

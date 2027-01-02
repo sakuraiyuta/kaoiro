@@ -1,7 +1,7 @@
 ---
 title: Channels and directional messages
 status: accepted
-last_updated: 2026-12-31
+last_updated: 2027-01-02
 description: Wrapper/server/client/runner channel events by direction, and the client's Phoenix Channels transport contract.
 ---
 
@@ -324,6 +324,13 @@ bundled wrappers use these events.
   clears `next` but preserves the course. Send `[]` to clear it. Null is
   invalid. Success returns the new `revision`, which may skip numbers
   between matters. Reports never update the public status line.
+
+To read the [matter](../inter-agent/state-sheets.md#reading-the-matter) also
+declare `sheet_matter: "v1"` and require the echo on the first and current
+join. Then `include_matter: true` on `sheet_target` adds `matter`
+(`{title, goal}`, or null if none is open). It always belongs to the
+returned `target`. A close or move during the read gives `stale_target`.
+Without the capability the server refuses the key as `unknown_field`.
 
 For panels also declare and require `panels: "v1"` on both the first and
 current join. Without state sheets the server returns `sheet_unavailable`.
