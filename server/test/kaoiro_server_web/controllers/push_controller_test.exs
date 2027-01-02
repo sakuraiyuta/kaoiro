@@ -413,6 +413,171 @@ defmodule KaoiroServerWeb.PushControllerTest do
   end
 
   @tag :tmp_dir
+  test "a switch between an open approval and an open question keeps its wake", %{
+    tmp_dir: dir
+  } do
+    Process.flag(:trap_exit, true)
+    enable(dir)
+    session = signed_in(@cookie)
+    id = Push.digest(@endpoint_url)
+    assert enroll(session).status == 204
+    parent = self()
+
+    Req.default_options(
+      adapter: fn request ->
+        send(parent, {:sent, self()})
+        receive do: (:finish -> {request, Req.Response.new(status: 201)})
+      end
+    )
+
+    agent = "test.push-switch"
+    wrapper = join(agent, "switch")
+    agent_state(wrapper, agent, "thinking")
+    agent_state(wrapper, agent, "waiting_permission")
+    assert_receive {:sent, first}, TestTimeouts.slow_path()
+
+    agent_state(wrapper, agent, "waiting_question")
+
+    assert json_response(wait(session, id), 200)["wait"] ==
+             %{"name" => agent, "kind" => "waiting_question"}
+
+    assert :sys.get_state(PushWaits).timer == nil
+    send(first, :finish)
+    eventually(fn -> :sys.get_state(PushWaits).tasks == %{} end)
+    expire_cooldown()
+    refute_receive {:sent, _}
+
+    agent_state(wrapper, agent, "waiting_permission")
+
+    assert json_response(wait(session, id), 200)["wait"] ==
+             %{"name" => agent, "kind" => "waiting_permission"}
+
+    assert :sys.get_state(PushWaits).timer == nil
+    expire_cooldown()
+    refute_receive {:sent, _}
+    close(wrapper)
+  end
+
+  @tag :tmp_dir
+  test "a switch during the cooldown sends one wake with the kind open now", %{
+    tmp_dir: dir
+  } do
+    Process.flag(:trap_exit, true)
+    enable(dir)
+    session = signed_in(@cookie)
+    id = Push.digest(@endpoint_url)
+    assert enroll(session).status == 204
+    parent = self()
+
+    Req.default_options(
+      adapter: fn request ->
+        send(parent, {:sent, self()})
+        receive do: (:finish -> {request, Req.Response.new(status: 201)})
+      end
+    )
+
+    older = join("test.push-prior", "prior")
+    agent_state(older, "test.push-prior", "thinking")
+    agent_state(older, "test.push-prior", "waiting_input")
+    assert_receive {:sent, first}, TestTimeouts.slow_path()
+
+    agent = "test.push-cooling"
+    wrapper = join(agent, "cooling")
+    agent_state(wrapper, agent, "thinking")
+    agent_state(wrapper, agent, "waiting_permission")
+    refute_receive {:sent, _}
+    agent_state(wrapper, agent, "waiting_question")
+
+    assert json_response(wait(session, id), 200)["wait"] ==
+             %{"name" => agent, "kind" => "waiting_question"}
+
+    expire_cooldown()
+    refute_receive {:sent, _}
+    send(first, :finish)
+    assert_receive {:sent, second}, TestTimeouts.slow_path()
+    send(second, :finish)
+    eventually(fn -> :sys.get_state(PushWaits).tasks == %{} end)
+    refute_receive {:sent, _}
+    close(wrapper)
+    close(older)
+  end
+
+  @tag :tmp_dir
+  test "busy ends a switched wait, and the next wait wakes the device again", %{
+    tmp_dir: dir
+  } do
+    Process.flag(:trap_exit, true)
+    enable(dir)
+    session = signed_in(@cookie)
+    id = Push.digest(@endpoint_url)
+    assert enroll(session).status == 204
+    parent = self()
+
+    Req.default_options(
+      adapter: fn request ->
+        send(parent, {:sent, self()})
+        receive do: (:finish -> {request, Req.Response.new(status: 201)})
+      end
+    )
+
+    agent = "test.push-cleared"
+    wrapper = join(agent, "cleared")
+    agent_state(wrapper, agent, "thinking")
+    agent_state(wrapper, agent, "waiting_permission")
+    assert_receive {:sent, first}, TestTimeouts.slow_path()
+    agent_state(wrapper, agent, "waiting_question")
+    send(first, :finish)
+    eventually(fn -> :sys.get_state(PushWaits).tasks == %{} end)
+    expire_cooldown()
+    refute_receive {:sent, _}
+
+    agent_state(wrapper, agent, "tool_running")
+    assert json_response(wait(session, id), 200)["wait"] == nil
+
+    agent_state(wrapper, agent, "waiting_permission")
+    assert_receive {:sent, second}, TestTimeouts.slow_path()
+
+    assert json_response(wait(session, id), 200)["wait"] ==
+             %{"name" => agent, "kind" => "waiting_permission"}
+
+    send(second, :finish)
+    eventually(fn -> :sys.get_state(PushWaits).tasks == %{} end)
+    close(wrapper)
+  end
+
+  @tag :tmp_dir
+  test "a switch with no open ticket makes no ticket, no wake and no wait", %{
+    tmp_dir: dir
+  } do
+    Process.flag(:trap_exit, true)
+    enable(dir)
+    session = signed_in(@cookie)
+    id = Push.digest(@endpoint_url)
+    assert enroll(session).status == 204
+    parent = self()
+
+    Req.default_options(
+      adapter: fn request ->
+        send(parent, {:sent, self()})
+        receive do: (:finish -> {request, Req.Response.new(status: 201)})
+      end
+    )
+
+    agent = "test.push-untracked"
+    wrapper = join(agent, "untracked")
+    agent_state(wrapper, agent, "idle")
+    agent_state(wrapper, agent, "waiting_permission")
+    agent_state(wrapper, agent, "waiting_question")
+
+    assert {_, "waiting_question", nil, _} = :sys.get_state(PushWaits).agents[agent]
+    assert :sys.get_state(PushWaits).timer == nil
+    expire_cooldown()
+    refute_receive {:sent, _}
+    assert json_response(wait(session, id), 200)["wait"] == nil
+    close(wrapper)
+  end
+
+  @tag :tmp_dir
   test "applies device choices and serializes sends to a device", %{tmp_dir: dir} do
     Process.flag(:trap_exit, true)
     enable(dir)

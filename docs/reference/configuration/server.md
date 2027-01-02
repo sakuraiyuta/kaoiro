@@ -119,6 +119,8 @@ on one device can alert twice. Each endpoint gets at most one wake per
 The server sends empty HTTPS requests and stores no payload keys.
 `GET /api/push/wait` also requires a current subscription for that device
 and login. It returns the latest eligible wait's name and kind, and the device language.
+When an agent moves between an open approval and an open question, the lookup
+shows the kind that is open now, and the move sends no new wake.
 
 `SESSION_LIFECYCLE_MAX_EVENTS_PER_AGENT` (unprefixed, ADR-0055 phase-33
 Stage B) caps the per-agent event count the `session_lifecycle` DETS
