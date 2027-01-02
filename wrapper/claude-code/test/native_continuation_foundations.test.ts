@@ -1,8 +1,8 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-import { mkdtemp, writeFile, appendFile, rename, rm, symlink } from "node:fs/promises";
+import { mkdtemp, open, readFile, writeFile, appendFile, rename, rm, symlink, type FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReplyBasis } from "@kaoiro/agent-common";
 import { NativeTranscriptReader } from "../src/native_transcript.js";
 import { ContinuationRegistry } from "../src/continuation_registry.js";
@@ -57,6 +57,148 @@ describe("native transcript live evidence", () => {
     const reader = new NativeTranscriptReader(path, "s"), anchor = (await reader.capture("p"))!;
     await writeFile(path, before.replace("before", "forged") + JSON.stringify(row) + "\n");
     await expect(reader.validate(anchor)).rejects.toThrow();
+  });
+});
+
+describe("native transcript reads of new rows only (issue #2270)", () => {
+  const line = (extra: object = {}) => JSON.stringify({ ...row, ...extra }) + "\n";
+  const other = (extra: object = {}) => JSON.stringify({ type: "assistant", uuid: "a", ...extra }) + "\n";
+  const handleMethods = async () => {
+    const handle = await open("/dev/null"), methods = Object.getPrototypeOf(handle) as FileHandle;
+    await handle.close();
+    return methods;
+  };
+  afterEach(() => { vi.restoreAllMocks(); });
+  /** A reader that has committed three rows, the opener in the middle. */
+  async function committed() {
+    const path = await file();
+    await writeFile(path, other({ text: "first" }) + line() + other({ uuid: "b", text: "last" }));
+    const reader = new NativeTranscriptReader(path, "s"), anchor = (await reader.capture("p"))!;
+    return { path, reader, anchor, bytes: await readFile(path, "utf8") };
+  }
+
+  it("parses a committed row once, and the chosen opener again", async () => {
+    const { path, reader, anchor } = await committed();
+    await appendFile(path, other({ uuid: "c" }) + other({ uuid: "d" }));
+    const parse = vi.spyOn(JSON, "parse");
+    await reader.validate(anchor);
+    expect(parse).toHaveBeenCalledTimes(2);
+    await reader.validate(anchor);
+    expect(parse).toHaveBeenCalledTimes(2);
+    expect(await reader.capture("p")).toEqual(anchor);
+    expect(parse).toHaveBeenCalledTimes(3);
+  });
+
+  it.each<[string, (path: string, bytes: string) => Promise<void>]>([
+    ["first row changed", (path, bytes) => writeFile(path, bytes.replace("first", "forge"))],
+    ["opener changed", (path, bytes) => writeFile(path, bytes.replace("report", "forged"))],
+    ["last row changed", (path, bytes) => writeFile(path, bytes.replace("last", "lost"))],
+    ["a row changed before new rows", (path, bytes) => writeFile(path, bytes.replace("first", "forge") + other({ uuid: "c" }))],
+    ["truncated in the last row", (path, bytes) => writeFile(path, bytes.slice(0, -2))],
+    ["replaced by a copy", async (path, bytes) => { await writeFile(path + ".new", bytes); await rename(path + ".new", path); }],
+    ["deleted", path => rm(path)],
+    ["bad JSON", path => appendFile(path, "not-json\n")],
+    ["empty row", path => appendFile(path, "\n")],
+    ["array row", path => appendFile(path, "[1]\n")],
+    ["BOM in a row", path => appendFile(path, "\ufeff{}\n")],
+    ["bad UTF-8 in a string", path => appendFile(path, Buffer.concat([Buffer.from('{"a":"'), Buffer.from([0xff]), Buffer.from('"}\n')]))],
+  ])("refuses for good once a later read finds: %s", async (_name, fault) => {
+    const { path, reader, anchor, bytes } = await committed();
+    await reader.validate(anchor);
+    await fault(path, bytes);
+    await expect(reader.validate(anchor)).rejects.toThrow("committed evidence changed");
+    await writeFile(path, bytes);
+    await expect(reader.capture("p")).rejects.toThrow("epoch invalid");
+  });
+
+  it("waits for a row that is still being written, over chunk and character borders", async () => {
+    const path = await file(), long = Buffer.from(line({ text: "漢".repeat(800_000) }));
+    await writeFile(path, other());
+    const reader = new NativeTranscriptReader(path, "s");
+    const cuts = [0, long.indexOf("漢") + 1, (1 << 20) + 1, long.length - 1, long.length];
+    for (let i = 1; i < cuts.length; i++) {
+      await appendFile(path, long.subarray(cuts[i - 1], cuts[i]));
+      expect((await reader.capture("p"))?.uuid).toBe(i === cuts.length - 1 ? "u" : undefined);
+    }
+  });
+
+  it.each([
+    ["another session", { sessionId: "z" }], ["a sidechain", { isSidechain: true }],
+    ["a later prompt index", { turnPosition: { promptIndex: 1 } }], ["another type", { type: "assistant" }],
+  ])("does not take a row of %s for the opener", async (_name, extra) => {
+    const { path, reader, anchor } = await committed();
+    await appendFile(path, line({ uuid: "v", ...extra }));
+    expect(await reader.capture("p")).toEqual(anchor);
+  });
+
+  it("refuses a second opener and a repeated uuid that come later", async () => {
+    const one = await committed();
+    await appendFile(one.path, line({ uuid: "v" }));
+    await expect(one.reader.validate(one.anchor)).resolves.toBeUndefined();
+    await expect(one.reader.capture("p")).rejects.toThrow("conflicting");
+    const two = await committed();
+    await appendFile(two.path, other({ uuid: "u" }));
+    await expect(two.reader.validate(two.anchor)).rejects.toThrow("anchor lost");
+  });
+
+  it.each([["no uuid", { uuid: undefined }], ["an object as uuid", { uuid: { a: 1 } }]])("refuses an opener with %s", async (_name, extra) => {
+    const path = await file();
+    await writeFile(path, line(extra));
+    await expect(new NativeTranscriptReader(path, "s").capture("p")).rejects.toThrow("identity missing");
+  });
+
+  it.each([["uuid", { uuid: "b" }], ["digest", { digest: "0".repeat(64) }]])("refuses an anchor with another %s", async (_name, extra) => {
+    const { reader, anchor } = await committed();
+    await expect(reader.validate({ ...anchor, ...extra })).rejects.toThrow("anchor lost");
+  });
+
+  it.each([["whole", true], ["still without its line end", false]])("forgets the rows of a first file that went away: %s", async (_name, complete) => {
+    const path = await file(), methods = await handleMethods(), stat = methods.stat;
+    await writeFile(path, line());
+    const reader = new NativeTranscriptReader(path, "s");
+    const gone = vi.spyOn(methods, "stat").mockImplementation(async function (this: FileHandle) {
+      const value = await stat.call(this);
+      await rename(path, path + ".out");
+      return value;
+    } as never);
+    expect(await reader.capture("p")).toBeUndefined();
+    gone.mockRestore();
+    await writeFile(path, complete ? line() : line().slice(0, -1));
+    expect((await reader.capture("p"))?.uuid).toBe(complete ? "u" : undefined);
+    if (!complete) await appendFile(path, "\n");
+    expect((await reader.capture("p"))?.uuid).toBe("u");
+  });
+
+  it("accepts short reads, and refuses a file that ends or changes under the read", async () => {
+    const methods = await handleMethods(), read = methods.read as (...args: unknown[]) => Promise<{ bytesRead: number }>;
+    const during = async (at: number, change: (path: string, bytes: string) => Promise<void>, limit = Infinity) => {
+      const { path, bytes } = await committed(), reader = new NativeTranscriptReader(path, "s");
+      let calls = 0;
+      const spy = vi.spyOn(methods, "read").mockImplementation(async function (this: FileHandle, buffer: Buffer, offset: number, length: number, position: number) {
+        if (++calls === at) await change(path, bytes);
+        return read.call(this, buffer, offset, Math.min(length, limit), position);
+      } as never);
+      try { return await reader.capture("p"); } finally { spy.mockRestore(); }
+    };
+    expect((await during(0, async () => {}, 23))?.uuid).toBe("u");
+    await expect(during(1, path => writeFile(path, ""))).rejects.toThrow("committed evidence changed");
+    await expect(during(1, async (path, bytes) => { await writeFile(path + ".new", bytes); await rename(path + ".new", path); })).rejects.toThrow("committed evidence changed");
+    // The second read fetches the chosen opener again.
+    await expect(during(2, (path, bytes) => writeFile(path, bytes.replace("report", "forged")))).rejects.toThrow("committed evidence changed");
+    await expect(during(2, (path, bytes) => writeFile(path, bytes.slice(0, 60)))).rejects.toThrow("committed evidence changed");
+  });
+
+  it("finishes one read before it starts the next", async () => {
+    const { reader } = await committed(), methods = await handleMethods(), stat = methods.stat;
+    let release = () => {}, started = 0;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    vi.spyOn(methods, "stat").mockImplementation(async function (this: FileHandle) { started++; await held; return stat.call(this); } as never);
+    const both = Promise.all([reader.capture("p"), reader.capture("p")]);
+    await vi.waitFor(() => expect(started).toBe(1));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(started).toBe(1);
+    release();
+    expect((await both).map(found => found?.uuid)).toEqual(["u", "u"]);
   });
 });
 
