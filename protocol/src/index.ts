@@ -85,7 +85,8 @@ export interface ResultPayload {
   /** Bounded, human-readable summary of `error_code` (issue #287). Built by
    *  the wrapper from a closed, wrapper-owned code/reason -> text table; NEVER a
    *  copy of raw SDK output, so the client may render it directly with no
-   *  further masking/clipping. Present only alongside `error_code`. */
+   *  further masking/clipping. Present only alongside `error_code`, except in
+   *  the notice of unread instructions (issue #2289). */
   error_summary?: string;
   /** Suggested recovery action for `error_code` (issue #287), e.g. for
    *  authentication failure: re-authenticate on the host and restart the
