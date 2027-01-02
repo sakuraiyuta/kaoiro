@@ -174,16 +174,23 @@ describe("native transcript reads of new rows only (issue #2270)", () => {
 
   it("accepts short reads, and refuses a file that ends or changes under the read", async () => {
     const methods = await handleMethods(), read = methods.read as (...args: unknown[]) => Promise<{ bytesRead: number }>;
-    const during = async (at: number, change: (path: string, bytes: string) => Promise<void>, limit = Infinity) => {
+    const during = async (at: number, change: (path: string, bytes: string) => Promise<void>, { limit = Infinity, end = false } = {}) => {
       const { path, bytes } = await committed(), reader = new NativeTranscriptReader(path, "s");
       let calls = 0;
       const spy = vi.spyOn(methods, "read").mockImplementation(async function (this: FileHandle, buffer: Buffer, offset: number, length: number, position: number) {
+        // A new buffer can hold the bytes of an earlier read, which would hide a read that stops early.
+        buffer.fill(0, offset, offset + length);
         if (++calls === at) await change(path, bytes);
-        return read.call(this, buffer, offset, Math.min(length, limit), position);
+        const done = await read.call(this, buffer, offset, Math.min(length, limit), position);
+        return end && calls === at ? { ...done, bytesRead: 0 } : done;
       } as never);
       try { return await reader.capture("p"); } finally { spy.mockRestore(); }
     };
-    expect((await during(0, async () => {}, 23))?.uuid).toBe("u");
+    const nothing = async () => {};
+    expect((await during(0, nothing, { limit: 23 }))?.uuid).toBe("u");
+    // The end counts even when the right bytes are in the buffer: in the scan, then in the reread of the opener.
+    await expect(during(1, nothing, { end: true })).rejects.toThrow("committed evidence changed");
+    await expect(during(2, nothing, { end: true })).rejects.toThrow("committed evidence changed");
     await expect(during(1, path => writeFile(path, ""))).rejects.toThrow("committed evidence changed");
     await expect(during(1, async (path, bytes) => { await writeFile(path + ".new", bytes); await rename(path + ".new", path); })).rejects.toThrow("committed evidence changed");
     // The second read fetches the chosen opener again.
