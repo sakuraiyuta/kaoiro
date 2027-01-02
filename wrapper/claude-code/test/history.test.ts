@@ -232,7 +232,8 @@ describe("reconstructHistory — JSONL transcript -> log envelopes", () => {
         row("other source", { promptSource: "typed", uuid: marked }),
         row("no source", { uuid: marked }),
         caveat("p1"), row(compact, { promptId: "p1", uuid: plain }),
-      )).toEqual(["[kaoiro] old notice", "other source", "no source", compact]);
+        row(output, { promptId: "p1", promptSource: "typed" }),
+      )).toEqual(["[kaoiro] old notice", "other source", "no source", compact, output]);
     });
 
     it("links a command only to a caveat before it with the same promptId", () => {
