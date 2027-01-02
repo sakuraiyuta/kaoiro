@@ -58,7 +58,8 @@ to another agent. The text comes after `"body"`.
 
 After answering, choose **Close**. If you are unsure, choose **Deny**.
 With some engines this also ends the answer. Send another message to go on.
-If you leave the request unanswered for about 30 minutes, the work stops.
+With some engines the work stops if you leave the request unanswered for
+about 30 minutes.
 
 The engine decides when to ask. It may go ahead without asking.
 Muse Code may ask several times. Read each request before answering.
