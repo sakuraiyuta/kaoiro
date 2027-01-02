@@ -1105,6 +1105,7 @@ export async function runClaudeCli(
     stateSheet: "v1",
     panels: "v1",
     panelCatalog: "v2",
+    sheetMatter: "v1",
     onOperatorQuestionWaiting: () => {
       if (answers) answers.notice();
       else waiting = true;

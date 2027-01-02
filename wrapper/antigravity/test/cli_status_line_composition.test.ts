@@ -73,6 +73,7 @@ async function compose(
       expect(options.stateSheet).toBe("v1");
       expect(options.panels).toBe("v1");
       expect(options.panelCatalog).toBe("v2");
+      expect(options.sheetMatter).toBe("v1");
       onPermission = (envelope) => {
         requestedApproval(envelope.payload.tool_name);
         queueMicrotask(() => options.onPermissionDecision?.({

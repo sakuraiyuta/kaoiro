@@ -42,6 +42,7 @@ it.each([
       expect(options.stateSheet).toBe("v1");
       expect(options.panels).toBe("v1");
       expect(options.panelCatalog).toBe("v2");
+      expect(options.sheetMatter).toBe("v1");
       queueMicrotask(() => options.onPersonaPrompt?.("persona"));
       return {
         ...linkTools,

@@ -2902,6 +2902,42 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     expect(mock.pushes).toHaveLength(0);
   });
 
+  it("reads the matter only while the initial and the current join negotiated it", async () => {
+    const offer = { state_sheet: "v1", sheet_matter: "v1" };
+    const ask = { include_matter: true };
+    const unavailable = { ok: false, reason: "matter_unavailable" };
+    const connect = () => new ServerLink("ws://x/wrapper", "a.agent", {
+      personaId: "ao", stateSheet: "v1", sheetMatter: "v1",
+    });
+    for (const initial of [{ state_sheet: "v1" }, { ...offer, sheet_matter: "v2" }]) {
+      const link = connect();
+      expect(mock.lastChannelParams).toMatchObject(offer);
+      mock.joinReceivers.get("ok")?.(initial);
+      expect(mock.lastChannelParams).not.toHaveProperty("sheet_matter");
+      mock.joinReceivers.get("ok")?.(offer);
+      expect(link.sheetMatterAvailable()).toBe(false);
+      expect(await link.requestStateSheet("sheet_target", ask)).toEqual(unavailable);
+    }
+    expect(mock.pushes).toHaveLength(0);
+
+    const link = connect();
+    const join = mock.joinReceivers.get("ok")!;
+    const read = async (payload: Record<string, unknown>) => {
+      const reply = link.requestStateSheet("sheet_target", payload);
+      mock.lastPush?.receivers.get("ok")?.({ version: "0" });
+      return (await reply).ok;
+    };
+    join(offer);
+    expect(await read(ask)).toBe(true);
+    expect(mock.lastPush!.payload).toMatchObject(ask);
+    join({ state_sheet: "v1" });
+    expect(await link.requestStateSheet("sheet_target", ask)).toEqual(unavailable);
+    expect(mock.pushes).toHaveLength(1);
+    expect(await read({})).toBe(true);
+    join(offer);
+    expect(await read(ask)).toBe(true);
+  });
+
   const v2Offer = { state_sheet: "v1", panels: "v1", panel_catalog: "v2" };
   const assignment = { panel_content: { blocks: [{ text: "x" }, { stages: [], rows: [] }] } };
   const unavailable = { ok: false, reason: "panel_unavailable" };
