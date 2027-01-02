@@ -247,6 +247,16 @@ describe("reconstructHistory — JSONL transcript -> log envelopes", () => {
       ).filter(text => text === output)).toHaveLength(7);
     });
 
+    it("loses no other row to a row of an odd shape", () => {
+      const block = { type: "text", text: "<local-command-caveat>x" };
+      for (const odd of ["null", row([null], { isMeta: true, promptId: "p1" }), row([null]), line({ type: "user" }),
+        line({ type: "assistant", message: null }), row([{ type: "tool_result", content: [null] }])]) {
+        expect(shown(row("before"), odd, row("after")), odd).toEqual(["before", "after"]);
+      }
+      // The CLI writes its caveat as a string; another shape is no evidence.
+      expect(shown(row([block], { isMeta: true, promptId: "p1" }), row(output, { promptId: "p1" }))).toEqual([output]);
+    });
+
     it("finds the caveat of a command beyond the retained lines", () => {
       const filler = Array.from({ length: 205 }, (_, i) => row(`m${i}`, { promptSource: "sdk" }));
       const texts = shown(caveat("p1"), ...filler, row(output, { promptId: "p1" }));

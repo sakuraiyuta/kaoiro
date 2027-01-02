@@ -121,7 +121,8 @@ function userInstructionText(content: unknown): string | null {
 function commandCaveatPromptId(line: JsonlLine): string | null {
   if (line.type !== "user" || line.isMeta !== true) return null;
   if (typeof line.promptId !== "string" || line.promptId === "") return null;
-  return userInstructionText(line.message?.content)?.startsWith("<local-command-caveat>")
+  const content = line.message?.content;
+  return typeof content === "string" && content.startsWith("<local-command-caveat>")
     ? line.promptId : null;
 }
 
@@ -190,8 +191,9 @@ function lineToPayloads(
 
 /** Reconstructs `log` envelopes from a JSONL transcript text (ADR-0014
  *  phase-2). Pure over the text so it is testable without the filesystem.
- *  Unparseable lines are dropped; non-user/assistant lines are skipped; the
- *  newest MAX_HISTORY lines are kept (server ring-buffer parity). */
+ *  Unparseable lines and rows of an unmappable shape are dropped;
+ *  non-user/assistant lines are skipped; the newest MAX_HISTORY lines are
+ *  kept (server ring-buffer parity). */
 export function reconstructHistory(
   jsonlText: string,
   config: WrapperConfig,
@@ -204,15 +206,18 @@ export function reconstructHistory(
   for (const raw of jsonlText.split("\n")) {
     if (raw.trim() === "") continue;
     let line: JsonlLine;
+    let payloads: LogPayload[];
     try {
       line = JSON.parse(raw) as JsonlLine;
+      const caveat = commandCaveatPromptId(line);
+      if (caveat !== null) commandPrompts.add(caveat);
+      payloads = lineToPayloads(line, toolNames, commandPrompts);
     } catch {
+      // One odd row must not cost the whole replay.
       continue;
     }
-    const caveat = commandCaveatPromptId(line);
-    if (caveat !== null) commandPrompts.add(caveat);
     const ts = typeof line.timestamp === "string" ? line.timestamp : now();
-    for (const payload of lineToPayloads(line, toolNames, commandPrompts)) {
+    for (const payload of payloads) {
       const envelope = makeLog(config, HISTORY_STATE, ts, payload);
       envelope.session_id = sessionId;
       envelopes.push(envelope);
