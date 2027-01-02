@@ -6,20 +6,22 @@ interface Weekly {
   resets_at: number;
 }
 
-function parseWeekly(bytes: Buffer): Weekly | undefined {
+function parseWeekly(bytes: Buffer): Weekly | "shape" | "none" {
   try {
     const json = JSON.parse(bytes.toString("utf8"));
     const week = json?.allowance?.weekly;
-    if (json?.schemaVersion !== 1 || !week) return;
+    if (json?.schemaVersion !== 1) return "shape";
+    if (json.allowance === null || week === null) return "none";
+    if (!week) return "shape";
     const { usedPercent, resetsAtMs } = week;
     if (!Number.isFinite(usedPercent) || usedPercent < 0 || usedPercent > 100 ||
-        !Number.isSafeInteger(resetsAtMs) || resetsAtMs < 0) return;
+        !Number.isSafeInteger(resetsAtMs) || resetsAtMs < 0) return "shape";
     return {
       utilization: usedPercent / 100,
       resets_at: Math.floor(resetsAtMs / 1000),
     };
   } catch {
-    return;
+    return "shape";
   }
 }
 
@@ -39,6 +41,7 @@ export class MuseRateLimitReader {
   #unclearedGroup: number | undefined;
   #nextRead = 0;
   #retired = false;
+  readonly #reported = new Set<string>();
 
   constructor(
     private readonly executable: string,
@@ -46,7 +49,15 @@ export class MuseRateLimitReader {
     private readonly env: NodeJS.ProcessEnv,
     private readonly changed: () => void,
     private readonly deadlineMs = 20_000,
+    private readonly diagnostic?: (line: string) => void,
   ) {}
+
+  /** One line per outcome and process: the reader also runs after each turn. */
+  #report(outcome: string) {
+    if (this.#retired || this.#reported.has(outcome)) return;
+    this.#reported.add(outcome);
+    try { this.diagnostic?.(`muse: usage read ${outcome}`); } catch { /* Diagnostics only. */ }
+  }
 
   get snapshot() {
     return this.#weekly && { seven_day: this.#weekly };
@@ -89,7 +100,8 @@ export class MuseRateLimitReader {
     const chunks: Buffer[] = [];
     let size = 0;
     const { signal } = controller;
-    const deadline = setTimeout(() => controller.abort(), this.deadlineMs);
+    let why = "exit";
+    const deadline = setTimeout(() => { why = "timeout"; controller.abort(); }, this.deadlineMs);
     let escalation: NodeJS.Timeout | undefined;
     let cleanupUntil = 0;
     const killGroup = () => {
@@ -104,6 +116,7 @@ export class MuseRateLimitReader {
       if (signal.aborted) return;
       size += chunk.length;
       if (size > 64 * 1024) {
+        why = "oversize";
         controller.abort();
         this.#publish(undefined);
       } else {
@@ -125,9 +138,15 @@ export class MuseRateLimitReader {
           await delay(25, undefined, { ref: false });
         }
       }
-      if (signal.aborted || code !== 0) return false;
-      const week = parseWeekly(Buffer.concat(chunks));
+      if (signal.aborted || code !== 0) {
+        this.#report(`failed (${why})`);
+        return false;
+      }
+      const parsed = parseWeekly(Buffer.concat(chunks));
+      const week = typeof parsed === "string" ? undefined : parsed;
       this.#publish(week);
+      if (parsed === "none") this.#report("returned no allowance");
+      if (parsed === "shape") this.#report("failed (shape)");
       return week !== undefined;
     } finally {
       clearTimeout(deadline);

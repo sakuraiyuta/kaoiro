@@ -2,7 +2,7 @@
 title: Muse ACP engine
 description: Resident ACP host for Muse Code's experimental `muse acp`, its capabilities and its declared limits.
 status: draft
-last_updated: 2026-12-31
+last_updated: 2027-01-02
 ---
 
 # Muse ACP engine
@@ -387,7 +387,9 @@ reset time. The CLI does not identify the duration of the short window.
 Successful reads are spaced by at least 60 seconds, failures by five minutes
 after cleanup. A temporary error or 20-second timeout keeps the last reading;
 invalid, unsupported or oversized output clears it. With no reading the field
-is absent. The adapter reports only the normalized weekly fields.
+is absent. The adapter reports only the normalized weekly fields. The first of
+each outcome writes one line to stderr: `failed` with `exit`, `timeout`,
+`oversize` or `shape`, or `returned no allowance` for an explicit null.
 
 This read was verified with Muse Code 1.4.25. A CLI without the usage command
 leaves the allowance unknown until a successful read. Only the usage child

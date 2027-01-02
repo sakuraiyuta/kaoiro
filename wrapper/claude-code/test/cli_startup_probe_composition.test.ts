@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { describe, expect, it, vi, type MockInstance } from "vitest";
+import { describe, expect, it, onTestFinished, vi, type MockInstance } from "vitest";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
 import { runClaudeCli } from "../src/cli.js";
 import { AgentHost } from "../src/host.js";
@@ -62,7 +62,7 @@ function probeChild(stdoutLine: string): ChildProcess {
 }
 
 async function runIdleCli(
-  stdoutLine: string, realProbe?: ProbeSpawnDeps,
+  stdoutLine: string | (() => string), realProbe?: ProbeSpawnDeps,
 ): Promise<{
   sent: Envelope[];
   spawnProbe: ReturnType<typeof vi.fn>;
@@ -71,7 +71,8 @@ async function runIdleCli(
   running: Promise<void>;
 }> {
   const sent: Envelope[] = [];
-  const spawnProbe = vi.fn(() => probeChild(stdoutLine));
+  const spawnProbe = vi.fn(() =>
+    probeChild(typeof stdoutLine === "string" ? stdoutLine : stdoutLine()));
   const queryFn = vi.fn(() => {
     throw new Error("no turn may start in this test");
   });
@@ -142,6 +143,30 @@ describe("Claude CLI startup probe composition (issue #448)", () => {
         resolved_model: "claude-haiku-5-5",
         effort_levels: ["low", "medium", "high", "xhigh", "max"],
       });
+      expect(queryFn).not.toHaveBeenCalled();
+    } finally {
+      host.close();
+      await running;
+    }
+  });
+
+  it("reads the usage again and sends it before the first turn (issue #2246)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => { vi.useRealTimers(); });
+    const usage = [{ usage_gap: "no_data" }, { usage_gap: "MARKER" },
+      { rate_limits: { seven_day: { utilization: 12, resets_at: null } } }];
+    const settle = async () => { for (let n = 0; n < 6; n++) await new Promise((done) => setImmediate(done)); };
+    const { sent, spawnProbe, queryFn, host, running } = await runIdleCli(() =>
+      JSON.stringify({ ok: true, models: probeRows, elapsed_ms: 1, source: "init", ...usage.shift() }));
+    try {
+      for (const [reads, minutes] of [[1, 7.2], [2, 24], [3, 24]] as const) {
+        await settle();
+        expect(spawnProbe).toHaveBeenCalledTimes(reads);
+        expect(sent.at(-1)?.ext?.rate_limits).toEqual(
+          reads === 3 ? { seven_day: { utilization: 0.12 } } : undefined);
+        await vi.advanceTimersByTimeAsync(minutes * 60_000);
+      }
+      expect(spawnProbe).toHaveBeenCalledTimes(3);
       expect(queryFn).not.toHaveBeenCalled();
     } finally {
       host.close();

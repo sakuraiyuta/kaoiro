@@ -2,7 +2,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { EventEmitter } from "node:events";
 import { type ChildProcess, type SpawnOptions } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { AgentHost } from "../src/host.js";
 import { runClaudeProbe, type ProbeSpawnDeps } from "../src/probe-client.js";
 
@@ -230,6 +230,48 @@ describe("production-built probe ownership", () => {
       expect(f.cwd()).toBeUndefined();
       expect(f.signal).not.toHaveBeenCalled(); f.close();
     });
+
+  // issue #2246: only a probe that was seen to end may be followed by another.
+  describe("a usage read that hangs", () => {
+    async function idle(deps: Partial<ProbeSpawnDeps>, f = fake()) {
+      vi.useFakeTimers();
+      const host = new AgentHost(config, { onState: () => {}, warn: () => {},
+        probeFn: (given) => runClaudeProbe({ ...given, ...f.deps, hardTimeoutMs: 10, ...deps }) });
+      onTestFinished(() => { void host.close(); });
+      void host.probeRateLimits();
+      await vi.advanceTimersByTimeAsync(10);
+      return f;
+    }
+    const refuse = () => { throw errno("EPERM"); };
+    it.each([
+      ["no close, group gone", {}, (f: ReturnType<typeof fake>) => f.gone()],
+      ["close, group alive", {}, (f: ReturnType<typeof fake>) => f.close()],
+      ["a refused group signal", { groupSignal: refuse }, (f: ReturnType<typeof fake>) => f.close()],
+      ["Windows, no close yet", { platform: "win32" }, () => {}],
+    ] as const)("%s: one start in a day", async (_name, deps, act) => {
+      const f = await idle(deps);
+      act(f);
+      await vi.advanceTimersByTimeAsync(86_400_000);
+      expect(f.launch).toHaveBeenCalledTimes(1);
+    });
+    it("seen to end: the next start counts from the end, not from the timeout", async () => {
+      vi.spyOn(Math, "random").mockReturnValue(0);
+      const f = await idle({ killEscalateMs: 60_000 });
+      await vi.advanceTimersByTimeAsync(50_000);
+      f.close(); f.gone();
+      await vi.advanceTimersByTimeAsync(359_999);
+      expect(f.launch).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(f.launch).toHaveBeenCalledTimes(2);
+    });
+    it.each([["win32", true], ["linux", true], ["linux", false]] as const)(
+      "%s, usage asked %s: a normal end is marked only for a usage read", async (platform, includeUsage) => {
+        const f = fake(); f.gone();
+        const pending = runClaudeProbe({ ...f.deps, platform, includeUsage });
+        f.success();
+        expect((await pending).retired).toBe(includeUsage ? true : undefined);
+      });
+  });
 
   it("unexpected child-signal failure is contained", async () => {
     const f = fake(), ctl = new AbortController(); f.gone();

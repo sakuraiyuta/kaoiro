@@ -881,6 +881,11 @@ const EVENT_OWNED_WINDOWS: ReadonlySet<string> = new Set(Object.keys({
  *  32-byte window key of the directory projection (issue #1090). */
 const SCOPED_WINDOW_NAME = /^[A-Za-z][A-Za-z0-9]{0,21}$/;
 
+/** Waits before the second and the third usage read of an idle start (issue
+ *  #2246). One rule for every failure: a timeout can hide an HTTP 429 too, and
+ *  after that the CLI itself does not ask again for 300 s. */
+const STARTUP_READ_GAPS_MS = [6 * 60_000, 20 * 60_000] as const;
+
 /** Converts one `/usage` window (0..100 percent, ISO 8601 reset) to the
  *  `ext.rate_limits` convention (0..1, Unix seconds). An unusable field is
  *  omitted; undefined when neither field is usable. */
@@ -1219,6 +1224,10 @@ export class AgentHost implements EngineAdapter {
   #probeSettlement: Promise<void> | undefined;
   readonly #probeTasks = new Set<Promise<ProbeOutcome>>();
   readonly #startupProbeAbort = new AbortController();
+  #startupReads = 0;
+  #startupReadTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Latched by the first accepted input and by every end of the host. */
+  #startupReadsOver = false;
   /** The SDK's in-stream rate_limit_event is deliberately sparse for an
    *  allowed subscription (it can carry just five_hour status + reset). The
    *  /usage control request is the authoritative complete snapshot, so
@@ -1260,6 +1269,8 @@ export class AgentHost implements EngineAdapter {
     this.#deliveryPolicy = options.deliveryPolicy ?? new DeliveryPolicyController();
     this.#queryFn = options.queryFn ?? query;
     this.#probeFn = options.probeFn ?? runClaudeProbe;
+    this.#startupProbeAbort.signal.addEventListener(
+      "abort", () => this.#endStartupReads(), { once: true });
     this.#now = options.now ?? (() => new Date().toISOString());
     this.#nowMs = options.nowMs ?? Date.now;
     this.#receiptNow = options.nowMs ?? (() => performance.now());
@@ -1806,6 +1817,7 @@ export class AgentHost implements EngineAdapter {
 
   #enqueueTurn(turn: QueuedTurn): void {
     this.#assertCanQueue();
+    this.#endStartupReads();
     this.#queue.push(turn);
     // Optimistic `sending` state (#32): raised here, where the host knows the
     // instruction was accepted, rather than waiting for an SDK message that
@@ -4541,9 +4553,13 @@ export class AgentHost implements EngineAdapter {
       });
   }
 
+  /** Reads the catalog and the usage limits before the first turn. A limits
+   *  read that brought no current window is repeated while the host is idle. */
   async probeRateLimits(): Promise<void> {
+    this.#startupReads += 1;
+    let outcome: ProbeOutcome | undefined;
     try {
-      const outcome = await this.#runOwnedProbe(true);
+      outcome = await this.#runOwnedProbe(true);
       if (this.#closed) return;
       let stateChanged = false;
       if (
@@ -4570,6 +4586,43 @@ export class AgentHost implements EngineAdapter {
     } catch {
       // Probe failure leaves the last accepted catalog and telemetry intact.
     }
+    this.#planStartupRead(outcome);
+  }
+
+  #endStartupReads(): void {
+    this.#startupReadsOver = true;
+    clearTimeout(this.#startupReadTimer);
+  }
+
+  #startupReadWanted(): boolean {
+    const now = Date.now() / 1000;
+    return !this.#startupReadsOver && ![...this.#rateLimits.values()].some(
+      ({ utilization, resets_at }) => utilization !== undefined &&
+        (resets_at === undefined || resets_at > now));
+  }
+
+  #planStartupRead(outcome: ProbeOutcome | undefined): void {
+    if (!this.#startupReadWanted()) return;
+    let line = "claude-code: startup usage not offered";
+    if (outcome?.usage_gap !== "not_offered") {
+      // A probe that was not seen to end may still run: never start another.
+      const ended = outcome?.retired === true;
+      const gap = ended ? STARTUP_READ_GAPS_MS[this.#startupReads - 1] : undefined;
+      const delay = gap === undefined ? undefined : gap * (1 + Math.random() / 5);
+      if (delay !== undefined) {
+        this.#startupReadTimer = setTimeout(() => {
+          // Nothing awaits between this check and the spawn.
+          if (this.#startupReadWanted()) void this.probeRateLimits();
+        }, delay);
+        this.#startupReadTimer.unref();
+      }
+      const why = outcome?.usage_gap ??
+        (outcome?.rate_limits ? "no_window" : outcome?.reason ?? "invalid_output");
+      line = `claude-code: startup usage read failed (${why}${ended ? "" : ", end not seen"}), ` +
+        `${this.#startupReads} of ${STARTUP_READ_GAPS_MS.length + 1}, ` +
+        (delay === undefined ? "none before the first turn" : `next in ${(delay / 60_000).toFixed(1)} min`);
+    }
+    try { this.#warn(line); } catch { /* A diagnostic must not change the reads. */ }
   }
 
   #applyUsageRateLimits(rateLimits: ProbeRateLimits, native: boolean): void {
@@ -5743,6 +5796,7 @@ export class AgentHost implements EngineAdapter {
       { kind: "user", text }));
     if (late) this.#enqueueTurn(turn);
     else {
+      this.#endStartupReads();
       this.#queue.unshift(turn);
       this.#apply({ kind: "user_send" });
     }

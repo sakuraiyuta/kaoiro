@@ -30,7 +30,7 @@ import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { Query } from "@anthropic-ai/claude-agent-sdk";
 import { writeRedactedStderr } from "@kaoiro/agent-common";
 import { clipUtf16Head } from "@kaoiro/wrapper-core";
-import type { ProbeRateLimits } from "./probe-client.js";
+import type { ProbeRateLimits, ProbeUsageGap } from "./probe-client.js";
 import { mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -64,6 +64,7 @@ interface ProbeSuccess {
   elapsed_ms: number;
   source: "init" | "supported_models";
   rate_limits?: ProbeRateLimits;
+  usage_gap?: ProbeUsageGap;
   commands?: string[];
 }
 
@@ -73,6 +74,7 @@ interface ProbeFailure {
   detail?: string;
   elapsed_ms: number;
   rate_limits?: ProbeRateLimits;
+  usage_gap?: ProbeUsageGap;
 }
 
 async function* neverYields(): AsyncGenerator<never, void, void> {
@@ -182,14 +184,20 @@ function emit(result: ProbeSuccess | ProbeFailure): void {
   process.stdout.write(`${JSON.stringify(result)}\n`);
 }
 
-async function readUsage(q: Query, timeoutMs: number): Promise<ProbeRateLimits | undefined> {
+async function readUsage(
+  q: Query, timeoutMs: number,
+): Promise<{ rate_limits: ProbeRateLimits } | { usage_gap: ProbeUsageGap }> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const usage = await Promise.race([
-      q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }).catch(() => null),
-      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); }),
+      q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }).catch(() => "error" as const),
+      new Promise<"timeout">((resolve) => { timer = setTimeout(() => resolve("timeout"), timeoutMs); }),
     ]);
-    if (!usage?.rate_limits_available || usage.rate_limits === null) return undefined;
+    if (typeof usage === "string") return { usage_gap: usage };
+    // Only an explicit false says that the plan has no limits. An HTTP 429 of
+    // the vendor arrives as true with null limits (issue #2246).
+    if (usage?.rate_limits_available === false) return { usage_gap: "not_offered" };
+    if (!usage?.rate_limits_available || usage.rate_limits == null) return { usage_gap: "no_data" };
     const { five_hour, seven_day, model_scoped } = usage.rate_limits;
     // A scoped-only reply still carries a reading (issue #1090).
     const scoped = Array.isArray(model_scoped) && model_scoped.length > 0
@@ -197,8 +205,10 @@ async function readUsage(q: Query, timeoutMs: number): Promise<ProbeRateLimits |
         display_name: row.display_name, utilization: row.utilization, resets_at: row.resets_at,
       }))
       : undefined;
-    if (five_hour == null && seven_day == null && scoped === undefined) return undefined;
-    return {
+    if (five_hour == null && seven_day == null && scoped === undefined) {
+      return { usage_gap: "no_window" };
+    }
+    return { rate_limits: {
       ...(five_hour === undefined ? {} : { five_hour: five_hour === null ? null : {
         utilization: five_hour.utilization, resets_at: five_hour.resets_at,
       } }),
@@ -206,9 +216,9 @@ async function readUsage(q: Query, timeoutMs: number): Promise<ProbeRateLimits |
         utilization: seven_day.utilization, resets_at: seven_day.resets_at,
       } }),
       ...(scoped === undefined ? {} : { model_scoped: scoped }),
-    };
+    } };
   } catch {
-    return undefined;
+    return { usage_gap: "error" };
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
@@ -290,7 +300,7 @@ export async function runProbe(
       : undefined;
 
     clearTimeout(deadline);
-    const rate_limits = args.usage ? await readUsage(q, usageTimeoutMs) : undefined;
+    const usage = args.usage ? await readUsage(q, usageTimeoutMs) : {};
     q.close();
 
     // Zero models is not success (藤 must-fix 4): a runner that accepted
@@ -303,7 +313,7 @@ export async function runProbe(
         reason: "invalid_output",
         detail: `probe returned 0 models (source=${source})`,
         elapsed_ms: Math.round(performance.now() - t0),
-        ...(rate_limits === undefined ? {} : { rate_limits }),
+        ...usage,
       });
       return 1;
     }
@@ -313,7 +323,7 @@ export async function runProbe(
       models,
       elapsed_ms: Math.round(performance.now() - t0),
       source,
-      ...(rate_limits === undefined ? {} : { rate_limits }),
+      ...usage,
       ...(commands !== undefined && commands.length > 0 ? { commands } : {}),
     });
     return 0;
