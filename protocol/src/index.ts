@@ -55,7 +55,8 @@ export interface LogPayload {
 }
 
 /** payload of a type="result" envelope (protocol.md): the turn's final
- *  reply, with is_error marking an error termination. */
+ *  reply, with is_error marking an error termination. The notice of unread
+ *  instructions (issue #2289) also uses it, without being a turn's reply. */
 export interface ResultPayload {
   text?: string;
   is_error?: boolean;

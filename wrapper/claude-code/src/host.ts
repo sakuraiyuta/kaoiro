@@ -2328,12 +2328,17 @@ export class AgentHost implements EngineAdapter {
 
   /** Tells the operator about instructions that the CLI ended without reading. */
   #reportUnread(): void {
-    const unread = (this.#unsentInstructions ?? 0) +
-      [...this.#unreadPushes].filter(([id, mark]) => !pushWasRead(id, mark)).length;
-    this.#unreadPushes.clear();
-    if (unread === 0) return;
-    this.#emitResult({ is_error: true, error_summary: `The agent process ended, and ${unread === 1 ? "an instruction" : `${unread} instructions`} ` +
-      "you sent may not have reached the model. Check the last reply, and send it again if it still applies." }, null);
+    try {
+      const unread = (this.#unsentInstructions ?? 0) +
+        [...this.#unreadPushes].filter(([id, mark]) => !pushWasRead(id, mark)).length;
+      this.#unreadPushes.clear();
+      if (unread === 0) return;
+      this.#emitResult({ is_error: true, error_summary: `The agent process ended, and ${unread === 1 ? "an instruction" : `${unread} instructions`} ` +
+        "you sent may not have reached the model. Check the last reply, and send it again if it still applies." }, null);
+    } catch {
+      // The rest of the cleanup must run, and a stream error must stay the one reported.
+      try { this.#warn("[kaoiro] could not report unread operator instructions"); } catch { /* nothing left to tell */ }
+    }
   }
 
   #failStopAdmission(

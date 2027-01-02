@@ -28,19 +28,25 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); rmSync(dir, { recursive: true, force: true }); });
 
 /** A synthetic SDK that reads input eagerly, as the CLI does, with one live turn. */
-async function open({ launched = true, answerSlot }: { launched?: boolean; answerSlot?: OperatorAnswers } = {}) {
-  const frames: SDKMessage[] = [], logs: Envelope[] = [], inputs: string[] = [], ends: string[] = [];
-  let wake = (): void => {}, hooks!: NonNullable<Options["hooks"]>, index = 0, over = false, id = "";
+async function open({ launched = true, answerSlot, failing = false }: { launched?: boolean; answerSlot?: OperatorAnswers; failing?: boolean } = {}) {
+  const frames: SDKMessage[] = [], logs: Envelope[] = [], inputs: string[] = [], order: string[] = [];
+  const isNotice = ({ type, payload }: Envelope) => type === "result" && payload.is_error === true;
+  let wake = (): void => {}, hooks!: NonNullable<Options["hooks"]>, index = 0, over = false, broke: Error | undefined, id = "";
   const policy = new DeliveryPolicyController(), joined = policy.beginJoin(); policy.acceptJoin({}, joined);
   const host = new AgentHost(config, {
-    onState: () => {}, warn: () => {}, nativeContinuations: true, deliveryPolicy: policy, onLog: envelope => logs.push(envelope),
-    onHostEnd: ({ kind }) => ends.push(kind), ...(answerSlot ? { answerSlot } : {}),
+    onState: () => {}, warn: () => { if (failing) throw new Error("warn"); }, nativeContinuations: true, deliveryPolicy: policy, onLog: envelope => {
+      logs.push(envelope);
+      if (isNotice(envelope)) { order.push("notice"); if (failing) throw new Error("log"); }
+    },
+    onTurnEnd: ({ cancellation }) => { if (cancellation?.started === false) order.push("cancelled"); },
+    onHostEnd: ({ kind }) => order.push(kind), ...(answerSlot ? { answerSlot } : {}),
     queryFn: (({ prompt, options }: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => {
       hooks = options.hooks!;
       void (async () => { for await (const input of prompt) inputs.push(input.message.content as string); })();
       return Object.assign((async function* () {
         for (;;) {
           while (frames.length > 0) yield frames.shift()!;
+          if (broke) throw broke;
           if (over) return;
           await new Promise<void>(resolve => { wake = resolve; });
         }
@@ -54,7 +60,8 @@ async function open({ launched = true, answerSlot }: { launched?: boolean; answe
   const running = host.run("launch");
   await settle(); if (launched) await hook("p1", "launch"); await frame({ type: "system", subtype: "init" });
   const text = () => formatOperatorFoldText(id, "change");
-  return { host, inputs, settle, frame, hook, text, id: () => id,
+  return { host, inputs, order, payloads: () => logs.filter(isNotice).map(x => x.payload),
+    crash: (error: Error) => { broke = error; wake(); return running; }, settle, frame, hook, text, id: () => id,
     push: async (before = (_: string): void => {}, operatorInput = true) => {
       const out = host.pushLiveInput({ kind: "fold", text: x => { id = x; before(text()); return text(); }, envelopes: [], conversationIds: [], operatorInput });
       expect(out.kind).toBe("pushed"); await settle();
@@ -63,8 +70,8 @@ async function open({ launched = true, answerSlot }: { launched?: boolean; answe
     result: () => frame({ type: "result", subtype: "success", result: "ok", result_index: index++ }),
     end: async () => {
       over = true; wake(); await running; host.close();
-      expect(ends).toEqual(["stream_eof"]);
-      return logs.filter(x => x.type === "result" && x.payload.is_error === true).map(x => x.payload.error_summary);
+      expect(order.at(-1)).toBe("stream_eof");
+      return logs.filter(isNotice).map(x => x.payload.error_summary);
     } };
 }
 const row = (value: unknown, space?: number) => appendFileSync(path, `${JSON.stringify(value, null, space).replaceAll("\n", " ")}\n`);
@@ -130,6 +137,16 @@ describe("a queued instruction at the end of the CLI", () => {
     if (how.startsWith("fail")) rig.host.failStopForWatchdogAttributionUnknown();
     if (how.endsWith("close")) rig.host.close();
     expect(await rig.end()).toEqual(notice("2 instructions"));
+  });
+  it.each([false, true])("does not disturb the cleanup (sending the notice fails: %s)", async failing => {
+    for (const crash of [false, true]) {
+      const rig = await open({ failing });
+      await rig.push(); await rig.send("X");
+      if (crash) await expect(rig.crash(new Error("stream"))).rejects.toThrow("stream");
+      else await rig.end();
+      expect(rig.order).toEqual(["notice", "cancelled", "stream_eof"]);
+      expect(rig.payloads()).toEqual([{ is_error: true, error_summary: notice("2 instructions")[0] }]);
+    }
   });
   it("is not counted when it answers a question", async () => {
     let late!: (answer: OperatorAnswer) => void, wanted = true;
