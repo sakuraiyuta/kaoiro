@@ -17,7 +17,7 @@ Check these again when the pin changes.
 | `tool_timeout_sec` of a server | Applies. At the limit the model gets a failure and the bridge gets `notifications/cancelled` |
 | `tools.<tool>.tool_timeout_sec` | Ignored without a message |
 | A long call from a script (code mode) | Returns "Script running" about every 31 s, and the model waits again |
-| `omit_tools_from = ["code_mode", "deferred"]` of a server | Its tools are in the first tool list and not in scripts. One call until the answer: 331 s, no model call in between. Ignored with `code_mode_only_strict_3p_tools` |
+| `omit_tools_from = ["code_mode", "deferred"]` of a server | Its tools are in the first tool list and not in scripts. One call until the answer: 331 s, no model call in between. Ignored with `features.code_mode_only_strict_3p_tools = true`: a model that uses scripts then gets the tools only there |
 | Whether a model uses scripts | The model catalog decides (`tool_mode`), not `features.code_mode` |
 | A list in the config of `thread/start` | Replaces the list of the user (`disabled_tools`, `direct_only_tool_namespaces`) |
 | `config/read` | `enabled` is always there, a list that is not set is missing. An entry without a transport is refused, though `thread/start` completes it |

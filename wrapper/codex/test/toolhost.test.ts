@@ -337,6 +337,37 @@ it.each(["turn", "call"])("answers the receipt at once when the %s ends during a
   } finally { host.close(); tool.endReplyInput("T"); }
 });
 
+it("keeps an open question when a call that has ended is cancelled, and when the other bridge goes", async () => {
+  const open = new Map<string, { signal: AbortSignal; answer: (text: string) => void }>();
+  const host = await ToolHost.listen([{ ...ECHO, name: "ask", handler: (input, context) => new Promise(resolve => {
+    open.set(String(input.text), { signal: context!.signal!, answer: text => resolve({ content: [{ type: "text", text }] }) });
+  }) }]);
+  const [asks, other] = [createConnection(host.socketPath), createConnection(host.socketPath)];
+  let frames = ""; asks.setEncoding("utf8"); asks.on("data", chunk => { frames += chunk; });
+  const send = (socket: Socket, payload: object) => socket.write(`${JSON.stringify(payload)}\n`);
+  const ask = async (socket: Socket, id: number, text: string) => {
+    send(socket, { id, method: "call_tool", name: "ask", input: { text } });
+    await vi.waitFor(() => expect(open.has(text)).toBe(true));
+  };
+  const stopped = () => [...open].filter(([, call]) => call.signal.aborted).map(([text]) => text);
+  try {
+    await ask(asks, 1, "ended");
+    open.get("ended")!.answer("first answer");
+    await vi.waitFor(() => expect(frames).toContain("first answer"));
+    await ask(asks, 2, "question");
+    await ask(other, 1, "the other bridge");
+    send(asks, { id: 1, method: "cancel" });
+    send(asks, { id: 3, method: "list_tools" });
+    await vi.waitFor(() => expect(frames).toContain('"id":3'));
+    expect(stopped()).toEqual([]);
+    other.destroy();
+    await vi.waitFor(() => expect(stopped()).toContain("the other bridge"));
+    expect(stopped()).toEqual(["the other bridge"]);
+    open.get("question")!.answer("late answer");
+    await vi.waitFor(() => expect(frames).toContain("late answer"));
+  } finally { asks.destroy(); other.destroy(); host.close(); }
+});
+
 it("reserves no session reset when the allow comes after Codex gave up on the call, in a turn that goes on", async () => {
   const reserve = vi.fn(), send = vi.fn(), turn = new AbortController(), { cancel, cancelled } = cancellation();
   const broker = new PermissionBroker({ send, config: {

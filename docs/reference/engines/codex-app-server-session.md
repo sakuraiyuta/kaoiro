@@ -80,10 +80,12 @@ send a turn before thread opening succeeds.
 
 Codex takes a tool timeout only per MCP server. `ask_user_question` therefore
 comes from a second server, `kaoiro__ask`, with a limit of seven days and the
-same bridge, socket and diagnostics. Its tool is called directly and not from a
-script, where the call would return about every 31 seconds and the model would
-have to ask again
+same bridge, socket and diagnostics. Normally its tool is called directly and
+not from a script, where the call would return about every 31 seconds and the
+model would have to ask again
 ([measurements](../../evidence/codex-app-server/question-tool-2027-01-02.md)).
+With `features.code_mode_only_strict_3p_tools = true`, a model that uses scripts
+gets the question only there; how long that call waits has not been measured.
 When Codex gives up on a call of either server, the bridge passes that on and
 only this call ends: its question closes, its approval is denied, its wait for
 a reply stops.
@@ -101,8 +103,9 @@ for `kaoiro__ask` without a `command` keeps an older kaoiro from starting. In
 such an entry the `approval_mode` of the tool wins over the old name, and
 `default_tools_approval_mode` has no effect, as for `kaoiro`.
 `features.code_mode.excluded_tool_namespaces` with `mcp__kaoiro` does not hide
-the question, which is not in scripts. An administrator's list of allowed MCP
-servers has to name `kaoiro__ask` too, or only the question is missing.
+the question, which is normally not in scripts. An administrator's list of
+allowed MCP servers has to name `kaoiro__ask` too, or only the question is
+missing.
 
 When the runner's `codex.internal_subagents` is omitted, thread start and
 resume carry no sub-agent override. When it is `true`, they send only
