@@ -2,9 +2,9 @@
 
 ## Status
 
-kaoiro is a research prototype maintained by a single developer. There
-is no security SLA: reports are read on a best-effort basis, and fixes
-may take time or may not arrive. Deploy it with that in mind (see
+kaoiro is maintained by a single developer. There is no security SLA:
+reports are read on a best-effort basis, and fixes may take time or may
+not arrive. Deploy it with that in mind (see
 "What an operator credential means" below).
 
 ## Trying kaoiro on your own machine

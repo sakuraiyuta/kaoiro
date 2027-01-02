@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2027-01-02
+last_updated: 2027-01-03
 ---
 
 # If something goes wrong
@@ -29,6 +29,7 @@ Look for the message or for what is happening in this table.
 | `The trial started, but Windows got no answer from it, so your browser was not opened.` on Windows | [Stop the trial](09-stop-and-start.md#stop-it) first (on Windows, [`.\kaoiro-trial-windows.cmd stop`](09-stop-and-start.md#on-windows)). Then use the default [network setting of WSL](02-docker.md#on-windows), or Docker Engine inside Ubuntu |
 | The trial page does not open on Windows | Choose a default browser in the Windows settings and start the trial again. If the browser opens but cannot connect, and you use Docker Desktop, check the [network setting of WSL](02-docker.md#on-windows) |
 | An agent does not answer | Close the conversation and see whether **Waiting for you** is on the page. If it is, an agent is waiting for your [permission](08-first-conversation.md#3-answer-the-requests-for-permission) or has stopped with an error. If not, see whether the other agent [asks in its text](08-first-conversation.md#if-something-goes-wrong) |
+| A question closed before you answered | Antigravity, Grok and Muse Code wait only [a few minutes](08-first-conversation.md#if-an-agent-asks-you-a-question). Send your answer as a message |
 | Antigravity stays at **Sending** for minutes | Google may be busy. You do not have to wait: choose **Stop the current work**, and send your message again later |
 | The answer from Antigravity says `Error 503` | This appears when Google is busy. Send your message again later |
 | `Antigravity's program has changed since setup downloaded it.` | This also appears after Antigravity updates itself to a newer version. The trial uses the program as it is now |

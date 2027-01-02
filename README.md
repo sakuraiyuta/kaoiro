@@ -23,10 +23,10 @@ watches and connects agents across computers.
 > every machine where agents run. Treat it like an SSH key to those
 > hosts, and read [SECURITY.md](SECURITY.md) before deploying.
 
-> **Status**: research prototype. It is developed mainly for the author's own
-> daily use, and it makes no guarantees about maintenance or responses to
-> issues. Issues are welcome, but the time available to address them is
-> limited. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+> **Status**: in daily use by its author. One person maintains it, so there is
+> no guarantee about maintenance or responses to issues. Issues are welcome,
+> but the time available to address them is limited. See
+> [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
 In the picture, One wants to send Two a message. Choose **Look at it** under
 **Waiting for you (1)** to read the request before you decide. Select an agent
