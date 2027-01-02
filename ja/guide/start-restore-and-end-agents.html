@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>エージェントを起動・復元・停止する | kaoiro://agents の使い方</title>
+<meta name="description" content="エージェントを起動する、接続していないものを復元する、停止する、削除する。">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="エージェントを起動・復元・停止する | kaoiro://agents の使い方">
+<meta property="og:description" content="エージェントを起動する、接続していないものを復元する、停止する、削除する。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/ja/guide/start-restore-and-end-agents.html">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-ja.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/ja/guide/start-restore-and-end-agents.html">
+<link rel="alternate" hreflang="en" href="https://sakuraiyuta.github.io/kaoiro/guide/start-restore-and-end-agents.html">
+<link rel="icon" href="../../img/icon.svg">
+<link rel="stylesheet" href="../../style.css">
+
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+
+<header class="top">
+  <a class="mark" href="../index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="../../img/logo-dark.svg"><img class="lockup" src="../../img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="../../img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/start-restore-and-end-agents.html" lang="en" hreflang="en">English</a>
+  </nav>
+  <a class="button small" href="../index.html#try">1 台で試す</a>
+  <details class="menu">
+    <summary>メニュー</summary>
+    <nav aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/start-restore-and-end-agents.html" lang="en" hreflang="en">English</a>
+    </nav>
+  </details>
+</header>
+
+<div class="wrap doc">
+  <nav class="side" aria-label="使い方の目次"><p><a href="index.html">使い方の目次</a></p><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html" aria-current="page">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></nav>
+  <details class="side-menu"><summary>使い方の目次</summary><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html" aria-current="page">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></details>
+  <main id="main" class="text">
+<h1 id="エージェントを起動復元停止する" class="g">エージェントを起動・復元・停止する</h1>
+<p>エージェントは、サーバーに接続した<b>ホスト</b> (コンピューター) で動きます。このページは<b>オペレーター</b>向けです。接続中のホストがないと起動できないので、サーバーの管理者に確認してください。</p>
+<p><b>手順の要点:</b> 机で<b>エージェントを起動</b>を押し、ペルソナ、作業フォルダ、エンジンを選び、権限を確認して、<b>起動</b>を押します。</p>
+<figure class="shot"><img src="../../img/guide/site-start-ja.webp" width="1536" height="1230" loading="lazy" alt="エージェントを起動する画面。ペルソナ、名前、作業フォルダ、エンジン、新しいセッションか過去のセッションかの選択、モデル、権限を表すモード、最初の指示、机"></figure>
+<h2 id="エージェントを起動する">エージェントを起動する</h2>
+<p>幅の広い画面では、最後の席の次の空席が<b>エージェントを起動</b>です。幅の狭い画面では、机の<b>操作と並び順</b>、ロビーの<b>起動・まとめ役・リセット</b>の中にあります。</p>
+<ol><li>画面の項目を選びます (<b>ペルソナ</b>、<b>作業フォルダ</b>、<b>エンジン</b>など)。名前と最初の指示は任意で、指示がないと、エージェントは指示を待ちます。 <b>推論レベル</b>の欄には、ペルソナごとに保存した値が最初に選ばれます。保存した値がないときや、そのモデルで使えないときは<b>エンジンの既定値</b>です。</li><li><b>権限</b>を確認します。ホスト上で何でもできてしまう可能性がある時は、警告が出ます。</li><li><b>起動</b>を押します。押せない時は、すぐ上に最初の理由が出ます (「未選択の項目: エンジン」など)。押した後は、画面に、分かっていることが出ます。ホストに依頼した、接続した、起動しなかった理由などです。「明確な応答がありません」と出たら、もう一度起動する前に机を確認してください。</li></ol>
+<h2 id="エージェントを復元する">エージェントを復元する</h2>
+<p>接続していないエージェントは、名札の下 (名前だけの一覧では名前の横) の<b>復元</b>で戻します。ホストが接続中であることが必要です。ホストに、最後に保存されたセッションの続きから再開するように依頼します。保存がなければ、新しいセッションを開始します。2 人以上いる時は、<b>未接続のエージェントをまとめて復元</b>で、まとめて依頼できます。確認の画面で、外すエージェントを選べます。このボタンは机と机の一覧にあります。机の一覧では、幅の狭い画面の場合<b>操作と並び順</b>の中です。</p>
+<figure class="shot"><img src="../../img/guide/site-offline-ja.webp" width="1920" height="609" loading="lazy" alt="2 人のエージェントが未接続の机。それぞれの名札の下に、復元と削除のボタンがあります"></figure>
+<h2 id="過去のセッションを続ける">過去のセッションを続ける</h2>
+<p>対応するエンジンでは、保存されたセッションから新しいエージェントを起動できます。作業フォルダとエンジンを選び、 <b>過去のセッションを続ける</b>を選びます。セッションを選んで<b>起動</b>を押します。</p>
+<figure class="shot tall"><img src="../../img/guide/site-older-ja.webp" width="1536" height="1599" loading="lazy" alt="「エージェントを起動」の画面で、過去のセッションを続けるを選んだところ。ホストが報告したセッションが、要約と時刻つきで並びます"></figure>
+<p>既存のエージェントでは、<b>設定</b>の<b>過去のセッションを続ける</b>を開き、セッションを選んで<b>このセッションを続ける</b>を押します。接続中なら、確認が出ます。切り替えると、進行中の作業は中断され、保存されていない内容が失われることがあります。「次から聞かない」にした許可もなくなります。会話の表示は選んだセッションの内容に替わり、未送信のメッセージは残ります。</p>
+<h2 id="エージェントを再起動する">エージェントを再起動する</h2>
+<p>今の会話を続けたい時に、エージェントを起動し直す操作です。会話を開き、<b>設定</b>の<b>エージェントを再起動</b>を押して確認します。進行中の作業と待機中の指示は失われ、そのセッションで「次から聞かない」にした許可もなくなります。セッションは、ホスト側で続けられる場合は続きます。モデルと推論レベルは、起動時の値に戻ることがあります。</p>
+<p>その後は、エージェントがいったん切れて再び接続するまでの様子が出ます。1 分経っても確認できない時は、そう表示されます。戻ってこない時は<b>復元</b>を使います。それまでは、新しいプロセスが起動中かもしれないので、<b>復元</b>は押せません。</p>
+<h2 id="エージェントを停止する">エージェントを停止する</h2>
+<p>エージェントの会話を開き、<b>設定</b>を押して、<b>エージェントを停止</b>を選び、確認すると、ホストにプロセスの終了を依頼します。強制終了はしません。停止する時に、作業中のものは中断されます。最後に保存されたセッションは復元できますが、直前の会話は含まれていないことがあります。今の作業だけを止めたい時は、<a href="talk-to-an-agent.html#作業を止める">現在の作業を停止</a>を使ってください。</p>
+<h2 id="エージェントを削除する">エージェントを削除する</h2>
+<p>接続していないエージェントだけが削除できます。<b>削除</b>は、名札の下か名前の横、会話、<b>設定</b>にあります。<b>元に戻せません</b>。</p>
+<ul><li>消えるもの: エージェントの項目、ここでの会話、復元に必要な情報、接続権限。</li><li>残るもの: ほかのエージェントへの発言 (その会話内)、サーバーにある起動とセッションの記録、ホスト上のファイルとエンジン側の保存データ。</li><li>ホスト上で稼働中のプロセスは、そのまま動き続けますが、今後は接続できません。</li></ul>
+<p class="more">次の手順: <a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></p>
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> は MIT License のオープンソースです。</p>
+    <nav aria-label="資料">
+      <a href="../trial.html">お試し版</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/README.md">お試し版のマニュアル</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">ドキュメント (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">セキュリティ方針 (英語)</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">学会発表のポスター (PDF)</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

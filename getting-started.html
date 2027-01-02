@@ -1,157 +1,166 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#14141d">
-  <title>Getting started with kaoiro</title>
-  <meta name="description" content="From the account each engine needs to installing the kaoiro server and runners, launching the first agent and running it day to day.">
-  <meta property="og:title" content="Getting started with kaoiro">
-  <meta property="og:description" content="From the account each engine needs to installing the kaoiro server and runners, launching the first agent and running it day to day.">
-  <meta property="og:type" content="website">
-  <meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/getting-started.html">
-  <meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/assets/kaoiro-intro-en-poster.png">
-  <meta name="twitter:card" content="summary_large_image">
-  <link rel="alternate" hreflang="ja" href="ja/getting-started.html">
-  <link rel="stylesheet" href="style.css">
-  <script src="site.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started | kaoiro://agents</title>
+<meta name="description" content="From choosing an engine to your first agent on the screen, and what comes after that.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="Getting started | kaoiro://agents">
+<meta property="og:description" content="From choosing an engine to your first agent on the screen, and what comes after that.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/getting-started.html">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-en.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/getting-started.html">
+<link rel="alternate" hreflang="ja" href="https://sakuraiyuta.github.io/kaoiro/ja/getting-started.html">
+<link rel="icon" href="img/icon.svg">
+<link rel="stylesheet" href="style.css">
+
 </head>
 <body>
-  <a class="skip" href="#before">Skip to content</a>
-  <nav class="wrap topbar" aria-label="Site">
-    <a href="./">Home</a>
-    <a href="features.html">Features</a>
-    <a href="how-it-works.html">How it works</a>
-    <a href="deployments.html">Deployments</a>
-    <a href="getting-started.html" aria-current="page">Getting started</a>
-    <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
-    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">Docs</a>
-    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">Release notes</a>
-    <a href="ja/getting-started.html" hreflang="ja" lang="ja">日本語</a>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="top">
+  <a class="mark" href="index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="img/logo-dark.svg"><img class="lockup" src="img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="Site">
+      <a href="features.html">Features</a>
+      <a href="guide/index.html">Guide</a>
+      <a href="getting-started.html" aria-current="page">Getting started</a>
+      <a href="how-it-works.html">How it works</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="ja/getting-started.html" lang="ja" hreflang="ja">日本語</a>
   </nav>
-  <nav class="toc" aria-label="Sections">
-    <ol>
-      <li><a href="#before"><span>The path</span></a></li>
-      <li><a href="#accounts"><span>Accounts</span></a></li>
-      <li><a href="#hosts"><span>Hosts</span></a></li>
-      <li><a href="#server"><span>Server</span></a></li>
-      <li><a href="#runner"><span>Runner</span></a></li>
-      <li><a href="#launch"><span>First agent</span></a></li>
-      <li><a href="#daily"><span>Day to day</span></a></li>
-    </ol>
-  </nav>
-  <main>
-    <header class="wrap page-head">
-      <p class="eyebrow"><a href="./">kaoiro</a> / Getting started</p>
-      <h1>Getting started</h1>
-      <p class="lead">From the account each engine needs to the first agent on your screen, and what running it looks like after that.</p>
-    </header>
-
-    <aside class="wrap trial-first" aria-labelledby="trial">
-      <div class="feature card">
-        <h2 id="trial">Try it on one computer first</h2>
-        <p>A trial package that is easy to set up and to remove.<br>Windows, Mac (Apple silicon), Linux</p>
-        <ul class="actions">
-          <li><a class="badge" href="trial.html">Download and what you need <span aria-hidden="true">→</span></a></li>
-        </ul>
-        <p class="note">The steps below are for the regular version, for daily work.</p>
-      </div>
-    </aside>
-
-    <section class="wrap block" aria-labelledby="before">
-      <p class="eyebrow"><span>01</span> / Overview</p>
-      <h2 id="before">The path, in order</h2>
-      <p class="notice warn"><strong>Security.</strong> An operator credential lets its holder run commands on every machine where agents run. Treat it like an SSH key to those hosts, and read <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">SECURITY.md</a> first.</p>
-      <ol class="path">
-        <li><a href="#accounts">Arrange an account for each engine you will use</a></li>
-        <li><a href="#hosts">Prepare the hosts</a></li>
-        <li><a href="#server">Install the server</a></li>
-        <li><a href="#runner">Install a runner on each agent host</a></li>
-        <li><a href="#launch">Launch your first agent</a></li>
-        <li><a href="#daily">Run it day to day</a></li>
-      </ol>
-      <p class="note">This page is a map. The commands and their exact order live in the repository docs, and when this page and the docs differ, the docs win. Start from the <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md">production manual</a>.</p>
-    </section>
-    <section class="wrap block" aria-labelledby="accounts">
-      <p class="eyebrow"><span>02</span> / Accounts</p>
-      <h2 id="accounts">An account for each engine</h2>
-      <p class="intro">Each engine needs an account with its vendor, and it signs in through its own CLI or SDK on the agent host. For Antigravity, kaoiro requires an explicit authentication method.</p>
-      <p class="notice warn"><strong>Check each service&#39;s terms.</strong> Plans and terms change. Before you use an engine through kaoiro, read the vendor&#39;s terms and conditions.</p>
-      <ul class="cards">
-        <li><h3>Anthropic (Claude Code)</h3><p><a href="https://code.claude.com/docs/en/agent-sdk/overview">Claude Agent SDK overview</a><br><a href="https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-or-max-plan">Using Claude Code with your Pro or Max plan</a></p></li>
-        <li><h3>OpenAI (Codex)</h3><p><a href="https://learn.chatgpt.com/docs/app-server">Codex app-server (Auth endpoints)</a><br><a href="https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites">Using your ChatGPT plan in other apps and sites</a></p></li>
-        <li><h3>Google (Antigravity)</h3><p>The Cloud methods are Application Default Credentials and sign-in tied to a Google Cloud project with Pay As You Go billing. Personal sign-in (<code>personal-sign-in</code>) is opt-in. It requires a separate CLI profile and a runner only the subscriber can instruct. Only personal sign-in can show allowance usage and reset times for supported model families. <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/runner-install.md#antigravity-authentication">Antigravity authentication</a><br><a href="https://antigravity.google/terms/">Antigravity additional terms</a></p></li>
-        <li><h3>xAI (Grok Build)</h3><p><a href="https://x.ai/legal/terms-of-service">Terms of Service - Consumer</a></p></li>
-        <li><h3>Meta (Muse)</h3><p>Sign in with <code>muse login</code> as the runner user. See <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/muse-acp.md">Muse setup and workspace trust</a>.</p></li>
-      </ul>
-      <p class="note">kaoiro itself stores no engine credentials: each engine reads its own login or credential file on the agent host, and for Antigravity the runner&#39;s configuration only names the method. The engine reference pages in the <a href="https://github.com/sakuraiyuta/kaoiro/tree/develop/docs/reference/engines">repository docs</a> describe each one.</p>
-    </section>
-    <section class="wrap block" aria-labelledby="hosts">
-      <p class="eyebrow"><span>03</span> / Hosts</p>
-      <h2 id="hosts">Prepare the hosts</h2>
-      <p class="intro">Decide which machine runs the server and which run agents.<br>They can be the same machine (<a href="deployments.html#single-host">example B</a>).</p>
-      <ul class="cards">
-        <li><h3>Server host</h3><p>Docker Engine with the Docker Compose plugin, Elixir <code>~&gt; 1.15</code> with Phoenix, and Node.js 22 or later for the deploy CLI.</p></li>
-        <li><h3>Agent hosts</h3><p>Use Node.js 22 or later. Bootstrap needs registry access to fetch missing pins for enabled Claude Code and Codex engines. For Antigravity, install <code>agy</code> before bootstrap. For Grok Build or Muse, put the corresponding CLI on PATH before starting the runner (Muse Code 1.4.21 or later). Linux runs the runner as a systemd user unit.</p></li>
-        <li><h3>How the server is reached</h3><p>Choose before writing <code>.env</code>: the default is <code>127.0.0.1</code> behind an nginx reverse proxy, and a direct address inside a VPN is the alternative.</p></li>
-        <li><h3>Access</h3><p>SSH access to the server host and every runner host, with each host key already known.</p></li>
-      </ul>
-      <p class="note">Full list: <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/server-install.md#prerequisites">Server install runbook, Prerequisites</a>.</p>
-    </section>
-    <section class="wrap block" aria-labelledby="server">
-      <p class="eyebrow"><span>04</span> / Server</p>
-      <h2 id="server">Install the server</h2>
-      <ol class="path">
-        <li>Clone the repository on the server host at the exact commit you intend to run.</li>
-        <li>Run <code>mix kaoiro.env</code> in <code>server/</code>. It writes <code>.env</code>, generates <code>SECRET_KEY_BASE</code> and the client and runner tokens, and asks for the public host name. Keep the runner token it prints for the runner step.</li>
-        <li>Start it with <code>node server/deploy/kaoiro-server-deploy.mjs start --initialize</code> from the checkout root.</li>
-        <li>Set up the reverse proxy or the VPN address, and optionally Google, GitHub or Nextcloud login, from the <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/network-and-login.md">network and login runbook</a>.</li>
-      </ol>
-      <p class="note">Detail: <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/server-install.md">Server install runbook</a> and <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#1-server-install-first-time">production manual, section 1</a>.</p>
-    </section>
-    <section class="wrap block" aria-labelledby="runner">
-      <p class="eyebrow"><span>05</span> / Runner</p>
-      <h2 id="runner">Install a runner on each agent host</h2>
-      <ol class="path">
-        <li>For Linux x64 or Darwin arm64, download the runner archive and its SHA-256 sidecar from the same <a href="https://github.com/sakuraiyuta/kaoiro/releases">release</a> and verify the archive before extracting it. You can also build it for the target host.</li>
-        <li>Run <code>kaoiro-runner-bootstrap.sh</code> from the extracted directory with the archive as its argument. Its wizard is the only interactive step; it then installs the runner and starts it as a service.</li>
-        <li>On Linux, enable lingering for the user so the runner starts at boot without a login.</li>
-        <li>Sign each engine in as the user the runner runs as. For Muse, enable <code>muse</code> in the runner capabilities. For Antigravity, also set the authentication method in the runner&#39;s configuration (<code>antigravity.auth</code>); see <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/runner-install.md#antigravity-authentication">Antigravity authentication</a>. Production Codex uses a dedicated home directory; see <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/codex-home.md">Codex home for production</a>.</li>
-      </ol>
-      <p class="note">Detail: <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/runner-install.md">Runner install and distribution</a> and <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#2-runner-install-first-time-per-host">production manual, section 2</a>. Check the result with <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#3-verify">section 3, Verify</a>.</p>
-    </section>
-    <section class="wrap block" aria-labelledby="launch">
-      <p class="eyebrow"><span>06</span> / Launch</p>
-      <h2 id="launch">Launch your first agent</h2>
-      <ul class="cards three">
-        <li><h3>Sign in</h3><p>Open the dashboard and sign in with a client token or with the login you configured.</p></li>
-        <li><h3>Launch</h3><p>Choose host, persona, engine, working directory and any permissions the engine offers, and start the agent. The working directory has to be one the runner allows.</p></li>
-        <li><h3>Watch and answer</h3><p>The agent appears as a character card. A tool call waiting for approval comes to the browser, and you answer it there.</p></li>
-      </ul>
-    </section>
-    <section class="wrap block start" aria-labelledby="daily">
-      <p class="eyebrow"><span>07</span> / Daily</p>
-      <h2 id="daily">Run it day to day</h2>
-      <ul class="cards">
-        <li><h3>Approvals and notifications</h3><p>A desktop notification and a per-state sound tell you when an agent hands control back. The dashboard collapses down to a phone, so you can answer away from your desk.</p></li>
-        <li><h3>Updates and rollback</h3><p>In normal operation, keep the server, dashboard, runner and wrappers on the same release. Check <a href="features.html#notifications">Action needed</a> before a server restart because open markers expire. For the update sequence, follow the <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#4-update">production manual, section 4</a>, and roll back with <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#5-rollback">section 5</a>. Restarting a runner stops every agent beneath it.</p></li>
-        <li><h3>When something breaks</h3><p>Start from <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/deployment-troubleshooting.md">deployment troubleshooting</a>.</p></li>
-        <li><h3>Release notes</h3><p>What changed in each release is in the <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">release notes</a>.</p></li>
-      </ul>
-    </section>
-
-    <nav class="wrap block next" aria-label="Read next">
-      <h2 class="next-title">Read next</h2>
-      <ul class="actions">
-        <li><a href="how-it-works.html">How it works</a></li>
-        <li><a href="deployments.html">Deployments</a></li>
-        <li><a href="./">Back to the kaoiro home page</a></li>
-      </ul>
+  <a class="button small" href="index.html#try">Try it</a>
+  <details class="menu">
+    <summary>Menu</summary>
+    <nav aria-label="Site">
+      <a href="features.html">Features</a>
+      <a href="guide/index.html">Guide</a>
+      <a href="getting-started.html" aria-current="page">Getting started</a>
+      <a href="how-it-works.html">How it works</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="ja/getting-started.html" lang="ja" hreflang="ja">日本語</a>
     </nav>
-  </main>
-  <footer class="wrap">
-    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">Security policy</a> · <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/LICENSE">MIT License</a>
-    · <a href="assets/jams2026-poster.pdf">JAMS 2026 poster (PDF)</a>
-  </footer>
+  </details>
+</header>
+
+<main id="main">
+<div class="wrap page-head">
+  <h1>Getting started</h1>
+  <p class="lead" id="trial">Six steps, from installing the full version to using it every day. If you only want a look first, the <a href="trial.html">trial</a> runs on one computer and is quicker.</p>
+</div>
+<section class="flat" id="before" aria-labelledby="before-h">
+  <div class="wrap">
+    <h2 id="before-h">Six steps from installation to everyday use</h2>
+    <ol class="route">
+      <li><a href="#accounts">Choose your engines</a></li>
+      <li><a href="#hosts">Choose the computers</a></li>
+      <li><a href="#server">Install the server</a></li>
+      <li><a href="#runner">Install the runner</a></li>
+      <li><a href="#launch">Start your first agent</a></li>
+      <li><a href="#daily">Use it every day</a></li>
+    </ol>
+    <p class="more">When you do the work, follow the <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md">production manual</a> and the detailed instructions it links to.</p>
+    <div class="warning"><b>Treat the credentials of an operator like an SSH key</b><p>Whoever has them can run commands on every computer and server where your agents run. Read the <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">security policy</a> before you install anything.</p></div>
+    <div class="warning calm"><b>This is a research prototype</b><p>It is developed mainly for its author’s own daily use. Maintenance, and answers to bug reports and requests, are not guaranteed.</p></div>
+  </div>
+</section>
+<section class="band" id="accounts" aria-labelledby="accounts-h">
+  <div class="wrap">
+    <div class="head" data-who="ao"><img src="img/f/ao-idle.webp" width="480" height="480" alt="" loading="lazy"><div><h2 id="accounts-h">Choose your engines</h2><p>An engine is the software that runs an agent. Depending on the engine, you need an account or an API&nbsp;key from the company behind it. You set up its authentication on the computer where the agents will run.</p></div></div>
+    <p class="line"><b>Read the terms of each company first.</b> Plans and terms change.</p>
+    <dl class="facts">
+      <div><dt>Claude Code (Anthropic)</dt><dd><a href="https://code.claude.com/docs/en/agent-sdk/overview">Claude Agent SDK overview</a><br><a href="https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-or-max-plan">Using it with a Pro or Max plan</a></dd></div>
+      <div><dt>Codex (OpenAI)</dt><dd><a href="https://learn.chatgpt.com/docs/app-server">Authentication of the app-server</a><br><a href="https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites">Using a ChatGPT plan in other apps</a></dd></div>
+      <div><dt>Antigravity (Google)</dt><dd>You choose the way to authenticate explicitly in the settings. To use a personal Google account, give the runner an operating system user of its own, or another environment that is separate from other accounts. Only the subscriber may instruct that runner, also when the instruction comes through another agent. How much of your quota is left is shown only when you are signed in with a personal account.<br><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/runner-install.md#antigravity-authentication">Antigravity authentication</a>, <a href="https://antigravity.google/terms/">additional terms</a></dd></div>
+      <div><dt>Grok Build (xAI)</dt><dd><a href="https://x.ai/legal/terms-of-service">Terms of service for consumers</a></dd></div>
+      <div><dt>Muse Code (Meta, experimental)</dt><dd>Run <code>muse login</code> as the user that runs the runner.<br><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/muse-acp.md">Setting up Muse</a></dd></div>
+      <div><dt>Where credentials are kept</dt><dd>This tool does not store the credentials of the engines. Each engine reads its own credentials on that computer.<br><a href="https://github.com/sakuraiyuta/kaoiro/tree/develop/docs/reference/engines">Reference for each engine</a></dd></div>
+    </dl>
+  </div>
+</section>
+<section id="hosts" aria-labelledby="hosts-h">
+  <div class="wrap">
+    <div class="head" data-who="kogane"><img src="img/f/kogane-waiting_input.webp" width="480" height="480" alt="" loading="lazy"><div><h2 id="hosts-h">Choose the computers</h2><p>One computer runs the server, and one or more run the agents. It can be <a href="how-it-works.html#single-host">the same one</a> for both.</p></div></div>
+    <dl class="facts four">
+      <div><dt>The computer for the server</dt><dd>Docker Engine with the Docker Compose plugin, Elixir <code>~&gt; 1.15</code> with Phoenix, Node.js 22 or newer, and GNU tar.</dd></div>
+      <div><dt>The computers for the agents</dt><dd>Node.js 22 or newer. If the pinned version of Claude Code or Codex is missing, the install script fetches it. Install <code>agy</code> first for Antigravity. For Grok Build and Muse Code (1.4.21 or newer), put the folder of the CLI on the PATH. On Linux the runner is a user service of systemd.</dd></div>
+      <div><dt>How to reach the server</dt><dd>Decide this before you write the settings file <code>.env</code>. By default a reverse proxy (nginx) on the same computer connects to <code>127.0.0.1</code>. A direct address inside a VPN works too.</dd></div>
+      <div><dt>SSH</dt><dd>You can reach the server and every computer with a runner over SSH, and you have checked their host keys.</dd></div>
+    </dl>
+    <p class="more"><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/server-install.md#prerequisites">The full list of requirements</a></p>
+  </div>
+</section>
+<section class="band" id="server" aria-labelledby="server-h">
+  <div class="wrap">
+    <div class="head" data-who="shirogane"><img src="img/f/shirogane-tool_running.webp" width="480" height="480" alt="" loading="lazy"><div><h2 id="server-h">Install the server</h2><p>It collects the state of all agents and passes on your instructions. You need only one.</p></div></div>
+    <ol class="steps line">
+      <li>On the computer for the server, clone the repository and check out the tag of the release you want.</li>
+      <li>In <code>server/</code>, run <code>mix deps.get</code> the first time, then <code>mix kaoiro.env</code>. It asks for the host name and more, and writes the settings file <code>.env</code> and the tokens for the connections. You need the host ID and the token of the runner later, under “Install the runner”.</li>
+      <li>To connect directly over a VPN, set up <code>.env</code> before you start the server, as the <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/network-and-login.md">network and login runbook</a> describes. Sign-in with Google, GitHub or Nextcloud can be set up here too. Google sign-in does not work with HTTP inside a VPN.</li>
+      <li>In the top folder of the repository, run <code>node server/deploy/kaoiro-server-deploy.mjs start <span class="nb">--initialize</span></code> to start it.</li>
+      <li>If you use a reverse proxy, set up its connection to the server, as the same runbook describes.</li>
+    </ol>
+    <p class="more">In detail: <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/server-install.md">installing the server</a>, <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#1-server-install-first-time">section 1 of the production manual</a></p>
+  </div>
+</section>
+<section id="runner" aria-labelledby="runner-h">
+  <div class="wrap">
+    <div class="head" data-who="hiiro"><img src="img/f/hiiro-tool_running.webp" width="480" height="480" alt="" loading="lazy"><div><h2 id="runner-h">Install the runner</h2><p>It starts and stops the agents. Every computer that runs agents needs one.</p></div></div>
+    <ol class="steps line">
+      <li>On Linux (x64) and Mac (Apple silicon), download the runner archive and its SHA-256 file from the same <a href="https://github.com/sakuraiyuta/kaoiro/releases">release</a> as the server. Check the archive before you unpack it. You can also build it yourself.</li>
+      <li>Inside the unpacked folder, run <code>./deploy/kaoiro-runner-bootstrap.sh</code> and give it the archive. Enter the host ID you registered on the server, the address of the server and the folders that agents may work in, then choose your engines. Muse Code can be turned on here too. Do not let it generate a token: enter the one you prepared on the server. After the last answer the runner is installed as a service and begins to run.</li>
+      <li>On Linux, enable lingering for that user so that the runner also runs while nobody is logged in.</li>
+      <li>Set up the authentication of each engine as the user that runs the runner. For Antigravity, write <code>antigravity.auth</code> into the settings file by hand. For Codex, create <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/codex-home.md">a home folder of its own</a> and set <code>CODEX_HOME</code> to it when you sign in. Set <code>CODEX_HOME</code> in <code>runner.env</code> to the same absolute path. After a change to the settings files, restart the runner.</li>
+    </ol>
+    <p class="more">In detail: <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/runner-install.md">installing the runner</a>, <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#2-runner-install-first-time-per-host">section 2 of the production manual</a>. <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#3-verify">Section 3</a> shows how to check the result.</p>
+  </div>
+</section>
+<section class="band" id="launch" aria-labelledby="launch-h">
+  <div class="wrap">
+    <div class="head" data-who="anzu"><img src="img/f/anzu-done.webp" width="480" height="480" alt="" loading="lazy"><div><h2 id="launch-h">Start your first agent</h2><p>From here on, everything happens in the browser.</p></div></div>
+    <ol class="steps line">
+      <li><b>Log in.</b> Open the address of the server and log in as an operator. Choose one of the sign-ins you set up (Google, GitHub or Nextcloud), or enter the shared token.</li>
+      <li><b>Start an agent.</b> In the waiting room or at a desk, select “Start an agent”. Choose a persona, a directory and an engine, check what it may do, and select “Start”. The directories are the ones that the runner’s settings allow.</li>
+      <li><b>Talk to it, and answer.</b> Select the agent in the waiting room or at the desk, write a message and select “Send”. When it asks for permission or has a question, that appears under “Waiting for you”, and you answer there.</li>
+    </ol>
+    <p class="more">Guides: <a href="guide/start-restore-and-end-agents.html">Start, restore and end agents</a>, <a href="guide/answer-a-question.html">Read a desk and answer a question</a></p>
+  </div>
+</section>
+<section id="daily" aria-labelledby="daily-h">
+  <div class="wrap">
+    <div class="head" data-who="kuroe"><img src="img/f/kuroe-idle.webp" width="480" height="480" alt="" loading="lazy"><div><h2 id="daily-h">Use it every day</h2><p>Good to know once it runs.</p></div></div>
+    <dl class="facts four">
+      <div><dt>When you leave your desk</dt><dd>Turn on the notifications of your browser to hear about what waits for you. If you can reach the server from outside, you can also answer from your phone.<br><a href="guide/be-told-when-something-waits.html">Be told when something waits</a></dd></div>
+      <div><dt>Updating, and going back</dt><dd>Keep the server, the client and the runners on the same version. A restart of the server clears the marks that agents set to call you, so look through “Waiting for you” first. A restart of a runner stops every agent on that computer.<br><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#4-update">Updating</a>, <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#5-rollback">going back</a></dd></div>
+      <div><dt>When something goes wrong</dt><dd>What the messages on the screen mean is in <a href="guide/when-something-goes-wrong.html">When something does not go as expected</a>. For the server and the runner, see <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/deployment-troubleshooting.md">deployment troubleshooting</a>.</dd></div>
+      <div><dt>What changed</dt><dd>The changes of each version are in the <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">release notes</a>.</dd></div>
+    </dl>
+  </div>
+</section>
+<section class="wrap next" aria-labelledby="next-h">
+  <h2 id="next-h">Read next</h2>
+  <ul>
+    <li><a href="guide/index.html">Guide</a><p>How to do each thing, step by step</p></li>
+    <li><a href="how-it-works.html">How it works</a><p>Which part runs where</p></li>
+    <li><a href="features.html">Features</a><p>See it on real screens</p></li>
+  </ul>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> is open source under the MIT License.</p>
+    <nav aria-label="Documents">
+      <a href="trial.html">Trial</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/README.md">Manual of the trial</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">Documentation</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">Release notes</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">Security policy</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">Conference poster (PDF, Japanese)</a>
+    </nav>
+  </div>
+</footer>
 </body>
 </html>

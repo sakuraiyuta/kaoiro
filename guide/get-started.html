@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in | kaoiro://agents guide</title>
+<meta name="description" content="What you need, how to log in, stay logged in and log out.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="Log in | kaoiro://agents guide">
+<meta property="og:description" content="What you need, how to log in, stay logged in and log out.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/guide/get-started.html">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-en.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/guide/get-started.html">
+<link rel="alternate" hreflang="ja" href="https://sakuraiyuta.github.io/kaoiro/ja/guide/get-started.html">
+<link rel="icon" href="../img/icon.svg">
+<link rel="stylesheet" href="../style.css">
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="top">
+  <a class="mark" href="../index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="../img/logo-dark.svg"><img class="lockup" src="../img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="../img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="Site">
+      <a href="../features.html">Features</a>
+      <a href="../guide/index.html" aria-current="page">Guide</a>
+      <a href="../getting-started.html">Getting started</a>
+      <a href="../how-it-works.html">How it works</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../ja/guide/get-started.html" lang="ja" hreflang="ja">日本語</a>
+  </nav>
+  <a class="button small" href="../index.html#try">Try it</a>
+  <details class="menu">
+    <summary>Menu</summary>
+    <nav aria-label="Site">
+      <a href="../features.html">Features</a>
+      <a href="../guide/index.html" aria-current="page">Guide</a>
+      <a href="../getting-started.html">Getting started</a>
+      <a href="../how-it-works.html">How it works</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../ja/guide/get-started.html" lang="ja" hreflang="ja">日本語</a>
+    </nav>
+  </details>
+</header>
+
+<div class="wrap doc">
+  <nav class="side" aria-label="All guides"><p><a href="index.html">All guides</a></p><ol><li><a href="get-started.html" aria-current="page">Log in</a></li><li><a href="answer-a-question.html">Read a desk and answer a question</a></li><li><a href="decide-what-a-tool-may-do.html">Decide what a tool may do</a></li><li><a href="talk-to-an-agent.html">Talk to an agent</a></li><li><a href="follow-the-work.html">Follow the work</a></li><li><a href="be-told-when-something-waits.html">Be told when something waits</a></li><li><a href="set-up-a-team.html">Set up a team</a></li><li><a href="start-restore-and-end-agents.html">Start, restore and end agents</a></li><li><a href="change-how-an-agent-works.html">Change how an agent works</a></li><li><a href="start-again-or-clean-up.html">Start again or clean up</a></li><li><a href="when-something-goes-wrong.html">When something does not go as expected</a></li><li><a href="phone-keyboard-language-and-colours.html">Phone, keyboard, language and colours</a></li></ol></nav>
+  <details class="side-menu"><summary>All guides</summary><ol><li><a href="get-started.html" aria-current="page">Log in</a></li><li><a href="answer-a-question.html">Read a desk and answer a question</a></li><li><a href="decide-what-a-tool-may-do.html">Decide what a tool may do</a></li><li><a href="talk-to-an-agent.html">Talk to an agent</a></li><li><a href="follow-the-work.html">Follow the work</a></li><li><a href="be-told-when-something-waits.html">Be told when something waits</a></li><li><a href="set-up-a-team.html">Set up a team</a></li><li><a href="start-restore-and-end-agents.html">Start, restore and end agents</a></li><li><a href="change-how-an-agent-works.html">Change how an agent works</a></li><li><a href="start-again-or-clean-up.html">Start again or clean up</a></li><li><a href="when-something-goes-wrong.html">When something does not go as expected</a></li><li><a href="phone-keyboard-language-and-colours.html">Phone, keyboard, language and colours</a></li></ol></details>
+  <main id="main" class="text">
+<h1 id="get-started" class="g">Get started</h1>
+<p>This client, kaoiro-client.web, is a web page that shows what your teams of agents are doing and lets you answer them. It comes with the <span class="name">kaoiro://agents</span> server: open the address of the server to use it.</p>
+<p><b>In short:</b> open the address of your server from a bookmark. Enter the <b>Shared token</b> and select <b>Log in</b>, or select <b>Log in with …</b>, and your desks appear. If you see <b>Get a code</b>, go to <a href="#log-in-to-a-client-at-another-address">Log in to a client at another address</a>.</p>
+<figure class="shot"><img src="../img/guide/site-login-server-en.webp" width="1140" height="960" loading="lazy" alt="The login page: the field for the shared token, the buttons for Google, GitHub and Nextcloud, and the link to the legacy dashboard"></figure>
+<h2 id="what-you-need">What you need</h2>
+<ul><li>The address to open, from the person who runs the server. Keep it as a bookmark, and do not open it from a link that somebody sent you.</li><li>Access to that server. As an <b>operator</b> you can answer and act. As a <b>viewer</b> you only look.</li><li>Something to log in with: the shared token that you got from that person, or a Google, GitHub or Nextcloud account that they have registered.</li></ul>
+<p>Some functions do not work with an older server. The pages say which version they need.</p>
+<h2 id="log-in">Log in</h2>
+<p>The page shows only what your server offers. Use one of these:</p>
+<ul><li>Enter the token under <b>Shared token</b> and select <b>Log in</b>. If it is not accepted, enter it again: the field is emptied each time.</li><li>Select <b>Log in with Google</b>, <b>Log in with GitHub</b> or <b>Log in with Nextcloud</b>. Sign in on the page of that service, and you come back here.</li></ul>
+<div class="table"><table><thead><tr><th scope="col">The page says</th><th scope="col">What to do</th></tr></thead><tbody><tr><td>This account is not allowed to log in.</td><td>Ask the person who runs the server to register your account</td></tr><tr><td>This login attempt ended. Please log in again.</td><td>Select the button of the same service again. A login started in another tab can cause this</td></tr><tr><td>This server offers no login method.</td><td>Tell the person who runs the server</td></tr><tr><td>Open <span class="name">kaoiro://agents</span> from the trial launcher to log in.</td><td>Always open the trial from its launcher</td></tr></tbody></table></div>
+<h2 id="find-your-way">Find your way</h2>
+<p>The bar at the top shows a message while the client connects or has lost the connection and, for an operator, how much waits. The language, notifications for an operator and <b>Log out</b> are under <b>Menu</b> in the bar. Before login, Menu is available at every width and holds the language and <b>Custom CSS</b>.</p>
+<figure class="shot"><img src="../img/guide/site-menu-en.webp" width="1920" height="270" loading="lazy" alt="The bar with its menu open: notification settings, page and record actions, language, Logged in, the link to the legacy dashboard, the versions and Log out"></figure>
+<p>In the server's own client, <b>Menu</b> also has the versions and <b>Open the legacy dashboard</b>, where you change server settings.</p>
+<p>After login, select the logo in the top bar to return to the list of desks.</p>
+<p>The <a href="be-told-when-something-waits.html">notifications</a> hint for an operator goes away when you select <b>Dismiss</b> or turn on notifications. If it says the address is not https, turning on <b>Sound</b> also dismisses the hint.</p>
+<h2 id="login-expiry-and-logout-in-the-servers-own-client">Login expiry and logout in the server's own client</h2>
+<ul><li>Closing the tab does not end the login. If you open neither this client nor the legacy dashboard for three days, you have to log in again. Even while a page stays open, a login lasts 30 days at most.</li><li><b>Log out</b> asks first. In this browser it also logs you out of the legacy dashboard, and it asks for the notifications that come while tabs are closed to stop.</li><li>If the page says "Could not confirm logout", select <b>Try logging out again</b>. If it could not confirm that notifications stopped, clear this site's data in the browser settings before you share the device.</li></ul>
+<h2 id="log-in-to-a-client-at-another-address">Log in to a client at another address</h2>
+<p>If you see <b>Get a code</b>, the client and server have different addresses. The server has to be <code>v2026.12.27.1</code> or newer, and you approve with a registered Google, GitHub or Nextcloud account.</p>
+<figure class="shot"><img src="../img/guide/site-login-en.webp" width="1140" height="960" loading="lazy" alt="The login page of a client at another address: what logging in does, the choice to stay logged in and the button Get a code"></figure>
+<ol><li>If the device is yours alone, you can tick <b>Stay logged in on this browser</b>.</li><li>Select <b>Get a code</b>, then <b>Open the approval page</b>.</li><li>Approve the login on that page. Do this only if you started the login just now yourself, and only if both pages show the same code.</li><li>Go back to the client. The list of desks appears.</li></ol>
+<ul><li>If you do not select <b>Stay logged in on this browser</b>, the login ends when you close the tab. If you do, it lasts up to 30 days. The page says when it ends soon, and you approve it again.</li><li>If you chose to stay logged in, the button to log out reads <b>End the login saved in this browser</b>. After you log out, you stay logged in on the approval page. If the page shows a warning, do what it says.</li><li>If the page says "No answer from the server", the server may be unreachable, or it may not allow this client yet: tell the person who runs the server.</li></ul>
+<h2 id="if-you-lose-a-device">If you lose a device</h2>
+<p>Tell the person who runs the server how you logged in, whether you approved a code on that device, and with which account. They can stop the logins:</p>
+<ul><li><b>Google, GitHub or Nextcloud, also if you approved a code with it:</b> they remove your account from the list of allowed accounts, which stops your logins on all devices. Before they add it again, sign the lost device out in the settings of that service, or it may be able to log in again. A login from before can also work again until it is 30 days old.</li><li><b>Shared token:</b> they change the token and start the server with the new settings (with Docker Compose <code>docker compose up -d</code>; <code>restart</code> keeps the old token). Anyone using the old token needs the new one.</li><li><b>Code:</b> they revoke all code-based logins. Everyone affected must approve access again.</li></ul>
+<p>For the person who runs the server: <a href="https://github.com/sakuraiyuta/kaoiro/blob/11606031a290a47b60bcc7c894b785db3f836b21/docs/architecture/security-boundaries.md#known-gaps-design-choices-and-not-yet-addressed">what stops a login</a>.</p>
+<p class="more">Next: <a href="answer-a-question.html">Read a desk and answer a question</a></p>
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> is open source under the MIT License.</p>
+    <nav aria-label="Documents">
+      <a href="../trial.html">Trial</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/README.md">Manual of the trial</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">Documentation</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">Release notes</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">Security policy</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">Conference poster (PDF, Japanese)</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

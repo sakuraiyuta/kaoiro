@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>エージェントの動かし方を変える | kaoiro://agents の使い方</title>
+<meta name="description" content="モデル、推論レベル、権限、名前を変え、新しいセッションを始め、コンテキストと上限を見る。">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="エージェントの動かし方を変える | kaoiro://agents の使い方">
+<meta property="og:description" content="モデル、推論レベル、権限、名前を変え、新しいセッションを始め、コンテキストと上限を見る。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/ja/guide/change-how-an-agent-works.html">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-ja.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/ja/guide/change-how-an-agent-works.html">
+<link rel="alternate" hreflang="en" href="https://sakuraiyuta.github.io/kaoiro/guide/change-how-an-agent-works.html">
+<link rel="icon" href="../../img/icon.svg">
+<link rel="stylesheet" href="../../style.css">
+
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+
+<header class="top">
+  <a class="mark" href="../index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="../../img/logo-dark.svg"><img class="lockup" src="../../img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="../../img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/change-how-an-agent-works.html" lang="en" hreflang="en">English</a>
+  </nav>
+  <a class="button small" href="../index.html#try">1 台で試す</a>
+  <details class="menu">
+    <summary>メニュー</summary>
+    <nav aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/change-how-an-agent-works.html" lang="en" hreflang="en">English</a>
+    </nav>
+  </details>
+</header>
+
+<div class="wrap doc">
+  <nav class="side" aria-label="使い方の目次"><p><a href="index.html">使い方の目次</a></p><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html" aria-current="page">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></nav>
+  <details class="side-menu"><summary>使い方の目次</summary><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html" aria-current="page">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></details>
+  <main id="main" class="text">
+<h1 id="エージェントの動かし方を変える" class="g">エージェントの動かし方を変える</h1>
+<p>エージェントの設定は、<a href="talk-to-an-agent.html">会話</a>から変えます。このページは<b>オペレーター</b>向けです。</p>
+<p><b>手順の要点:</b> 会話を開いて<b>設定</b>を押し、変えるものを選んで、<b>反映</b>を押します。</p>
+<figure class="shot tall"><img src="../../img/guide/site-settings-ja.webp" width="1536" height="1989" loading="lazy" alt="エージェントの設定の画面。移動先、モデル、推論レベル、権限を表すモード、キャンセルと反映のボタン、その下に作業中の配達の設定と、セッションとエージェントのボタン"></figure>
+<h2 id="モデル推論レベル権限を変える">モデル、推論レベル、権限を変える</h2>
+<ol><li>どの項目も最初は<b>変更しない</b>で、近くに最後に報告された値が出ます。変えるものだけ選びます。</li><li><b>反映</b>を押します。依頼は 1 つずつ送られます。画面に結果が残ったら、読んでください。</li></ol>
+<p>受け付けられただけでは、反映されたかは分かりません。モデルや推論レベルの反映を待つ間は、会話に<b>次のやり取りから: …</b> などと出ます。実際に何で動いているかは、エージェントの報告を見てください。</p>
+<p>変えられる項目は、エージェントによります。<b>モード</b>があるものと、<b>サンドボックス</b>と<b>承認ポリシー</b>があるものがあります。ホスト上で何でもできる選択には、警告が出ます。新しいモードをエージェントが受け入れたかどうかは、このクライアントでは分かりません。</p>
+<h2 id="名前を変える">名前を変える</h2>
+<p><b>名前を変更</b>は、名前の横にあります。幅の狭い画面では、<b>設定</b>の中にあります。同じ名前のエージェントがいてもよく、ID で区別します。</p>
+<h2 id="セッションの出来事を読む">セッションの出来事を読む</h2>
+<p><b>設定</b>から<b>セッションの出来事</b>を開くと、要約や切断、セッションのリセットが起きた時刻を確認できます。リセットを誰が依頼したかも記録があれば表示されます。直近の記録を見るには<b>更新</b>を押します。</p>
+<p>削除したエージェントの記録は、<b>メニュー</b>の<b>セッションの出来事</b>から開けます。<b>エージェント ID</b>を省略せずに入力し、<b>表示</b>を押します。記録が空でも、その ID が使われたことがあるかどうかは分かりません。</p>
+<h2 id="新しいセッションを始める">新しいセッションを始める</h2>
+<p><b>設定</b>の<b>セッション</b>にある<b>新しいセッションを開始</b>は、これまでの会話を忘れた状態のセッションを依頼します。表示は残ります。<b>新しいセッションを開始して表示を消去</b>は、表示の消去も依頼します。どちらも確認が出て、取り消せません。チーム、案件、未送信のメッセージは残ります。この 2 つのボタンのどれが出るかは、エージェントによります。どちらも出ないこともあります。</p>
+<h2 id="コンテキストと上限を見る">コンテキストと上限を見る</h2>
+<p>会話の上には、エージェントが報告したモデル、コンテキストの使用量、アカウントの使用量の上限が出ます。窓の幅が 640 px 以下か高さが 800 px 以下なら、コンテキストの使用量と上限は<b>設定</b>で確認します。幅が 640 px を超えていれば、モデルと権限は会話の上に残ります。</p>
+<p><b>使用量の上限 (最後の報告の時点)</b> の下の行は、古いことがあります。何もしていないエージェントは、何も報告しないためです。</p>
+<figure class="shot"><img src="../../img/guide/site-limits-ja.webp" width="840" height="444" loading="lazy" alt="会話の上の部分。名前と状態、モデルと権限、その下にコンテキストの使用量と上限。残りわずかのものがあります"></figure>
+<p>机では、コンテキストが 80% 以上のとき、または上限が使い切りか残りわずかのとき、席に印が付きます。</p>
+<p class="more">次の手順: <a href="start-again-or-clean-up.html">やり直す・片付ける</a></p>
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> は MIT License のオープンソースです。</p>
+    <nav aria-label="資料">
+      <a href="../trial.html">お試し版</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/README.md">お試し版のマニュアル</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">ドキュメント (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">セキュリティ方針 (英語)</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">学会発表のポスター (PDF)</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

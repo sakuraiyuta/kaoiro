@@ -1,279 +1,133 @@
 <!doctype html>
 <html lang="ja">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#14141d">
-  <title>kaoiro の仕組み: エンジン、部品、拡張</title>
-  <meta name="description" content="kaoiro が動かす 5 つの内蔵エンジン、server・runner・wrapper・client の関係、拡張できるところ。">
-  <meta property="og:title" content="kaoiro の仕組み: エンジン、部品、拡張">
-  <meta property="og:description" content="kaoiro が動かす 5 つの内蔵エンジン、server・runner・wrapper・client の関係、拡張できるところ。">
-  <meta property="og:type" content="website">
-  <meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/ja/how-it-works.html">
-  <meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/assets/kaoiro-intro-ja-poster.png">
-  <meta name="twitter:card" content="summary_large_image">
-  <link rel="alternate" hreflang="en" href="../how-it-works.html">
-  <link rel="stylesheet" href="../style.css">
-  <script src="../site.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>仕組み | kaoiro://agents</title>
+<meta name="description" content="kaoiro://agents の部品がどこで動き、何台で組めるかを、図で紹介します。">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="仕組み | kaoiro://agents">
+<meta property="og:description" content="kaoiro://agents の部品がどこで動き、何台で組めるかを、図で紹介します。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/ja/how-it-works.html">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-ja.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/ja/how-it-works.html">
+<link rel="alternate" hreflang="en" href="https://sakuraiyuta.github.io/kaoiro/how-it-works.html">
+<link rel="icon" href="../img/icon.svg">
+<link rel="stylesheet" href="../style.css">
+
 </head>
 <body>
-  <a class="skip" href="#engines">本文へ</a>
-  <nav class="wrap topbar" aria-label="サイト">
-    <a href="./">ホーム</a>
-    <a href="features.html">機能</a>
-    <a href="how-it-works.html" aria-current="page">仕組み</a>
-    <a href="deployments.html">構築事例</a>
-    <a href="getting-started.html">はじめかた</a>
-    <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
-    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">ドキュメント</a>
-    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート</a>
-    <a href="../how-it-works.html" hreflang="en" lang="en">English</a>
+<a class="skip" href="#main">本文へ</a>
+
+<header class="top">
+  <a class="mark" href="index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="../img/logo-dark.svg"><img class="lockup" src="../img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="../img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="サイト">
+      <a href="features.html">できること</a>
+      <a href="guide/index.html">使い方</a>
+      <a href="getting-started.html">はじめかた</a>
+      <a href="how-it-works.html" aria-current="page">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../how-it-works.html" lang="en" hreflang="en">English</a>
   </nav>
-  <nav class="toc" aria-label="目次">
-    <ol>
-      <li><a href="#engines"><span>内蔵エンジン</span></a></li>
-      <li><a href="#architecture"><span>構成</span></a></li>
-      <li><a href="#extend"><span>拡張</span></a></li>
-    </ol>
-  </nav>
-  <main>
-    <header class="wrap page-head">
-      <p class="eyebrow"><a href="./">kaoiro</a> / 仕組み</p>
-      <h1>仕組み</h1>
-      <p class="lead">kaoiro が動かすエンジン、kaoiro を形づくる部品、拡張できるところ。</p>
-    </header>
-
-    <section class="wrap block" aria-labelledby="engines">
-      <p class="eyebrow"><span>01</span> / 連携する</p>
-      <h2 id="engines">5 つの内蔵エンジンが、一緒に働く</h2>
-      <p class="intro">起動時に、そのパソコンやサーバー (ホスト) の runner で使うように設定した内蔵エンジンを選びます。あるエンジンのエージェントから別のエンジンのエージェントへメッセージが届くので、同じ会話の中で依頼、レビュー、回答を交わせます。</p>
-      <ul class="cards three">
-        <li class="reveal"><h3>Claude Code</h3><p>Claude Agent SDK を通して動かします。</p></li>
-        <li class="reveal"><h3>Codex</h3><p>Codex app-server を通して動かします。</p></li>
-        <li class="reveal"><h3>Antigravity</h3><p>入力ごとに <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/architecture/antigravity-adapter.md"><code>agy acp</code> プロセス</a>を起動し、次の入力では会話を再開します。agy はツールを呼び出す際、権限モードと動作範囲の制限 (sandbox) の設定を判断の目安にします。人の判断が必要な承認依頼は kaoiro が運用者に届けます。</p></li>
-        <li class="reveal"><h3>Grok Build</h3><p>常駐の ACP セッションとして動かします。</p></li>
-        <li class="reveal"><h3>Muse (実験的)</h3><p><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/muse-acp.md"><code>muse acp</code></a> で常駐の ACP セッションを動かします。</p></li>
-      </ul>
-      <figure class="diagram">
-        <svg class="wide" viewBox="0 0 960 400" role="img" aria-label="server を通る架空のやり取り。Claude Code のエージェント A が Codex のエージェント B にレビューを依頼する。B が指摘を 1 件返し、A が再確認を頼み、B がレビューを閉じる。">
-          <rect class="d-box" x="40" y="8" width="220" height="60" rx="8"/>
-          <text class="d-t d-b" x="150" y="33" text-anchor="middle" font-size="17">エージェント A</text>
-          <text class="d-m" x="150" y="56" text-anchor="middle" font-size="15">Claude Code</text>
-          <path class="d-dash" d="M150 68L150 392"/>
-          <rect class="d-box" x="370" y="8" width="220" height="60" rx="8"/>
-          <text class="d-t d-b" x="480" y="33" text-anchor="middle" font-size="17">Server</text>
-          <text class="d-m" x="480" y="56" text-anchor="middle" font-size="15">全てのメッセージを中継</text>
-          <path class="d-dash" d="M480 68L480 392"/>
-          <rect class="d-box" x="700" y="8" width="220" height="60" rx="8"/>
-          <text class="d-t d-b" x="810" y="33" text-anchor="middle" font-size="17">エージェント B</text>
-          <text class="d-m" x="810" y="56" text-anchor="middle" font-size="15">Codex</text>
-          <path class="d-dash" d="M810 68L810 392"/>
-          <text class="d-k" x="164" y="90" text-anchor="start" font-size="14">request</text>
-          <text class="d-t" x="164" y="110" text-anchor="start" font-size="16">この差分のレビューをお願いします。</text>
-          <path class="d-line" d="M150 118L810 118"/>
-          <circle class="d-node" cx="480" cy="118" r="5"/>
-          <path class="d-head" d="M810 118l-9 -5v10z"/>
-          <text class="d-k" x="796" y="176" text-anchor="end" font-size="14">response</text>
-          <text class="d-t" x="796" y="196" text-anchor="end" font-size="16">指摘が 1 件。期限の境界を見てください。</text>
-          <path class="d-line" d="M150 204L810 204"/>
-          <circle class="d-node" cx="480" cy="204" r="5"/>
-          <path class="d-head" d="M150 204l9 -5v10z"/>
-          <text class="d-k" x="164" y="262" text-anchor="start" font-size="14">request</text>
-          <text class="d-t" x="164" y="282" text-anchor="start" font-size="16">直しました。もう一度見てください。</text>
-          <path class="d-line" d="M150 290L810 290"/>
-          <circle class="d-node" cx="480" cy="290" r="5"/>
-          <path class="d-head" d="M810 290l-9 -5v10z"/>
-          <text class="d-k" x="796" y="348" text-anchor="end" font-size="14">done</text>
-          <text class="d-t" x="796" y="368" text-anchor="end" font-size="16">問題ありません。レビューを閉じます。</text>
-          <path class="d-line" d="M150 376L810 376"/>
-          <circle class="d-node" cx="480" cy="376" r="5"/>
-          <path class="d-head" d="M150 376l9 -5v10z"/>
-        </svg>
-        <svg class="narrow" viewBox="0 0 328 396" role="img" aria-label="server を通る架空のやり取り。Claude Code のエージェント A が Codex のエージェント B にレビューを依頼する。B が指摘を 1 件返し、A が再確認を頼み、B がレビューを閉じる。">
-          <rect class="d-box" x="0" y="2" width="100" height="50" rx="8"/>
-          <text class="d-t d-b" x="50" y="22" text-anchor="middle" font-size="13">エージェント A</text>
-          <text class="d-m" x="50" y="41" text-anchor="middle" font-size="12">Claude Code</text>
-          <path class="d-dash" d="M50 52L50 392"/>
-          <rect class="d-box" x="114" y="2" width="100" height="50" rx="8"/>
-          <text class="d-t d-b" x="164" y="22" text-anchor="middle" font-size="13">Server</text>
-          <text class="d-m" x="164" y="41" text-anchor="middle" font-size="12">中継</text>
-          <path class="d-dash" d="M164 52L164 392"/>
-          <rect class="d-box" x="228" y="2" width="100" height="50" rx="8"/>
-          <text class="d-t d-b" x="278" y="22" text-anchor="middle" font-size="13">エージェント B</text>
-          <text class="d-m" x="278" y="41" text-anchor="middle" font-size="12">Codex</text>
-          <path class="d-dash" d="M278 52L278 392"/>
-          <text class="d-k" x="4" y="92" text-anchor="start" font-size="12">request</text>
-          <text class="d-t" x="4" y="109" text-anchor="start" font-size="13">この差分のレビューをお願いします。</text>
-          <path class="d-line" d="M50 118L278 118"/>
-          <circle class="d-node" cx="164" cy="118" r="4"/>
-          <path class="d-head" d="M278 118l-9 -5v10z"/>
-          <text class="d-k" x="324" y="180" text-anchor="end" font-size="12">response</text>
-          <text class="d-t" x="324" y="197" text-anchor="end" font-size="13">指摘が 1 件。期限の境界を見てください。</text>
-          <path class="d-line" d="M50 206L278 206"/>
-          <circle class="d-node" cx="164" cy="206" r="4"/>
-          <path class="d-head" d="M50 206l9 -5v10z"/>
-          <text class="d-k" x="4" y="268" text-anchor="start" font-size="12">request</text>
-          <text class="d-t" x="4" y="285" text-anchor="start" font-size="13">直しました。もう一度見てください。</text>
-          <path class="d-line" d="M50 294L278 294"/>
-          <circle class="d-node" cx="164" cy="294" r="4"/>
-          <path class="d-head" d="M278 294l-9 -5v10z"/>
-          <text class="d-k" x="324" y="356" text-anchor="end" font-size="12">done</text>
-          <text class="d-t" x="324" y="373" text-anchor="end" font-size="13">問題ありません。レビューを閉じます。</text>
-          <path class="d-line" d="M50 382L278 382"/>
-          <circle class="d-node" cx="164" cy="382" r="4"/>
-          <path class="d-head" d="M50 382l9 -5v10z"/>
-        </svg>
-        <figcaption>メッセージは全て server を通り、2 体は別のエンジンで動かせます。</figcaption>
-      </figure>
-    </section>
-    <p class="wrap note">エンジンごとに使える機能は違います。モデルや推論の深さの切り替え、権限のモード、ファイルの添付は、それぞれのエンジンが対応を知らせた項目だけが使えます。エージェントが 1 つの入力を処理している途中に、新しいメッセージが届くかどうかもエンジンごとに違います。ダッシュボードは、各エンジンが対応している機能に合わせて表示を変えます。</p>
-
-    <section class="wrap block" aria-labelledby="architecture">
-      <p class="eyebrow"><span>02</span> / つなぐ</p>
-      <h2 id="architecture">役割を分けた部品、柔軟な構成</h2>
-      <p class="intro">kaoiro は役割の分かれた 4 つの部品でできています。1 つの server に複数のホストのエージェントを集められ、ホストごとの runner がそれぞれを管理します。</p>
-      <ul class="cards four">
-        <li class="reveal"><h3>Server</h3><p>wrapper を束ねて状態を持ち、client へリアルタイムに届けて、指示を該当のエージェントへ運びます。</p></li>
-        <li class="reveal"><h3>Runner</h3><p>ホストごとに 1 つ置き、wrapper の起動、停止、再起動とホストの登録を担います。会話などのデータのやり取りには入りません。</p></li>
-        <li class="reveal"><h3>Wrapper</h3><p>エージェントを起動し、エンジンごとの知らせを共通の形式へ変換します。wrapper は server へ直接つながります。</p></li>
-        <li class="reveal"><h3>Client</h3><p>各エージェントをキャラクターとして見せます。同梱の Web ダッシュボードは client の 1 つです。</p></li>
-      </ul>
-      <figure class="diagram">
-        <svg class="wide" viewBox="0 0 960 498" role="img" aria-label="構成の例。client は 1 つの server へつながる。ノート PC、ワークステーション、クラウド VM の 3 つのホストに、runner が 1 つずつと wrapper がある。wrapper はデータのために server へ直接つながる。runner はホストの登録と制御のために別に server へつながり、wrapper を起動して監督し、データの経路には入らない。">
-          <rect class="d-box" x="300" y="6" width="360" height="58" rx="8"/>
-          <text class="d-t d-b" x="480" y="30" text-anchor="middle" font-size="17">Client</text>
-          <text class="d-m" x="480" y="52" text-anchor="middle" font-size="15">Web ダッシュボードや自作の client</text>
-          <path class="d-line" d="M480 64L480 124"/>
-          <text class="d-k" x="494" y="100" text-anchor="start" font-size="14">WebSocket</text>
-          <rect class="d-box" x="270" y="124" width="420" height="58" rx="8"/>
-          <text class="d-t d-b" x="480" y="148" text-anchor="middle" font-size="17">Server</text>
-          <text class="d-m" x="480" y="170" text-anchor="middle" font-size="15">状態を持ち、指示とメッセージを運ぶ</text>
-          <rect class="d-host" x="20" y="270" width="280" height="184" rx="8"/>
-          <text class="d-t d-b" x="34" y="440" text-anchor="start" font-size="16">ノート PC</text>
-          <rect class="d-chip-d" x="32" y="330" width="84" height="44" rx="8"/>
-          <text class="d-t" x="74" y="357" text-anchor="middle" font-size="14">runner</text>
-          <rect class="d-chip" x="146" y="312" width="136" height="44" rx="8"/>
-          <text class="d-m" x="214" y="330" text-anchor="middle" font-size="13">wrapper</text>
-          <text class="d-t" x="214" y="348" text-anchor="middle" font-size="14">Claude Code</text>
-          <path class="d-line" d="M282 334L292 334"/>
-          <path class="d-dash" d="M116 352L146 334"/>
-          <path class="d-line" d="M292 334L292 258"/>
-          <path class="d-line" d="M292 258L330 182"/>
-          <path class="d-dash" d="M74 330L74 246"/>
-          <path class="d-dash" d="M74 246L300 182"/>
-          <rect class="d-host" x="340" y="270" width="280" height="184" rx="8"/>
-          <text class="d-t d-b" x="354" y="440" text-anchor="start" font-size="16">ワークステーション</text>
-          <rect class="d-chip-d" x="352" y="330" width="84" height="44" rx="8"/>
-          <text class="d-t" x="394" y="357" text-anchor="middle" font-size="14">runner</text>
-          <rect class="d-chip" x="466" y="312" width="136" height="44" rx="8"/>
-          <text class="d-m" x="534" y="330" text-anchor="middle" font-size="13">wrapper</text>
-          <text class="d-t" x="534" y="348" text-anchor="middle" font-size="14">Codex</text>
-          <path class="d-line" d="M602 334L612 334"/>
-          <path class="d-dash" d="M436 352L466 334"/>
-          <rect class="d-chip" x="466" y="364" width="136" height="44" rx="8"/>
-          <text class="d-m" x="534" y="382" text-anchor="middle" font-size="13">wrapper</text>
-          <text class="d-t" x="534" y="400" text-anchor="middle" font-size="14">Grok Build</text>
-          <path class="d-line" d="M602 386L612 386"/>
-          <path class="d-dash" d="M436 352L466 386"/>
-          <path class="d-line" d="M612 386L612 258"/>
-          <path class="d-line" d="M612 258L480 182"/>
-          <path class="d-dash" d="M394 330L394 246"/>
-          <path class="d-dash" d="M394 246L450 182"/>
-          <rect class="d-host" x="660" y="270" width="280" height="184" rx="8"/>
-          <text class="d-t d-b" x="674" y="440" text-anchor="start" font-size="16">クラウド VM</text>
-          <rect class="d-chip-d" x="672" y="330" width="84" height="44" rx="8"/>
-          <text class="d-t" x="714" y="357" text-anchor="middle" font-size="14">runner</text>
-          <rect class="d-chip" x="786" y="312" width="136" height="44" rx="8"/>
-          <text class="d-m" x="854" y="330" text-anchor="middle" font-size="13">wrapper</text>
-          <text class="d-t" x="854" y="348" text-anchor="middle" font-size="14">Antigravity</text>
-          <path class="d-line" d="M922 334L932 334"/>
-          <path class="d-dash" d="M756 352L786 334"/>
-          <path class="d-line" d="M932 334L932 258"/>
-          <path class="d-line" d="M932 258L630 182"/>
-          <path class="d-dash" d="M714 330L714 246"/>
-          <path class="d-dash" d="M714 246L600 182"/>
-          <path class="d-line" d="M150 484L190 484"/>
-          <text class="d-m" x="198" y="489" text-anchor="start" font-size="15">データ: 状態、メッセージ、指示</text>
-          <path class="d-dash" d="M520 484L560 484"/>
-          <text class="d-m" x="568" y="489" text-anchor="start" font-size="15">制御: ホストの登録、起動</text>
-        </svg>
-        <svg class="narrow" viewBox="0 0 328 574" role="img" aria-label="構成の例。client は 1 つの server へつながる。ノート PC、ワークステーション、クラウド VM の 3 つのホストに、runner が 1 つずつと wrapper がある。wrapper はデータのために server へ直接つながる。runner はホストの登録と制御のために別に server へつながり、wrapper を起動して監督し、データの経路には入らない。">
-          <rect class="d-box" x="0" y="2" width="328" height="52" rx="8"/>
-          <text class="d-t d-b" x="164" y="23" text-anchor="middle" font-size="13">Client</text>
-          <text class="d-m" x="164" y="43" text-anchor="middle" font-size="12">Web ダッシュボードや自作の client</text>
-          <path class="d-line" d="M164 54L164 100"/>
-          <text class="d-k" x="174" y="82" text-anchor="start" font-size="12">WebSocket</text>
-          <rect class="d-box" x="0" y="100" width="328" height="52" rx="8"/>
-          <text class="d-t d-b" x="164" y="121" text-anchor="middle" font-size="13">Server</text>
-          <text class="d-m" x="164" y="141" text-anchor="middle" font-size="12">状態を持ち、指示とメッセージを運ぶ</text>
-          <rect class="d-host" x="16" y="172" width="296" height="92" rx="8"/>
-          <text class="d-t d-b" x="28" y="194" text-anchor="start" font-size="13">ノート PC</text>
-          <rect class="d-chip-d" x="26" y="208" width="70" height="38" rx="8"/>
-          <text class="d-t" x="61" y="232" text-anchor="middle" font-size="12">runner</text>
-          <path class="d-dash" d="M26 227L6 227"/>
-          <rect class="d-chip" x="120" y="206" width="180" height="40" rx="8"/>
-          <text class="d-m" x="130" y="222" text-anchor="start" font-size="11.5">wrapper</text>
-          <text class="d-t" x="130" y="239" text-anchor="start" font-size="12.5">Claude Code</text>
-          <path class="d-line" d="M300 226L322 226"/>
-          <path class="d-dash" d="M96 227L120 226"/>
-          <rect class="d-host" x="16" y="276" width="296" height="138" rx="8"/>
-          <text class="d-t d-b" x="28" y="298" text-anchor="start" font-size="13">ワークステーション</text>
-          <rect class="d-chip-d" x="26" y="312" width="70" height="38" rx="8"/>
-          <text class="d-t" x="61" y="336" text-anchor="middle" font-size="12">runner</text>
-          <path class="d-dash" d="M26 331L6 331"/>
-          <rect class="d-chip" x="120" y="310" width="180" height="40" rx="8"/>
-          <text class="d-m" x="130" y="326" text-anchor="start" font-size="11.5">wrapper</text>
-          <text class="d-t" x="130" y="343" text-anchor="start" font-size="12.5">Codex</text>
-          <path class="d-line" d="M300 330L322 330"/>
-          <path class="d-dash" d="M96 331L120 330"/>
-          <rect class="d-chip" x="120" y="356" width="180" height="40" rx="8"/>
-          <text class="d-m" x="130" y="372" text-anchor="start" font-size="11.5">wrapper</text>
-          <text class="d-t" x="130" y="389" text-anchor="start" font-size="12.5">Grok Build</text>
-          <path class="d-line" d="M300 376L322 376"/>
-          <path class="d-dash" d="M96 331L120 376"/>
-          <rect class="d-host" x="16" y="426" width="296" height="92" rx="8"/>
-          <text class="d-t d-b" x="28" y="448" text-anchor="start" font-size="13">クラウド VM</text>
-          <rect class="d-chip-d" x="26" y="462" width="70" height="38" rx="8"/>
-          <text class="d-t" x="61" y="486" text-anchor="middle" font-size="12">runner</text>
-          <path class="d-dash" d="M26 481L6 481"/>
-          <rect class="d-chip" x="120" y="460" width="180" height="40" rx="8"/>
-          <text class="d-m" x="130" y="476" text-anchor="start" font-size="11.5">wrapper</text>
-          <text class="d-t" x="130" y="493" text-anchor="start" font-size="12.5">Antigravity</text>
-          <path class="d-line" d="M300 480L322 480"/>
-          <path class="d-dash" d="M96 481L120 480"/>
-          <path class="d-line" d="M322 480L322 152"/>
-          <path class="d-dash" d="M6 481L6 152"/>
-          <path class="d-line" d="M4 540L34 540"/>
-          <text class="d-m" x="42" y="544" text-anchor="start" font-size="12">データ: 状態、メッセージ</text>
-          <path class="d-dash" d="M4 562L34 562"/>
-          <text class="d-m" x="42" y="566" text-anchor="start" font-size="12">制御: 登録、起動</text>
-        </svg>
-        <figcaption>構成の例 (ホストは架空)。実線はデータ、破線は runner の制御の経路です。</figcaption>
-      </figure>
-    </section>
-
-    <section class="wrap block" aria-labelledby="extend">
-      <p class="eyebrow"><span>03</span> / 拡張する</p>
-      <h2 id="extend">拡張の余地</h2>
-      <p class="intro">部品が分かれているので、ほかの部品を書き直さずに 1 つを変えられます。</p>
-      <ul class="uses two">
-        <li class="reveal"><h3>自分の client を作る</h3><p>server と client は<a href="https://github.com/sakuraiyuta/kaoiro/tree/develop/docs/reference/protocol">公開された通信の約束事 (protocol、英語)</a>でつながります。同梱のダッシュボードはこの仕組みの見本 (参照実装) なので、同じ約束事に沿って別のクライアント (操作用のアプリなど) を作れます。</p></li>
-        <li class="reveal"><h3>エンジンを足す</h3><p>エンジンごとに専用の部品 (wrapper package) があり、共通の土台 (core) の上に載っています。プログラム本体に追加するには、runner と server のエンジンの一覧を変更します。Grok Build はこの形で追加しました。runner の設定に、信頼できるホスト上のコマンドを外部エンジンとして登録する方法もあります。</p></li>
-      </ul>
-    </section>
-
-    <nav class="wrap block next" aria-label="次に読む">
-      <h2 class="next-title">次に読む</h2>
-      <ul class="actions">
-        <li><a href="deployments.html">構築事例</a></li>
-        <li><a href="getting-started.html">はじめかた</a></li>
-        <li><a href="./">kaoiro のトップへ戻る</a></li>
-      </ul>
+  <a class="button small" href="index.html#try">1 台で試す</a>
+  <details class="menu">
+    <summary>メニュー</summary>
+    <nav aria-label="サイト">
+      <a href="features.html">できること</a>
+      <a href="guide/index.html">使い方</a>
+      <a href="getting-started.html">はじめかた</a>
+      <a href="how-it-works.html" aria-current="page">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../how-it-works.html" lang="en" hreflang="en">English</a>
     </nav>
-  </main>
-  <footer class="wrap">
-    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">セキュリティ方針</a> · <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/LICENSE">MIT License</a>
-    · <a href="../assets/jams2026-poster.pdf">学会発表のポスター (PDF)</a>
-  </footer>
+  </details>
+</header>
+
+<main id="main">
+<div class="wrap page-head">
+  <h1>仕組み</h1>
+  <p class="lead">どの部品が、どこで動くのか。1 台で使うときと、何台かに分けるときの形を、図で紹介します。</p>
+</div>
+<section class="" id="architecture" aria-labelledby="architecture-h">
+  <div class="wrap">
+    <div class="head" data-who="hisui"><img src="../img/f/hisui-idle.webp" width="480" height="480" alt="" loading="lazy"><div><h2 id="architecture-h">部品は 4 つ</h2><p>サーバーは 1 つ。エージェントは、何台のパソコンにいても同じ画面に集まります。</p></div></div>
+<figure class="map">
+  <div class="m" role="img" aria-label="ブラウザの画面が、1 つのサーバーにつながる。ノート PC、作業用 PC、クラウドの 3 台には、それぞれ runner が 1 つと、エンジンの違うエージェントがいる。起動後の会話は、エージェントがサーバーと直接やり取りする。runner は起動と停止のために別の線でつながる">
+    <div class="box screen-box"><p><b>画面</b> <span>PC やスマートフォンのブラウザ</span></p></div>
+    <div class="wire" aria-hidden="true"><span>状態と会話、指示と回答</span></div>
+    <div class="box server"><p><b>サーバー</b> <span>全員の状態を持ち、メッセージを届ける</span></p></div>
+    <div class="hosts"><div class="host "><div class="wires" aria-hidden="true"></div><div class="box"><p class="hn">ノート PC</p><p class="runner">runner</p><div class="ags"><span class="hs"><img src="../img/f/kuroe-head.webp" width="168" height="168" alt="" data-who="kuroe"><b>Claude Code</b></span></div></div></div><div class="host "><div class="wires" aria-hidden="true"></div><div class="box"><p class="hn">作業用 PC</p><p class="runner">runner</p><div class="ags"><span class="hs"><img src="../img/f/ao-head.webp" width="168" height="168" alt="" data-who="ao"><b>Codex</b></span><span class="hs"><img src="../img/f/fuji-head.webp" width="168" height="168" alt="" data-who="fuji"><b>Grok Build</b></span></div></div></div><div class="host "><div class="wires" aria-hidden="true"></div><div class="box"><p class="hn">クラウド</p><p class="runner">runner</p><div class="ags"><span class="hs"><img src="../img/f/hiiro-head.webp" width="168" height="168" alt="" data-who="hiiro"><b>Antigravity</b></span></div></div></div></div>
+  </div>
+  <figcaption><span class="key solid"></span>状態、会話、指示 <span class="key dash"></span>起動と停止 (runner)。パソコンの名前と組み合わせは例です。</figcaption>
+</figure><dl class="facts four"><div><dt>画面 (client)</dt><dd>エージェントの顔と状態を見せ、返事や指示を送ります。標準の画面は <span class="nb">kaoiro-client.web</span> です。</dd></div><div><dt>サーバー (server)</dt><dd>全員の状態を持ち、画面とエージェントの間でメッセージを届けます。</dd></div><div><dt>runner</dt><dd>エージェントが動くパソコンごとに 1 つ置きます。エージェントの起動と停止を受け持ち、起動時に書いた最初の指示も渡します。</dd></div><div><dt>つなぎ役 (wrapper)</dt><dd>エージェント 1 人に 1 つ付きます。起動後の会話は、つなぎ役がサーバーと直接やり取りします。エンジンごとに違う知らせも、同じ形に直して送ります。</dd></div></dl>
+  </div>
+</section>
+<section class="band" id="engines" aria-labelledby="engines-h">
+  <div class="wrap">
+    <div class="head" data-who="ao"><img src="../img/f/ao-tool_running.webp" width="480" height="480" alt="" loading="lazy"><div><h2 id="engines-h">5 つのエンジンが、同じチームで働く</h2><p>エンジンは、エージェントを動かすソフトです。起動するときに選びます。</p></div></div>
+<dl class="facts "><div><dt>Claude Code</dt><dd>Claude Agent SDK を通して動かします。</dd></div><div><dt>Codex</dt><dd>Codex app-server を通して動かします。</dd></div><div><dt>Grok Build</dt><dd>最初に起動し、同じ接続で次の指示も受け取ります。</dd></div><div><dt>Antigravity</dt><dd>指示のたびに <code>agy acp</code> を起動して、会話を続けます。</dd></div><div><dt>Muse Code (実験的)</dt><dd>最初に <code>muse acp</code> を起動し、同じ接続で次の指示も受け取ります。</dd></div><div><dt>できることの違い</dt><dd>モデルの切り替え、権限の選び方、添えられるファイルはエンジンで違います。画面で、そのエージェントの設定や、変更できる項目を確認できます。</dd></div></dl><p class="more">エンジンの利用には、それぞれの提供元のアカウントか API&nbsp;キーが必要です。</p>
+  </div>
+</section>
+<section class="" id="setups" aria-labelledby="setups-h">
+  <div class="wrap">
+    <div class="head" data-who="kuroe"><img src="../img/f/kuroe-waiting_input.webp" width="480" height="480" alt="" loading="lazy"><div><h2 id="setups-h">何台で組むか</h2><p>1 台でも、役割ごとに分けても使えます。あとから増やすこともできます。</p></div></div>
+<div class="cases">
+  <article id="single-host"><h3>1 台に全部載せる</h3><p>個人で使うなら、これで足ります。お試し版も 1 台で動き、画面を開けるのは、そのパソコンだけです。</p><figure class="map small">
+  <div class="m" role="img" aria-label="ブラウザが 1 台のパソコンにつながる。その中でサーバーと runner と 3 人のエージェントが動く">
+    <div class="box screen-box"><p><b>画面</b> <span>同じ PC (通常版は別の機器も)</span></p></div>
+    <div class="wire" aria-hidden="true"></div>
+    <div class="box all"><p class="hn">1 台のパソコン</p><div class="box server"><p><b>サーバー</b></p></div><p class="runner">runner</p><div class="ags"><span class="hs"><img src="../img/f/kuroe-head.webp" width="168" height="168" alt="" data-who="kuroe"><b>Claude Code</b></span><span class="hs"><img src="../img/f/ao-head.webp" width="168" height="168" alt="" data-who="ao"><b>Codex</b></span><span class="hs"><img src="../img/f/fuji-head.webp" width="168" height="168" alt="" data-who="fuji"><b>Grok Build</b></span></div></div>
+  </div></figure>
+  <ul class="dots"><li>通常版も、初期設定のままなら、画面を開けるのは同じパソコンだけです。</li><li>通常版は、HTTPS の中継や VPN を設定すれば、ほかの端末からも使えます。どちらにするかは、入れる前に決めます。</li><li>runner を再起動すると、その 1 台のエージェントは全員止まります。</li></ul></article>
+  <article id="multi-host"><h3>役割ごとに分ける</h3><p>作者が毎日使っている形です。1 台で約 12 人が、4 つのエンジンで動いています。</p><figure class="map small">
+  <div class="m" role="img" aria-label="PC とスマートフォンのブラウザが、インターネット越しにサーバー用の 1 台へつながる。エージェント用の 1 台では runner と 12 人のエージェントが動く。試験用の 1 台はサーバーにつながらない">
+    <div class="box screen-box"><p><b>画面</b> <span>PC とスマートフォン</span></p></div>
+    <div class="wire" aria-hidden="true"><span>HTTPS</span></div>
+    <div class="box server"><p><b>サーバー用の 1 台</b> <span>Docker Compose</span></p></div>
+    <div class="wire" aria-hidden="true"></div>
+    <div class="box all"><p class="hn">エージェント用の 1 台</p><p class="runner">runner</p><div class="ags"><span class="hs"><img src="../img/f/kuroe-head.webp" width="168" height="168" alt="" data-who="kuroe"><img src="../img/f/kohaku-head.webp" width="168" height="168" alt="" data-who="kohaku"><img src="../img/f/hisui-head.webp" width="168" height="168" alt="" data-who="hisui"><img src="../img/f/fuji-head.webp" width="168" height="168" alt="" data-who="fuji"><img src="../img/f/anzu-head.webp" width="168" height="168" alt="" data-who="anzu"><img src="../img/f/momo-head.webp" width="168" height="168" alt="" data-who="momo"><img src="../img/f/ao-head.webp" width="168" height="168" alt="" data-who="ao"><img src="../img/f/kogane-head.webp" width="168" height="168" alt="" data-who="kogane"><img src="../img/f/shirogane-head.webp" width="168" height="168" alt="" data-who="shirogane"><img src="../img/f/ruri-head.webp" width="168" height="168" alt="" data-who="ruri"><img src="../img/f/moegi-head.webp" width="168" height="168" alt="" data-who="moegi"><img src="../img/f/hiiro-head.webp" width="168" height="168" alt="" data-who="hiiro"></span></div></div>
+    <div class="box out"><p>試験用の 1 台 <span>別に用意</span></p></div>
+  </div></figure>
+  <ul class="dots"><li>外出先のスマートフォンからも、返事ができます。</li><li>重い試験は、別の 1 台の隔離した環境で動かしています。</li><li>オペレーターの認証情報を持つ人は、エージェント用の 1 台でコマンドを実行できます。先に<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">セキュリティ方針 (英語)</a> を読んでください。</li></ul></article>
+</div>
+<div class="table" id="compare"><table><caption>2 つの形の違い</caption><thead><tr><th scope="col"></th><th scope="col">1 台</th><th scope="col">役割ごとに分ける</th></tr></thead><tbody>
+<tr><th scope="row">向く人</th><td>まず試す人、1 人で使う人</td><td>毎日、大人数のエージェントを動かす人</td></tr>
+<tr><th scope="row">画面を開ける場所</th><td>同じ PC。通常版は、設定すれば別の端末からも</td><td>この例では、インターネット経由 (HTTPS)</td></tr>
+<tr><th scope="row">手順</th><td colspan="2"><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md">運用の手順書 (英語)</a></td></tr></tbody></table></div>
+<p class="more" id="offline">社内のネットワークだけで運用する形は、まだ構想の段階です。手元のモデルを使う例には、<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/opencode-acp.md">OpenCode (英語)</a> があります。</p>
+  </div>
+</section>
+<section class="band" id="extend" aria-labelledby="extend-h">
+  <div class="wrap">
+    <div class="head" data-who="anzu"><img src="../img/f/anzu-thinking.webp" width="480" height="480" alt="" loading="lazy"><div><h2 id="extend-h">自分で機能を追加する</h2><p>部品が分かれているので、ほかを書き直さずに 1 つだけ替えられます。</p></div></div>
+<dl class="facts "><div><dt>自分の画面を作る</dt><dd>サーバーとの<a href="https://github.com/sakuraiyuta/kaoiro/tree/develop/docs/reference/protocol">通信仕様 (英語)</a> は公開されています。この仕様に沿って、別の画面やアプリを作れます。</dd></div><div><dt>エンジンを足す</dt><dd>所定の方法でサーバーとやり取りできる、信頼できるつなぎ役を用意します。その起動コマンドを、<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/configuration/runner.md#external-engines">外部エンジン (英語)</a> として runner に登録します。</dd></div><div><dt>ペルソナを足す</dt><dd>画像と話し方の指示をまとめてサーバーに登録すると、起動時に選べます。</dd></div></dl>
+  </div>
+</section>
+
+<section class="wrap next" aria-labelledby="next-h">
+  <h2 id="next-h">次に読む</h2>
+  <ul>
+    <li><a class="button" href="index.html#try">1 台で試す</a><p>いつものパソコンで、まず動かしてみる</p></li>
+    <li><a href="getting-started.html">はじめかた</a><p>毎日使う通常版を入れる</p></li>
+    <li><a href="guide/index.html">使い方</a><p>操作ごとの手順を見る</p></li>
+  </ul>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> は MIT License のオープンソースです。</p>
+    <nav aria-label="資料">
+      <a href="trial.html">お試し版</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/README.md">お試し版のマニュアル</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">ドキュメント (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">セキュリティ方針 (英語)</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">学会発表のポスター (PDF)</a>
+    </nav>
+  </div>
+</footer>
 </body>
 </html>

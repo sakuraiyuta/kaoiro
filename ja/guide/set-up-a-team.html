@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>チームを組む | kaoiro://agents の使い方</title>
+<meta name="description" content="机を作成してエージェントを移し、まとめ役を選び、今あるチームと同じ構成のチームを起動する。">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="チームを組む | kaoiro://agents の使い方">
+<meta property="og:description" content="机を作成してエージェントを移し、まとめ役を選び、今あるチームと同じ構成のチームを起動する。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/ja/guide/set-up-a-team.html">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-ja.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/ja/guide/set-up-a-team.html">
+<link rel="alternate" hreflang="en" href="https://sakuraiyuta.github.io/kaoiro/guide/set-up-a-team.html">
+<link rel="icon" href="../../img/icon.svg">
+<link rel="stylesheet" href="../../style.css">
+
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+
+<header class="top">
+  <a class="mark" href="../index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="../../img/logo-dark.svg"><img class="lockup" src="../../img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="../../img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/set-up-a-team.html" lang="en" hreflang="en">English</a>
+  </nav>
+  <a class="button small" href="../index.html#try">1 台で試す</a>
+  <details class="menu">
+    <summary>メニュー</summary>
+    <nav aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/set-up-a-team.html" lang="en" hreflang="en">English</a>
+    </nav>
+  </details>
+</header>
+
+<div class="wrap doc">
+  <nav class="side" aria-label="使い方の目次"><p><a href="index.html">使い方の目次</a></p><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html" aria-current="page">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></nav>
+  <details class="side-menu"><summary>使い方の目次</summary><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html" aria-current="page">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></details>
+  <main id="main" class="text">
+<h1 id="チームを組む" class="g">チームを組む</h1>
+<p>チームは机に集まり、まとめ役を 1 人決められます。チームに入っていないエージェントはロビーにいます。このページは<b>オペレーター</b>向けです。</p>
+<p><b>手順の要点:</b> 机を作成し、エージェントを移して、まとめ役を選びます。</p>
+<figure class="shot"><img src="../../img/guide/site-move-ja.webp" width="1536" height="318" loading="lazy" alt="エージェントの設定の画面。移動先に別の机を選び、移動するエージェントと閉じる会話の件数が出ています"></figure>
+<h2 id="机を作成する">机を作成する</h2>
+<p>机の一覧で<b>机を作成</b>を押して、名前を付けます。名前は、机の画面の<b>机の名前を変更</b>で直せます。幅の狭い画面では、どちらも<b>操作と並び順</b>の中です。</p>
+<h2 id="エージェントを移す">エージェントを移す</h2>
+<ol><li>机かロビーでエージェントを選び、<b>設定</b>を押します。</li><li><b>移動先</b>で机を選びます。</li><li>「移動するエージェント: 1 人。閉じる会話: 2 件。」のような行を読みます。移動すると、エージェント同士の会話が閉じることがあります。件数は、確定するまでの間に変わることがあります。</li><li><b>反映</b>を押します。</li></ol>
+<h2 id="まとめ役を選ぶ">まとめ役を選ぶ</h2>
+<p>机のまとめ役の欄で<b>まとめ役を変更</b>を押し、エージェントか<b>まとめ役なし</b>を選んで<b>保存</b>します。この選択は全員に反映されます。ロビーにも同じボタンがあり、下端か、幅の狭い画面では<b>起動・まとめ役・リセット</b>の中です。</p>
+<p>机では、接続中のまとめ役にメッセージを送る欄と、まとめ役の報告 (<a href="follow-the-work.html#いまどこを見る">進み具合を追う</a>) が出て、まとめ役の席が最初に並びます。まとめ役に選んでも、そのエージェントに権限は増えません。まとめ役には <span class="name">kaoiro://agents</span> <code>v2026.12.29.1</code> 以降が必要です。</p>
+<h2 id="今あるチームと同じ構成で起動する">今あるチームと同じ構成で起動する</h2>
+<ol><li>エージェントのいる机で、<b>同じ構成のチームを作成</b>を押します。幅の狭い画面では<b>操作と並び順</b>の中です。</li><li>画面に 1 人 1 行が出て、把握しているペルソナ、ホスト、作業フォルダ、エンジン、モデル、推論レベル、権限が並びます。<b>未選択の項目</b>と出た行は、<b>… の設定を変更</b>を押して選びます。</li><li>起動しないエージェントはチェックを外します。最初は、接続していないエージェントは対象外です。</li><li>新しい机の名前を書いて、<b>机を作成して起動</b>を押します。</li></ol>
+<figure class="shot tall"><img src="../../img/guide/site-copy-ja.webp" width="1536" height="1653" loading="lazy" alt="Booking site と同じ構成のチームを作る画面。新しい机の名前と、エージェントごとの依頼内容の行。未選択の項目がある行があります"></figure>
+<p>新しいエージェントには、前の会話、セッション、案件、まとめ役は引き継がれません。実際の権限は、起動後にエージェントが報告した内容になります。1 人ずつ起動する方法は、<a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a>を見てください。</p>
+<p class="more">次の手順: <a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></p>
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> は MIT License のオープンソースです。</p>
+    <nav aria-label="資料">
+      <a href="../trial.html">お試し版</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/README.md">お試し版のマニュアル</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">ドキュメント (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">セキュリティ方針 (英語)</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">学会発表のポスター (PDF)</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

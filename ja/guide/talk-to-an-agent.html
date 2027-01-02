@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>エージェントと話す | kaoiro://agents の使い方</title>
+<meta name="description" content="やり取りを読み、ファイルを添えてメッセージを送り、作業の停止を依頼する。">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="エージェントと話す | kaoiro://agents の使い方">
+<meta property="og:description" content="やり取りを読み、ファイルを添えてメッセージを送り、作業の停止を依頼する。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/ja/guide/talk-to-an-agent.html">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-ja.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/ja/guide/talk-to-an-agent.html">
+<link rel="alternate" hreflang="en" href="https://sakuraiyuta.github.io/kaoiro/guide/talk-to-an-agent.html">
+<link rel="icon" href="../../img/icon.svg">
+<link rel="stylesheet" href="../../style.css">
+
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+
+<header class="top">
+  <a class="mark" href="../index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="../../img/logo-dark.svg"><img class="lockup" src="../../img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="../../img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/talk-to-an-agent.html" lang="en" hreflang="en">English</a>
+  </nav>
+  <a class="button small" href="../index.html#try">1 台で試す</a>
+  <details class="menu">
+    <summary>メニュー</summary>
+    <nav aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/talk-to-an-agent.html" lang="en" hreflang="en">English</a>
+    </nav>
+  </details>
+</header>
+
+<div class="wrap doc">
+  <nav class="side" aria-label="使い方の目次"><p><a href="index.html">使い方の目次</a></p><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html" aria-current="page">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></nav>
+  <details class="side-menu"><summary>使い方の目次</summary><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html" aria-current="page">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></details>
+  <main id="main" class="text">
+<h1 id="エージェントと話す" class="g">エージェントと話す</h1>
+<p><b>会話</b>では、1 人のエージェントとのやり取りを読み、メッセージを送れます。このページは<b>オペレーター</b>向けです。閲覧者には、エージェントが誰か、今の状態は見えますが、メッセージは見えません。</p>
+<p><b>手順の要点:</b> 机でエージェントを選び、<b>… へのメッセージ</b>の欄に書いて、<b>送信</b>を押します。</p>
+<figure class="shot tall"><img src="../../img/guide/site-talk-ja.webp" width="840" height="1515" loading="lazy" alt="Kuroe との会話。上に状態とコンテキストの使用量、作業状況と履歴、その下にメッセージの一覧、作業を停止するボタン、ファイルの添付と送信のボタンがある入力欄"></figure>
+<h2 id="会話を開く">会話を開く</h2>
+<p>机で、エージェントを選びます。<b>対応待ち</b>の一部の行と、そこから開いたカードにも、会話へのリンクがあります。<b>閉じる</b>か Escape で、元の場所に戻ります。</p>
+<h2 id="履歴を読む">履歴を読む</h2>
+<p>会話は、いちばん新しいところから開きます。<b>以前の履歴を表示</b>で、古いものを出せます。<b>エージェント同士のやり取り</b>や<b>ツールとシステム</b>は、見たい項目にチェックすると表示されます。</p>
+<p>会話の上には、エージェントの状態、モデル、コンテキストの使用量、使用量の上限が出ます。<b>作業状況</b>にはエージェントが書いた作業の内容が出て、<b>履歴</b>で以前の作業状況も見られます。</p>
+<ul><li>幅が 640 px 以下か高さが 800 px 以下の窓では、<b>作業状況</b>の行を押して開きます。コンテキストの使用量と上限は<b>設定</b>で確認できます。</li><li>幅が 640 px 以下のときだけ、モデルも<b>設定</b>に移り、チェックの項目は<b>やり取り</b>と<b>ツール</b>に短くなります。</li></ul>
+<p>Mermaid で書かれた図は、絵で表示されます。横に長い図は、横にスクロールできます。下の<b>元の文を表示</b>を押すと、書かれた文を読めます。図にできない時は、元の文のまま、その旨が出ます。1 つのメッセージで絵になるのは、先頭の 20 個までです。その先の図は、元の文のまま表示されます。</p>
+<p>送り手が希望した配達方法をサーバーが許可しなかったときは、メッセージの上に印が付きます。たとえば、作業中の配達を希望しても、順番待ちになることがあります。印が片方の会話にしか付かないこともあります。実際に届いたかどうかは印からは分かりません。</p>
+<p>過去のセッションの表示用ログを消すには、<b>設定</b>で<b>過去のログを消去</b>を選びます。確認画面に、現在表示しているセッションの ID が出ます。サーバーは処理時点で使用中のセッションの表示用ログを残します。エージェント間の便は残ったり再表示されたりすることがあり、セッションの出来事と実行元のログは残ります。</p>
+<h2 id="書いて送る">書いて送る</h2>
+<ol><li><b>… へのメッセージ</b>の欄に書きます。</li><li><b>送信</b>を押すか、<b>Ctrl + Enter</b> で送ります。サーバーが受け渡すと、欄の下に「ホストに渡しました。」と出ます。</li></ol>
+<p>「応答がありません」と出た時は、届いている可能性があります。送り直す前に、会話を確認してください。送信前の下書きは、ページを開いている間は残ります。まとめ役がいる机では、机の画面からもまとめ役に書けます。</p>
+<h2 id="コマンドを使う">コマンドを使う</h2>
+<p>空の入力欄に <code>/</code> を入力すると、そのエージェントで使えるコマンドの候補が出ます。矢印キーで選んで Tab か Enter を押すか、候補を直接押すと、入力欄に入ります。この時点ではまだ送られません。<b>送信</b>を押すと送ります。使えるコマンドは、エージェントによって違います。新しいセッションを始める時、表示を残すなら <code>/new</code>、消すなら <code>/clear</code> です。候補に出ない <code>/reset</code> も、入力すると <code>/clear</code> と同じ働きをします。始める前に、何が失われるかを示して確認します。</p>
+<h2 id="ファイルを送る">ファイルを送る</h2>
+<ul><li><b>ファイルを添付</b> (クリップのボタン) を押すか、欄に貼り付けるか、ドラッグして置きます。1 回のメッセージに 10 個まで、1 個 128 MB までです。画像、テキスト、PDF、Office のファイルが送れますが、受け取れる種類はエージェントによります。受け取れないものは画面に出ます。</li><li>ファイルを送っている間は、<b>キャンセル</b>で中止できます。受け付けられなかったメッセージは、入力欄に戻せます。</li></ul>
+<h2 id="作業を止める">作業を止める</h2>
+<p><b>現在の作業を停止</b>は、エージェントが作業している間だけ出ます。押すと、今の作業の停止を依頼します。エージェントは終了せず、そのまま続けて書けます。その後の状況は、エージェントの状態と会話で確認してください。</p>
+<h2 id="知っておくと便利">知っておくと便利</h2>
+<ul><li>エージェントが未接続の間は、書けません。オペレーターは復元できます。</li><li>エージェントの質問や許可の依頼が待っている時は、入力欄の上にボタンが出ます。質問が 1 件なら<b>質問に答える</b>、許可が 1 件なら<b>許可に答える</b>です。2 件以上なら対応待ちの件数が出るので、押して一覧から選びます。</li></ul>
+<p class="more">次の手順: <a href="follow-the-work.html">進み具合を追う</a></p>
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> は MIT License のオープンソースです。</p>
+    <nav aria-label="資料">
+      <a href="../trial.html">お試し版</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/README.md">お試し版のマニュアル</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">ドキュメント (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">セキュリティ方針 (英語)</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">学会発表のポスター (PDF)</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

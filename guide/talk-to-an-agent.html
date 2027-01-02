@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talk to an agent | kaoiro://agents guide</title>
+<meta name="description" content="Read what an agent did, write to it with files and ask it to stop.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="Talk to an agent | kaoiro://agents guide">
+<meta property="og:description" content="Read what an agent did, write to it with files and ask it to stop.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/guide/talk-to-an-agent.html">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-en.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/guide/talk-to-an-agent.html">
+<link rel="alternate" hreflang="ja" href="https://sakuraiyuta.github.io/kaoiro/ja/guide/talk-to-an-agent.html">
+<link rel="icon" href="../img/icon.svg">
+<link rel="stylesheet" href="../style.css">
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="top">
+  <a class="mark" href="../index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="../img/logo-dark.svg"><img class="lockup" src="../img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="../img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="Site">
+      <a href="../features.html">Features</a>
+      <a href="../guide/index.html" aria-current="page">Guide</a>
+      <a href="../getting-started.html">Getting started</a>
+      <a href="../how-it-works.html">How it works</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../ja/guide/talk-to-an-agent.html" lang="ja" hreflang="ja">日本語</a>
+  </nav>
+  <a class="button small" href="../index.html#try">Try it</a>
+  <details class="menu">
+    <summary>Menu</summary>
+    <nav aria-label="Site">
+      <a href="../features.html">Features</a>
+      <a href="../guide/index.html" aria-current="page">Guide</a>
+      <a href="../getting-started.html">Getting started</a>
+      <a href="../how-it-works.html">How it works</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../ja/guide/talk-to-an-agent.html" lang="ja" hreflang="ja">日本語</a>
+    </nav>
+  </details>
+</header>
+
+<div class="wrap doc">
+  <nav class="side" aria-label="All guides"><p><a href="index.html">All guides</a></p><ol><li><a href="get-started.html">Log in</a></li><li><a href="answer-a-question.html">Read a desk and answer a question</a></li><li><a href="decide-what-a-tool-may-do.html">Decide what a tool may do</a></li><li><a href="talk-to-an-agent.html" aria-current="page">Talk to an agent</a></li><li><a href="follow-the-work.html">Follow the work</a></li><li><a href="be-told-when-something-waits.html">Be told when something waits</a></li><li><a href="set-up-a-team.html">Set up a team</a></li><li><a href="start-restore-and-end-agents.html">Start, restore and end agents</a></li><li><a href="change-how-an-agent-works.html">Change how an agent works</a></li><li><a href="start-again-or-clean-up.html">Start again or clean up</a></li><li><a href="when-something-goes-wrong.html">When something does not go as expected</a></li><li><a href="phone-keyboard-language-and-colours.html">Phone, keyboard, language and colours</a></li></ol></nav>
+  <details class="side-menu"><summary>All guides</summary><ol><li><a href="get-started.html">Log in</a></li><li><a href="answer-a-question.html">Read a desk and answer a question</a></li><li><a href="decide-what-a-tool-may-do.html">Decide what a tool may do</a></li><li><a href="talk-to-an-agent.html" aria-current="page">Talk to an agent</a></li><li><a href="follow-the-work.html">Follow the work</a></li><li><a href="be-told-when-something-waits.html">Be told when something waits</a></li><li><a href="set-up-a-team.html">Set up a team</a></li><li><a href="start-restore-and-end-agents.html">Start, restore and end agents</a></li><li><a href="change-how-an-agent-works.html">Change how an agent works</a></li><li><a href="start-again-or-clean-up.html">Start again or clean up</a></li><li><a href="when-something-goes-wrong.html">When something does not go as expected</a></li><li><a href="phone-keyboard-language-and-colours.html">Phone, keyboard, language and colours</a></li></ol></details>
+  <main id="main" class="text">
+<h1 id="talk-to-an-agent" class="g">Talk to an agent</h1>
+<p>A <b>conversation</b> is where you read what one agent did and write to it. This page is for an <b>operator</b>. A viewer sees who the agent is and its state, but no messages.</p>
+<p><b>In short:</b> at a desk, select the agent, write in <b>Message to …</b> and select <b>Send</b>.</p>
+<figure class="shot tall"><img src="../img/guide/site-talk-en.webp" width="840" height="1515" loading="lazy" alt="The conversation with Kuroe: its state and context, Work status and History above the messages, the button to stop the work, and the field with the buttons to attach files and to send"></figure>
+<h2 id="open-a-conversation">Open a conversation</h2>
+<p>At a desk, select an agent. Some entries under <b>Waiting for you</b>, and the cards that you open from there, also have a link to the conversation. <b>Close</b> or Escape takes you back.</p>
+<h2 id="read-what-it-did">Read what it did</h2>
+<p>The conversation opens at the newest entry. <b>Show earlier entries</b> brings older ones. Tick <b>Messages between agents</b> or <b>Tools and system</b> to see those too.</p>
+<p>The top of the conversation shows the agent's state, model, context use and limits. <b>Work status</b> shows what the agent wrote about its work. Select <b>History</b> to see earlier entries.</p>
+<ul><li>If the window is 640 px wide or less, or 800 px high or less, select the <b>Work status</b> row to open it. Look under <b>Settings</b> for context use and limits.</li><li>Only in a narrow window (640 px or less) does the model also move to <b>Settings</b>. The checkboxes then read <b>Messages</b> and <b>Tools</b>.</li></ul>
+<p>A diagram that was written in Mermaid is shown as a picture. A wide one scrolls sideways. <b>Show the text</b> below it shows what was written. If it cannot be drawn, the text stays and a line says so. In one message, only the first 20 diagrams are shown as pictures. Any after those stay as text.</p>
+<p>A mark above a message shows when the server allowed less than the sending agent requested. For example, it might have queued a message that the agent wanted delivered during a turn. The mark can appear on just one side of the conversation. It does not tell you whether the message arrived.</p>
+<h2 id="write-to-it">Write to it</h2>
+<ol><li>Write in <b>Message to …</b>.</li><li>Select <b>Send</b>, or press <b>Ctrl + Enter</b>. Once the server passes it on, the line below the field says "Passed on to the agent's computer."</li></ol>
+<p>If it says that there was no answer, the message may have arrived: look at the conversation before you send it again. An unsent draft stays while the page is open. At a desk with a lead, you can also write to the lead right there.</p>
+<h2 id="use-a-command">Use a command</h2>
+<p>Type <code>/</code> at the start of an empty field to see the commands of the agent's session. Select one with the arrow keys and Tab or Enter, or press it. That only fills in the field; <b>Send</b> sends it. Which commands there are depends on the agent. <code>/new</code> and <code>/clear</code> both start a new session. Only <code>/new</code> keeps the log on the screen. <code>/reset</code>, which is not in the list, does the same as <code>/clear</code> when you type it. They ask first and say what is lost.</p>
+<p>To remove display logs of earlier sessions, open <b>Settings</b> and choose <b>Clear earlier logs</b>. The confirmation shows the session known to the page. The server keeps display logs for the session current when it acts. Agent messages may remain or return, and session events and host logs stay.</p>
+<h2 id="send-files">Send files</h2>
+<ul><li>Select <b>Attach files</b> (the paperclip), paste, or drop files on the field. A message takes up to 10 files of up to 128 MB each: images, text, PDF and Office files, as far as the agent takes them. The page says what it does not take.</li><li>While files are uploading, <b>Cancel</b> stops it. A message that was not taken can be put back into the field.</li></ul>
+<h2 id="stop-its-work">Stop its work</h2>
+<p><b>Stop the current work</b> is there only while the agent works. It asks for the current work to stop. The agent stays, and you can go on writing. Look at its state and the conversation to see what happened.</p>
+<h2 id="good-to-know">Good to know</h2>
+<ul><li>While the agent is not connected, you cannot write to it. An operator can restore it.</li><li>While one question or permission waits, a button above the field reads <b>Answer the question</b> or <b>Answer the permission request</b> (<b>Answer</b> in a narrow window). With more, it shows how many and opens a list.</li></ul>
+<p class="more">Next: <a href="follow-the-work.html">Follow the work</a></p>
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> is open source under the MIT License.</p>
+    <nav aria-label="Documents">
+      <a href="../trial.html">Trial</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/README.md">Manual of the trial</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">Documentation</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">Release notes</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">Security policy</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">Conference poster (PDF, Japanese)</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

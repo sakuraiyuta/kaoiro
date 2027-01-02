@@ -1,180 +1,231 @@
 <!doctype html>
 <html lang="ja">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#14141d">
-  <title>kaoiro: CLI AI エージェントに顔を</title>
-  <meta name="description" content="kaoiro は、複数の CLI AI エージェントを同時に動かし、見守り、連携させる研究用の試作品 (オープンソース) です。">
-  <meta property="og:title" content="kaoiro: CLI AI エージェントに顔を">
-  <meta property="og:description" content="kaoiro は、複数の CLI AI エージェントを同時に動かし、見守り、連携させる研究用の試作品 (オープンソース) です。">
-  <meta property="og:type" content="website">
-  <meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/ja/">
-  <meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/assets/kaoiro-intro-ja-poster.png">
-  <meta name="twitter:card" content="summary_large_image">
-  <link rel="alternate" hreflang="en" href="../">
-  <link rel="stylesheet" href="../style.css">
-  <script src="../site.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>待っているのは誰か、顔でわかる | kaoiro://agents</title>
+<meta name="description" content="kaoiro://agents は、複数の AI エージェントにそれぞれ顔をつけます。誰が何をしていて、誰があなたの返事を待っているのか、1 つの画面でわかります。">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="待っているのは誰か、顔でわかる | kaoiro://agents">
+<meta property="og:description" content="kaoiro://agents は、複数の AI エージェントにそれぞれ顔をつけます。誰が何をしていて、誰があなたの返事を待っているのか、1 つの画面でわかります。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/ja/">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-ja.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/ja/">
+<link rel="alternate" hreflang="en" href="https://sakuraiyuta.github.io/kaoiro/">
+<link rel="icon" href="../img/icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
-  <a class="skip" href="#screens">本文へ</a>
-  <nav class="wrap topbar" aria-label="サイト">
-    <a href="features.html">機能</a>
-    <a href="how-it-works.html">仕組み</a>
-    <a href="deployments.html">構築事例</a>
-    <a href="getting-started.html">はじめかた</a>
-    <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
-    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">ドキュメント</a>
-    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート</a>
-    <a href="../" hreflang="en" lang="en">English</a>
+<a class="skip" href="#main">本文へ</a>
+
+<header class="top">
+  <a class="mark" href="index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="../img/logo-dark.svg"><img class="lockup" src="../img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="../img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="サイト">
+      <a href="features.html">できること</a>
+      <a href="guide/index.html">使い方</a>
+      <a href="getting-started.html">はじめかた</a>
+      <a href="how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../index.html" lang="en" hreflang="en">English</a>
   </nav>
-  <nav class="toc" aria-label="目次">
-    <ol>
-      <li><a href="#screens"><span>画面</span></a></li>
-      <li><a href="#state"><span>状態が、顔になる</span></a></li>
-      <li><a href="#features"><span>主な機能</span></a></li>
-      <li><a href="#uses"><span>使い方の例</span></a></li>
-      <li><a href="#more"><span>もっと知る</span></a></li>
-      <li><a href="#start"><span>はじめる</span></a></li>
-    </ol>
-  </nav>
-  <main>
-    <header class="wrap hero">
-      <div class="hero-copy">
-      <h1><img src="../assets/kaoiro-logo-on-dark.png" alt="kaoiro" width="1553" height="466"></h1>
-      <p class="lead">CLI AI エージェントを動かし、見守り、連携させる。それぞれに顔と人格を。</p>
-      <p class="lead-sub">コマンドで動く AI エージェント (CLI AI エージェント) の様子が、ひと目でわかる。</p>
-      <p class="film-jump"><a href="#intro-film">108 秒の動画を見る <span aria-hidden="true">↘</span></a></p>
-      <p class="trial-jump"><a class="badge" href="trial.html">まず 1 台で試す (お試し版) <span aria-hidden="true">→</span></a> <span>導入・削除が簡単なお試しパッケージ版です。</span></p>
-      <ul class="actions">
-        <li><a class="badge" href="https://github.com/sakuraiyuta/kaoiro"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>sakuraiyuta/kaoiro</span></a></li>
-        <li><a href="https://github.com/sakuraiyuta/kaoiro#install--quick-start">Quick start (英語)</a></li>
-        <li><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">ドキュメント (英語)</a></li>
-      </ul>
+  <a class="button small" href="index.html#try">1 台で試す</a>
+  <details class="menu">
+    <summary>メニュー</summary>
+    <nav aria-label="サイト">
+      <a href="features.html">できること</a>
+      <a href="guide/index.html">使い方</a>
+      <a href="getting-started.html">はじめかた</a>
+      <a href="how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../index.html" lang="en" hreflang="en">English</a>
+    </nav>
+  </details>
+</header>
+
+<main id="main">
+
+<section class="hero">
+  <div class="wrap hero-text">
+    <h1><span>待っているのは、誰か。</span> <span>顔を見れば、わかる。</span></h1>
+    <div>
+      <p class="lead"><span class="name">kaoiro://agents</span> (カオイロ エージェンツ) は、複数の AI エージェントにそれぞれ顔をつけます。誰が何をしていて、誰があなたの返事を待っているのか、1 つの画面でわかります。</p>
+      <p class="actions">
+        <a class="button" href="#try">1 台で試す</a>
+        <a class="plain" href="#screen">実際の画面を見る</a>
+      </p>
+    </div>
+  </div>
+
+  <ul class="lineup" aria-label="エージェントの顔と状態の例">
+    <li data-who="kuroe">
+      <div class="pic"><img src="../img/hero-kuroe.webp" width="512" height="512" alt=""></div>
+      <div class="plate"><b>クロエ</b><span class="state run">ツール実行中</span></div>
+    </li>
+    <li data-who="ao">
+      <div class="pic"><img src="../img/hero-ao.webp" width="512" height="512" alt=""></div>
+      <div class="plate"><b>あお</b><span class="state run">思考中</span></div>
+    </li>
+    <li data-who="kohaku" class="waits">
+      <div class="pic"><img src="../img/hero-kohaku.webp" width="512" height="512" alt="書類をこちらへ差し出している"></div>
+      <div class="plate">
+        <p class="who"><b>こはく</b><span class="state stop">許可待ち</span></p>
+        <p class="says"><span>「ボス、予約フォームの</span><span>試験を実行していいか」</span></p>
       </div>
-      <div class="notices">
-        <p class="notice"><strong>研究用の試作品です。</strong> 主に作者自身が日常的に使うために開発しています。保守や、不具合報告や要望 (issue) への対応は保証しません。</p>
-        <p class="notice warn"><strong>セキュリティ。</strong> 運用者の認証情報 (kaoiro に運用者の権限で接続できるトークンやアカウント) を持つ人は、エージェントが動く全てのパソコンやサーバーでコマンドを実行できます。それらへ遠隔接続するときの秘密の鍵 (SSH 鍵) と同じように大切に扱い、導入の前に <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">SECURITY.md</a> (英語) を読んでください。</p>
-      </div>
-      <figure class="hero-preview intro-film" id="intro-film">
-        <video id="intro-video" controls preload="none" playsinline width="1280" height="720" poster="../assets/kaoiro-intro-ja-poster.png" aria-label="動く kaoiro を見る">
-          <source src="../assets/kaoiro-intro-ja.webm" type="video/webm">
-        </video>
-        <figcaption>
-          <a class="film-play" href="../assets/kaoiro-intro-ja.webm"><span class="play-icon" aria-hidden="true">▶</span><span><strong>動く kaoiro を見る</strong><small>108 秒の紹介動画 · 音声なし</small></span></a>
-          <p class="film-note">紹介アニメーション (2026 年 11 月改訂)。再生できない場合は <a class="film-file" href="../assets/kaoiro-intro-ja.webm" download>WebM をダウンロード (4.7 MB)</a></p>
-        </figcaption>
+    </li>
+    <li data-who="kogane">
+      <div class="pic"><img src="../img/hero-kogane.webp" width="512" height="512" alt=""></div>
+      <div class="plate"><b>こがね</b><span class="state rest">待機中</span></div>
+    </li>
+    <li data-who="momo">
+      <div class="pic"><img src="../img/hero-momo.webp" width="512" height="512" alt=""></div>
+      <div class="plate"><b>もも</b><span class="state ok">完了</span></div>
+    </li>
+  </ul>
+</section>
+
+<section class="wrap screen" id="screen"><span id="intro-film"></span><span id="intro-video"></span><span id="screens"></span>
+  <div class="intro">
+    <h2>チームが、机に集まる</h2>
+    <p>これが、チームごとに開く「机」の画面です。上にはメンバーの顔と今の状態が並びます。その下で、進行中の案件や「対応待ち」の質問・許可の依頼を確認できます。</p>
+  </div>
+  <figure>
+    <picture>
+      <source media="(max-width: 640px)" srcset="../img/site-phone-ja.webp" width="585" height="1140">
+      <img src="../img/site-desk-ja.webp" width="1920" height="1260" alt="対応待ちは 2 件。Fuji はカード決済に失敗したときに部屋を確保しておく時間を尋ね、回答を待っている">
+    </picture>
+    <figcaption>画面に登場するチームと案件は架空のものです。</figcaption>
+  </figure>
+</section>
+
+<section class="answer"><span id="features"></span>
+  <div class="wrap">
+    <div class="intro">
+      <h2>同じ画面で、返事もできる</h2>
+      <p>エージェントから質問や許可の依頼が届きます。質問にはここで回答できます。許可の依頼には、実行予定の内容を読んで、許可するかどうかを選びます。</p>
+    </div>
+    <div class="answer-grid">
+      <figure>
+        <picture>
+          <source media="(max-width: 640px)" srcset="../img/site-permission-ja-part.webp" width="740" height="500">
+          <img src="../img/site-permission-ja.webp" width="1536" height="1203" loading="lazy" alt="こはくが、予約フォームの試験を実行してよいか尋ねている。実行予定のコマンドは pnpm test booking">
+        </picture>
+        <figcaption>こはくから届いた許可の依頼<span class="part"> (画面の一部)</span></figcaption>
       </figure>
-    </header>
+      <ol class="turn" data-who="kohaku">
+        <li class="waits">
+          <img src="../img/f/kohaku-waiting_permission.webp" width="480" height="480" loading="lazy" alt="">
+          <div><span class="state stop">許可待ち</span><p>こはくが実行しようとしているコマンドを確認します。</p></div>
+        </li>
+        <li>
+          <img src="../img/f/kohaku-tool_running.webp" width="480" height="480" loading="lazy" alt="">
+          <div><span class="state run">ツール実行中</span><p>「今回だけ許可」を選ぶと、こはくが試験を始めます。</p></div>
+        </li>
+        <li>
+          <img src="../img/f/kohaku-done.webp" width="480" height="480" loading="lazy" alt="">
+          <div><span class="state ok">完了</span><p>こはくが結果を報告すると、表情が変わります。</p></div>
+        </li>
+      </ol>
+    </div>
+    <dl class="facts">
+      <div><dt>「停止中」の用件が先</dt><dd>あなたの返事がないと作業が進まないときは、その用件が「対応待ち」の上に並びます。</dd></div>
+      <div><dt>急がない質問は後で</dt><dd>エージェントは、質問に背景やおすすめの案を添えて残せます。こうして届いた質問には、答える前に聞き返すこともできます。</dd></div>
+      <div><dt>離れていても気づく</dt><dd>通知をオンにすると、別のタブを見ているときも、新しい質問や許可の依頼に気づけます。スマートフォンからも返事ができます。</dd></div>
+    </dl>
+  </div>
+</section>
 
-    <section class="wrap block" aria-labelledby="screens">
-      <p class="eyebrow"><span>01</span> / 画面を見る</p>
-      <h2 id="screens">画面</h2>
-      <div class="screens">
-        <figure class="rise">
-          <img loading="lazy" fetchpriority="low" src="../assets/agent-grid.png" width="1036" height="619" alt="kaoiro のダッシュボード: 4 体のエージェントのキャラクターカードと会話タイムライン。1 枚のカードに権限の確認待ちの印が付いている">
-          <figcaption>並んだカードと会話の流れ。内容はサンプルです。</figcaption>
-        </figure>
-        <figure class="rise">
-          <img loading="lazy" fetchpriority="low" src="../assets/settings-drawer.png" width="320" height="560" alt="設定のメニュー: 言語、表示の設定、カードの並び順の設定">
-          <figcaption>設定: 言語、表示の設定、並び順。</figcaption>
-        </figure>
-      </div>
-    </section>
+<section class="wrap faces" id="faces"><span id="state"></span>
+  <div class="intro">
+    <h2>顔も話し方も、一人ずつ違う</h2>
+    <div><p>表情は、エージェントを動かすソフト (エンジン) が伝える作業の状態に合わせて変わります。</p>
+    <p>顔と話し方の組み合わせを「ペルソナ」と呼びます。下から一人選ぶと、表情と話し方の例が見られます。画像と話し方の指示を用意すれば、自分で好きなペルソナを作って追加することもできます。</p></div>
+  </div>
 
-    <section class="wrap block" aria-labelledby="state">
-      <p class="eyebrow"><span>02</span> / 見守る</p>
-      <h2 id="state">状態が、顔になる</h2>
-      <p class="intro">kaoiro は、複数の AI エージェントを同時に動かし、見守り、連携させます。エージェントはそれぞれキャラクターになり、表情で今の様子を伝えます。文字だけの画面をいくつも見回るより、小さな AI のオフィスを見守る感覚です。</p>
-      <div class="scene">
-        <figure class="stage">
-          <div class="frame"><img loading="lazy" fetchpriority="low" src="../assets/agent-grid.png" width="1036" height="619" alt="kaoiro のダッシュボード: 4 体のエージェントのキャラクターカードと会話タイムライン。1 枚のカードに権限の確認待ちの印が付いている"></div>
-          <figcaption>画面の例です。公開デモではありません。ダッシュボードは日本語と英語で表示できます。この画像は日本語表示です。</figcaption>
-        </figure>
-        <div class="steps">
-          <div class="step" data-scene="thinking">
-            <span class="label thinking">thinking</span>
-            <h3>推測ではなく、エンジンの知らせから</h3>
-            <p>状態はエージェントが書いた文章から推測せず、AI を動かす土台 (エンジン) からの知らせをもとに表情に描きます。</p>
-          </div>
-          <div class="step" data-scene="idle">
-            <span class="label idle">idle</span>
-            <h3>静かなことも見える</h3>
-            <p>動いているエージェントはそれぞれカードとキャラクター、状態の表示を持ち、名前はセッション (一続きの作業) が変わっても残ります。</p>
-          </div>
-          <div class="step" data-scene="permission">
-            <span class="label permission">permission?</span>
-            <h3>呼ばれていることが分かる</h3>
-            <p>回答を待つエージェントには印が付きます。権限の確認はブラウザに届くので、誰も見ていないターミナルで止まり続けることがありません。人の手が必要なときは、エージェントがカードにその理由を書いて知らせます。</p>
-          </div>
-          <div class="step" data-scene="all">
-            <span class="label all">timeline</span>
-            <h3>オフィス全体を一目で</h3>
-            <p>並んだカードの隣にあるタイムラインに全員の会話が時間順で並ぶため、作業の流れを把握できます。</p>
-          </div>
-        </div>
-      </div>
-    </section>
+  <fieldset class="picker">
+    <legend>ペルソナを選ぶ</legend>
+    <div id="people"></div>
+  </fieldset>
 
-    <section class="wrap block" aria-labelledby="features">
-      <p class="eyebrow"><span>03</span> / 操作する</p>
-      <h2 id="features">全員を、ひとつの画面で</h2>
-      <p class="intro">ここに挙げる機能は全て今のダッシュボードにあります。kaoiro は MIT License のオープンソース (中身が公開され、条件に沿って自由に使い、直し、配れるソフト) です。</p>
-      <ul class="cards">
-        <li class="reveal"><h3>ブラウザから起動</h3><p>動かすパソコンやサーバー、キャラクター、エンジン、作業フォルダ、そのエンジンが対応する権限の設定を選びます。停止、再起動、復元、以前のセッションの再開もここで行います。</p></li>
-        <li class="reveal"><h3>画面から承認</h3><p>許可を待つ操作の依頼は操作画面に届きます。選択式の質問も同じ仕組みで小さな確認画面として表示されます。</p></li>
-        <li class="reveal"><h3>エージェントどうしの連絡</h3><p>依頼、レビューの依頼、承認をメッセージとして扱い、会話ごとにまとめます。</p></li>
-        <li class="reveal"><h3>1 本のタイムライン</h3><p>返信とエージェント間のメッセージを時刻順に並べます。未読の印が付き、クリックで全文を開けます。</p></li>
-        <li class="reveal"><h3>キャラクターは zip で追加</h3><p>キャラクターは画像と設定ファイルをまとめた zip ファイルです。取り込み用フォルダに置くことで自由に追加できます。</p></li>
-        <li class="reveal"><h3>通知</h3><p>エージェントがあなたの返事や承認を待つと、デスクトップ通知と状態ごとの音で知らせます。</p></li>
-      </ul>
-      <p class="note"><a href="features.html">機能を詳しく見る</a></p>
-    </section>
+  <div class="sheet" id="sheet" data-who="hisui">
+    <figure><img data-state="idle" src="../img/f/hisui-idle.webp" width="480" height="480" alt=""><figcaption class="state rest">待機中</figcaption></figure>
+    <figure><img data-state="thinking" src="../img/f/hisui-thinking.webp" width="480" height="480" alt=""><figcaption class="state run">思考中</figcaption></figure>
+    <figure><img data-state="tool_running" src="../img/f/hisui-tool_running.webp" width="480" height="480" alt=""><figcaption class="state run">ツール実行中</figcaption></figure>
+    <figure class="waits"><img data-state="waiting_permission" src="../img/f/hisui-waiting_permission.webp" width="480" height="480" alt=""><figcaption class="state stop">許可待ち</figcaption></figure>
+    <figure><img data-state="waiting_input" src="../img/f/hisui-waiting_input.webp" width="480" height="480" alt=""><figcaption class="state rest">指示待ち</figcaption></figure>
+    <figure><img data-state="error" src="../img/f/hisui-error.webp" width="480" height="480" alt=""><figcaption class="state err">エラー</figcaption></figure>
+    <figure><img data-state="done" src="../img/f/hisui-done.webp" width="480" height="480" alt=""><figcaption class="state ok">完了</figcaption></figure>
+    <div class="voice" aria-live="polite">
+      <p class="voice-name"><b id="v-name">ひすい</b><span id="v-role">見習い執事</span></p>
+      <p class="voice-line" id="v-line">「予約フォーム、できましたよ、ご主人。試験も全部通ってます。ぼく、けっこう頑張ったと思うんですけど」</p>
+      <p class="voice-note">仕事が終わったことを伝える例</p>
+    </div>
+  </div>
+</section>
 
-    <section class="wrap block" aria-labelledby="uses">
-      <p class="eyebrow"><span>04</span> / 任せる</p>
-      <h2 id="uses">使い方の例</h2>
-      <p class="intro">機能の組み合わせ方の例です。kaoiro は各エージェントの役割を制限しません。</p>
-      <ul class="uses">
-        <li class="reveal"><h3>複数のエージェントを並べて動かす</h3><p>それぞれに別の作業と作業フォルダを任せ、文字だけの画面を見回る代わりに一覧画面を見ます。</p></li>
-        <li class="reveal"><h3>実装とレビューを分ける</h3><p>あるエージェントが作業を進め、別のエージェントが確認 (レビュー) します。引き継ぎはメッセージとして見えるので、個別の画面を開かずに流れを追えます。</p></li>
-        <li class="reveal director"><h3>ディレクターに任せる</h3><p>1 体をまとめ役 (ディレクター) に任命し、ほかのエージェントへ仕事を割り振らせます。事前に指示しておけば、各 AI モデルの得意な仕事を判断させることもできます。</p></li>
-        <li class="reveal"><h3>別の端末から答える</h3><p>ダッシュボードはスマートフォンの画面幅にも合わせて表示できます。手元の端末から接続できる環境なら、席を離れていても待っているエージェントに答えられます。</p></li>
-      </ul>
-    </section>
+<section class="team"><span id="uses"></span>
+  <div class="wrap">
+    <div class="intro">
+      <h2>違う会社の AI が、同じチームで働く</h2>
+      <p>エンジンが違っても、エージェント同士で仕事を頼んだり、結果を確かめ合ったりできます。まとめ役を一人決めて、割り振りを任せることもできます。</p>
+    </div>
+    <ol class="relay">
+      <li data-who="kuroe">
+        <img src="../img/f/kuroe-waiting_input.webp" width="480" height="480" loading="lazy" alt="">
+        <div class="bubble"><p>「あおさん、決済画面の実装をお願いします」</p><p class="by"><b>クロエ</b> まとめ役<span>Claude Code</span></p></div>
+      </li>
+      <li data-who="ao">
+        <img src="../img/f/ao-tool_running.webp" width="480" height="480" loading="lazy" alt="">
+        <div class="bubble"><p>「できた。ふじさん、確認を頼みたい」</p><p class="by"><b>あお</b> 実装<span>Codex</span></p></div>
+      </li>
+      <li data-who="fuji">
+        <img src="../img/f/fuji-tool_running.webp" width="480" height="480" loading="lazy" alt="">
+        <div class="bubble"><p>「あら、1 か所だけ見落としがありますわ」</p><p class="by"><b>ふじ</b> 確認<span>Grok Build</span></p></div>
+      </li>
+    </ol>
+    <div class="engines">
+      <h3>使えるエンジン</h3>
+      <ul><li>Claude Code</li><li>Codex</li><li>Antigravity</li><li>Grok Build</li><li>Muse Code <small>実験的</small></li></ul>
+      <p>やり取りと担当は例です。ペルソナとエンジンの組み合わせは自由に選べます。使える機能は、エンジンごとに違います。</p>
+    </div>
+  </div>
+</section>
 
-    <section class="wrap block" aria-labelledby="more">
-      <p class="eyebrow"><span>05</span> / もっと知る</p>
-      <h2 id="more">もっと知る</h2>
-      <p class="intro">詳しい内容は、それぞれのページにあります。</p>
-      <ul class="cards">
-        <li class="reveal"><h3><a href="features.html">機能を詳しく見る</a></h3><p>それぞれの機能で何ができるかを、実画面と図で紹介します。</p></li>
-        <li class="reveal"><h3><a href="how-it-works.html">仕組み</a></h3><p>Claude Code、Codex、Antigravity、Grok Build、実験的な Muse から、使うように設定したエンジンを起動時に選べます。別のエンジンのエージェントどうしでもメッセージを交わせ、複数のパソコンやサーバーで動くエージェントを 1 つの画面で見守れます。部品ごとの役割もここで説明します。</p></li>
-        <li class="reveal"><h3><a href="deployments.html">構築事例</a></h3><p>自社や自宅のパソコンやサーバーで複数台に分ける例、1 台にすべてを載せる例、組織や自宅の内側だけのネットワークで完結する、完全オフライン環境の構想。</p></li>
-        <li class="reveal"><h3><a href="getting-started.html">はじめかた</a></h3><p>エンジンごとの契約から、server と runner の導入、最初のエージェントの起動、日々の運用まで。</p></li>
-        <li class="reveal"><h3><a href="../assets/jams2026-poster.pdf">学会発表のポスター</a> <small>(PDF・4.5 MB・日本語)</small></h3><p>数理社会学会 第 81 回大会 (2026 年 8 月) のポスター発表。題名「複数 CLI AI エージェントの並行運用を支える状態-表情分離アーキテクチャ: 可視化システム kaoiro の設計」。</p></li>
-      </ul>
-    </section>
+<section class="wrap try" id="try"><span id="start"></span><span id="more"></span>
+  <div class="try-pic" data-who="anzu"><img src="../img/f/anzu-done.webp" width="350" height="350" loading="lazy" alt=""></div>
+  <div class="try-text">
+    <h2>まず 1 台で試す</h2>
+    <p>お試し版は、いつものパソコン 1 台で動きます。やめるときは、コマンド 1 つで消せます。</p>
+    <dl>
+      <div><dt>パソコン</dt><dd>Windows (x64)、Mac (Apple シリコン)、Linux (x64)</dd></div>
+      <div><dt>入れておくもの</dt><dd>Docker (Windows では WSL 2 も)</dd></div>
+      <div><dt>空き容量</dt><dd>エンジン 1 つで 3 GB が目安 (Docker の分は別)</dd></div>
+      <div><dt>アカウント</dt><dd>使うエンジンのアカウントか API キー</dd></div>
+    </dl>
+    <p class="actions">
+      <a class="button" href="trial.html">お試し版を手に入れる</a>
+      <a class="plain" href="getting-started.html">毎日使う通常版のはじめかた</a>
+    </p>
+  </div>
+</section>
 
-    <section class="wrap block start" aria-labelledby="start">
-      <p class="eyebrow"><span>06</span> / 始める</p>
-      <h2 id="start">はじめる</h2>
-      <p class="intro">kaoiro は自分のパソコンやサーバーで動かします。全体の流れは<a href="getting-started.html">はじめかた</a>に、運用者の認証情報が持つ意味は SECURITY.md (英語) にあります。導入の前に読んでください。</p>
-      <ul class="cards trial-cards">
-        <li><h3>まず試す (お試し版)</h3><p>導入・削除が簡単なお試しパッケージ版です。<br>Windows、Mac (Apple シリコン)、Linux</p><p><a href="trial.html">ダウンロードと必要なもの <span aria-hidden="true">→</span></a></p></li>
-        <li><h3>本格的に入れる (通常版)</h3><p>毎日の作業に使うための版です。<br>1 台でも、複数台でも使えます。</p><p><a href="getting-started.html">通常版のはじめかた <span aria-hidden="true">→</span></a></p></li>
-      </ul>
-      <ul class="actions">
-        <li><a class="badge" href="https://github.com/sakuraiyuta/kaoiro"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>sakuraiyuta/kaoiro</span></a></li>
-        <li><a href="getting-started.html">はじめかた</a></li>
-        <li><a href="https://github.com/sakuraiyuta/kaoiro#install--quick-start">Quick start (英語)</a></li>
-        <li><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">ドキュメント (英語)</a></li>
-      </ul>
-    </section>
-  </main>
-  <footer class="wrap">
-    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">セキュリティ方針</a> · <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/LICENSE">MIT License</a>
-    · <a href="../assets/jams2026-poster.pdf">学会発表のポスター (PDF)</a>
-  </footer>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> は MIT License のオープンソースです。</p>
+    <nav aria-label="資料">
+      <a href="trial.html">お試し版</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/README.md">お試し版のマニュアル</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">ドキュメント (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">セキュリティ方針 (英語)</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">学会発表のポスター (PDF)</a>
+    </nav>
+  </div>
+</footer>
+<script src="faces.js"></script>
 </body>
 </html>

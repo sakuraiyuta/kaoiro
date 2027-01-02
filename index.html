@@ -1,180 +1,231 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#14141d">
-  <title>kaoiro: run, watch and orchestrate CLI AI agents</title>
-  <meta name="description" content="kaoiro runs, watches and orchestrates several CLI AI agents at once, with a face for each one. Open source research prototype.">
-  <meta property="og:title" content="kaoiro: run, watch and orchestrate CLI AI agents">
-  <meta property="og:description" content="kaoiro runs, watches and orchestrates several CLI AI agents at once, with a face for each one. Open source research prototype.">
-  <meta property="og:type" content="website">
-  <meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/">
-  <meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/assets/kaoiro-intro-en-poster.png">
-  <meta name="twitter:card" content="summary_large_image">
-  <link rel="alternate" hreflang="ja" href="ja/">
-  <link rel="stylesheet" href="style.css">
-  <script src="site.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>See who needs you | kaoiro://agents</title>
+<meta name="description" content="kaoiro://agents gives each of your AI agents a face. One screen shows what everyone is doing and who is waiting for your answer.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="See who needs you | kaoiro://agents">
+<meta property="og:description" content="kaoiro://agents gives each of your AI agents a face. One screen shows what everyone is doing and who is waiting for your answer.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-en.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/">
+<link rel="alternate" hreflang="ja" href="https://sakuraiyuta.github.io/kaoiro/ja/">
+<link rel="icon" href="img/icon.svg">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
-  <a class="skip" href="#screens">Skip to content</a>
-  <nav class="wrap topbar" aria-label="Site">
-    <a href="features.html">Features</a>
-    <a href="how-it-works.html">How it works</a>
-    <a href="deployments.html">Deployments</a>
-    <a href="getting-started.html">Getting started</a>
-    <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
-    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">Docs</a>
-    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">Release notes</a>
-    <a href="ja/" hreflang="ja" lang="ja">日本語</a>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="top">
+  <a class="mark" href="index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="img/logo-dark.svg"><img class="lockup" src="img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="Site">
+      <a href="features.html">Features</a>
+      <a href="guide/index.html">Guide</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="how-it-works.html">How it works</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="ja/index.html" lang="ja" hreflang="ja">日本語</a>
   </nav>
-  <nav class="toc" aria-label="Sections">
-    <ol>
-      <li><a href="#screens"><span>The screens</span></a></li>
-      <li><a href="#state"><span>State as a face</span></a></li>
-      <li><a href="#features"><span>Features</span></a></li>
-      <li><a href="#uses"><span>Use cases</span></a></li>
-      <li><a href="#more"><span>Learn more</span></a></li>
-      <li><a href="#start"><span>Get started</span></a></li>
-    </ol>
-  </nav>
-  <main>
-    <header class="wrap hero">
-      <div class="hero-copy">
-      <h1><img src="assets/kaoiro-logo-on-dark.png" alt="kaoiro" width="1553" height="466"></h1>
-      <p class="lead">Run, watch and orchestrate your CLI AI agents, each with a face and a personality.</p>
-      <p class="lead-sub">See your agents at a glance.</p>
-      <p class="film-jump"><a href="#intro-film">Watch the 108-second film <span aria-hidden="true">↘</span></a></p>
-      <p class="trial-jump"><a class="badge" href="trial.html">Try it on one computer <span aria-hidden="true">→</span></a> <span>A trial package that is easy to set up and to remove.</span></p>
-      <ul class="actions">
-        <li><a class="badge" href="https://github.com/sakuraiyuta/kaoiro"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>sakuraiyuta/kaoiro</span></a></li>
-        <li><a href="https://github.com/sakuraiyuta/kaoiro#install--quick-start">Quick start</a></li>
-        <li><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">Documentation</a></li>
-      </ul>
+  <a class="button small" href="index.html#try">Try it</a>
+  <details class="menu">
+    <summary>Menu</summary>
+    <nav aria-label="Site">
+      <a href="features.html">Features</a>
+      <a href="guide/index.html">Guide</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="how-it-works.html">How it works</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="ja/index.html" lang="ja" hreflang="ja">日本語</a>
+    </nav>
+  </details>
+</header>
+
+<main id="main">
+
+<section class="hero">
+  <div class="wrap hero-text">
+    <h1><span>See who needs you.</span> <span>It’s written on their faces.</span></h1>
+    <div>
+      <p class="lead"><span class="name">kaoiro://agents</span> gives each of your AI agents a face. One screen shows what everyone is doing and who is waiting for your answer.</p>
+      <p class="actions">
+        <a class="button" href="#try">Try it on one computer</a>
+        <a class="plain" href="#screen">See the real screen</a>
+      </p>
+    </div>
+  </div>
+
+  <ul class="lineup" aria-label="Examples of faces and states">
+    <li data-who="kuroe">
+      <div class="pic"><img src="img/hero-kuroe.webp" width="512" height="512" alt=""></div>
+      <div class="plate"><b>Kuroe</b><span class="state run">Using a tool</span></div>
+    </li>
+    <li data-who="ao">
+      <div class="pic"><img src="img/hero-ao.webp" width="512" height="512" alt=""></div>
+      <div class="plate"><b>Ao</b><span class="state run">Thinking</span></div>
+    </li>
+    <li data-who="kohaku" class="waits">
+      <div class="pic"><img src="img/hero-kohaku.webp" width="512" height="512" alt="Holding a paper out to you"></div>
+      <div class="plate">
+        <p class="who"><b>Kohaku</b><span class="state stop">Waiting for a permission</span></p>
+        <p class="says">“Boss, may I run the tests of the booking form?”</p>
       </div>
-      <div class="notices">
-        <p class="notice"><strong>Research prototype.</strong> Developed mainly for the author&#39;s own daily use, with no guarantees about maintenance or responses to issues.</p>
-        <p class="notice warn"><strong>Security.</strong> An operator credential lets its holder run commands on every machine where agents run. Treat it like an SSH key to those hosts, and read <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">SECURITY.md</a> before deploying.</p>
-      </div>
-      <figure class="hero-preview intro-film" id="intro-film">
-        <video id="intro-video" controls preload="none" playsinline width="1280" height="720" poster="assets/kaoiro-intro-en-poster.png" aria-label="See kaoiro in action">
-          <source src="assets/kaoiro-intro-en.webm" type="video/webm">
-        </video>
-        <figcaption>
-          <a class="film-play" href="assets/kaoiro-intro-en.webm"><span class="play-icon" aria-hidden="true">▶</span><span><strong>See kaoiro in action</strong><small>A 108-second introduction · No audio</small></span></a>
-          <p class="film-note">Illustrative animation, revised November 2026. Cannot play here? <a class="film-file" href="assets/kaoiro-intro-en.webm" download>Download WebM (4.7 MB)</a></p>
-        </figcaption>
+    </li>
+    <li data-who="kogane">
+      <div class="pic"><img src="img/hero-kogane.webp" width="512" height="512" alt=""></div>
+      <div class="plate"><b>Kogane</b><span class="state rest">Idle</span></div>
+    </li>
+    <li data-who="momo">
+      <div class="pic"><img src="img/hero-momo.webp" width="512" height="512" alt=""></div>
+      <div class="plate"><b>Momo</b><span class="state ok">Done</span></div>
+    </li>
+  </ul>
+</section>
+
+<section class="wrap screen" id="screen"><span id="intro-film"></span><span id="intro-video"></span><span id="screens"></span>
+  <div class="intro">
+    <h2>A team gathers at its desk</h2>
+    <p>This is a desk, the screen you open for a team. The faces and states of its members stand at the top. Below them you see the matter they work on, and the questions and permissions that wait for you.</p>
+  </div>
+  <figure>
+    <picture>
+      <source media="(max-width: 640px)" srcset="img/site-phone-en.webp" width="585" height="1140">
+      <img src="img/site-desk-en.webp" width="1920" height="1263" alt="Two things wait. Fuji asks how long a room should be held when a card payment fails, and waits for the answer">
+    </picture>
+    <figcaption>The team and its matter are made up.</figcaption>
+  </figure>
+</section>
+
+<section class="answer"><span id="features"></span>
+  <div class="wrap">
+    <div class="intro">
+      <h2>Answer on the same screen</h2>
+      <p>Your agents ask questions and ask for permission. Answer a question right here. For a permission, read what the agent is about to do, then decide.</p>
+    </div>
+    <div class="answer-grid">
+      <figure>
+        <picture>
+          <source media="(max-width: 640px)" srcset="img/site-permission-en-part.webp" width="740" height="500">
+          <img src="img/site-permission-en.webp" width="1536" height="1203" loading="lazy" alt="Kohaku asks whether it may run the tests of the booking form. The command is pnpm test booking">
+        </picture>
+        <figcaption>A request for permission from Kohaku<span class="part"> (part of the screen)</span></figcaption>
       </figure>
-    </header>
+      <ol class="turn" data-who="kohaku">
+        <li class="waits">
+          <img src="img/f/kohaku-waiting_permission.webp" width="480" height="480" loading="lazy" alt="">
+          <div><span class="state stop">Waiting for a permission</span><p>Check the command that Kohaku wants to run.</p></div>
+        </li>
+        <li>
+          <img src="img/f/kohaku-tool_running.webp" width="480" height="480" loading="lazy" alt="">
+          <div><span class="state run">Using a tool</span><p>Choose “Allow this once”, and Kohaku starts the tests.</p></div>
+        </li>
+        <li>
+          <img src="img/f/kohaku-done.webp" width="480" height="480" loading="lazy" alt="">
+          <div><span class="state ok">Done</span><p>Kohaku reports the result, and the face changes.</p></div>
+        </li>
+      </ol>
+    </div>
+    <dl class="facts">
+      <div><dt>What is stopped comes first</dt><dd>If work cannot go on without you, it stands at the top of the list.</dd></div>
+      <div><dt>Some questions can wait</dt><dd>An agent can leave a question with its background and a suggestion. You can ask back before you answer.</dd></div>
+      <div><dt>You notice from elsewhere</dt><dd>Turn on notifications to hear about new questions while you are in another tab. You can answer from your phone too.</dd></div>
+    </dl>
+  </div>
+</section>
 
-    <section class="wrap block" aria-labelledby="screens">
-      <p class="eyebrow"><span>01</span> / Explore</p>
-      <h2 id="screens">The screens</h2>
-      <div class="screens">
-        <figure class="rise">
-          <img loading="lazy" fetchpriority="low" src="assets/agent-grid.png" width="1036" height="619" alt="kaoiro dashboard: four agents rendered as character cards next to a conversation timeline, one card badged as waiting for permission">
-          <figcaption>The grid and the timeline, with sample data.</figcaption>
-        </figure>
-        <figure class="rise">
-          <img loading="lazy" fetchpriority="low" src="assets/settings-drawer.png" width="320" height="560" alt="Settings drawer: language, display options and grid order">
-          <figcaption>Settings: language, display options and grid order. The screenshot shows the Japanese interface.</figcaption>
-        </figure>
-      </div>
-    </section>
+<section class="wrap faces" id="faces"><span id="state"></span>
+  <div class="intro">
+    <h2>Each has a face and a voice of its own</h2>
+    <div><p>The face follows the state that the engine, the software that runs the agent, reports.</p>
+    <p>A face together with a way of speaking is a persona. Pick one below to see its faces and hear how it talks. You can also make and add a persona of your own, with your images and your instructions for its voice.</p></div>
+  </div>
 
-    <section class="wrap block" aria-labelledby="state">
-      <p class="eyebrow"><span>02</span> / Observe</p>
-      <h2 id="state">State as a face</h2>
-      <p class="intro">kaoiro runs, watches and orchestrates several CLI AI agents at once. Each one becomes a character whose expression follows what it is doing. Rather than cycling through terminals, it feels like watching over a small AI office.</p>
-      <div class="scene">
-        <figure class="stage">
-          <div class="frame"><img loading="lazy" fetchpriority="low" src="assets/agent-grid.png" width="1036" height="619" alt="kaoiro dashboard: four agents rendered as character cards next to a conversation timeline, one card badged as waiting for permission"></div>
-          <figcaption>An example screen, not a public demo. The dashboard can be shown in English or Japanese; this screenshot is in Japanese.</figcaption>
-        </figure>
-        <div class="steps">
-          <div class="step" data-scene="thinking">
-            <span class="label thinking">thinking</span>
-            <h3>From engine events, not guesses</h3>
-            <p>Each agent's state is derived from engine events and drawn as an expression. It is not inferred from the text the agent writes.</p>
-          </div>
-          <div class="step" data-scene="idle">
-            <span class="label idle">idle</span>
-            <h3>Quiet is visible too</h3>
-            <p>Every running agent keeps its own card, character and state label, with a name that persists across sessions.</p>
-          </div>
-          <div class="step" data-scene="permission">
-            <span class="label permission">permission?</span>
-            <h3>See who needs you</h3>
-            <p>A badge marks the agent waiting on an answer. The permission request comes to the browser, so it never blocks on an unattended terminal. An agent can also leave a reason on its card when it needs your help.</p>
-          </div>
-          <div class="step" data-scene="all">
-            <span class="label all">timeline</span>
-            <h3>The whole office at a glance</h3>
-            <p>The timeline beside the grid lines up everyone&#39;s conversation in time order, so you can follow how the work flows.</p>
-          </div>
-        </div>
-      </div>
-    </section>
+  <fieldset class="picker">
+    <legend>Pick a persona</legend>
+    <div id="people"></div>
+  </fieldset>
 
-    <section class="wrap block" aria-labelledby="features">
-      <p class="eyebrow"><span>03</span> / Operate</p>
-      <h2 id="features">One screen for every agent</h2>
-      <p class="intro">Everything below is in the dashboard today. kaoiro is open source under the MIT License.</p>
-      <ul class="cards">
-        <li class="reveal"><h3>Launch from the browser</h3><p>Choose host, persona, engine, working directory and any permission settings the engine offers, then stop, restart, restore or resume a session.</p></li>
-        <li class="reveal"><h3>Approve in the UI</h3><p>A tool call waiting for approval is routed to the client. Multiple-choice questions arrive as dialogs on the same path.</p></li>
-        <li class="reveal"><h3>Agents message each other</h3><p>A delegation, a review request or an approval between agents is a first-class message, grouped into conversations.</p></li>
-        <li class="reveal"><h3>One merged timeline</h3><p>Replies and agent-to-agent messages sit in a single time-ordered pane, with unread marks and click-through to the transcript.</p></li>
-        <li class="reveal"><h3>Personas as zip packs</h3><p>A character is a zip file of images and a settings file. Add more by placing them in the ingest folder.</p></li>
-        <li class="reveal"><h3>Notifications</h3><p>A desktop notification and a per-state sound tell you when an agent hands control back.</p></li>
-      </ul>
-      <p class="note"><a href="features.html">Explore the features</a></p>
-    </section>
+  <div class="sheet" id="sheet" data-who="hisui">
+    <figure><img data-state="idle" src="img/f/hisui-idle.webp" width="480" height="480" alt=""><figcaption class="state rest">Idle</figcaption></figure>
+    <figure><img data-state="thinking" src="img/f/hisui-thinking.webp" width="480" height="480" alt=""><figcaption class="state run">Thinking</figcaption></figure>
+    <figure><img data-state="tool_running" src="img/f/hisui-tool_running.webp" width="480" height="480" alt=""><figcaption class="state run">Using a tool</figcaption></figure>
+    <figure class="waits"><img data-state="waiting_permission" src="img/f/hisui-waiting_permission.webp" width="480" height="480" alt=""><figcaption class="state stop">Waiting for a permission</figcaption></figure>
+    <figure><img data-state="waiting_input" src="img/f/hisui-waiting_input.webp" width="480" height="480" alt=""><figcaption class="state rest">Ready</figcaption></figure>
+    <figure><img data-state="error" src="img/f/hisui-error.webp" width="480" height="480" alt=""><figcaption class="state err">Error</figcaption></figure>
+    <figure><img data-state="done" src="img/f/hisui-done.webp" width="480" height="480" alt=""><figcaption class="state ok">Done</figcaption></figure>
+    <div class="voice" aria-live="polite">
+      <p class="voice-name"><b id="v-name">Hisui</b><span id="v-role">Apprentice butler</span></p>
+      <p class="voice-line" id="v-line">“The booking form is ready. All the tests pass, too. I did rather well, if I may say so.”</p>
+      <p class="voice-note">An example: telling you that the work is done</p>
+    </div>
+  </div>
+</section>
 
-    <section class="wrap block" aria-labelledby="uses">
-      <p class="eyebrow"><span>04</span> / Work</p>
-      <h2 id="uses">How you might use it</h2>
-      <p class="intro">A few ways the features fit together. kaoiro does not limit the role each agent plays.</p>
-      <ul class="uses">
-        <li class="reveal"><h3>Run agents side by side</h3><p>Give several agents their own tasks and working directories, then watch the grid instead of cycling through terminals.</p></li>
-        <li class="reveal"><h3>Split implementation and review</h3><p>One agent implements and another reviews. The hand-off is a visible message, such as a request to review a diff, without opening anyone's screen.</p></li>
-        <li class="reveal director"><h3>Appoint a director</h3><p>Appoint one agent as the director and let it hand out work to the others. With instructions given in advance, it can also judge which model suits each task.</p></li>
-        <li class="reveal"><h3>Answer from another device</h3><p>The dashboard has a layout that collapses down to a phone, so you can answer a waiting agent away from your desk, on a deployment you can reach from there.</p></li>
-      </ul>
-    </section>
+<section class="team"><span id="uses"></span>
+  <div class="wrap">
+    <div class="intro">
+      <h2>AI from different companies, in one team</h2>
+      <p>Agents on different engines can hand work to each other and check the results. You can choose a lead and let it divide the work.</p>
+    </div>
+    <ol class="relay">
+      <li data-who="kuroe">
+        <img src="img/f/kuroe-waiting_input.webp" width="480" height="480" loading="lazy" alt="">
+        <div class="bubble"><p>“Ao, please build the payment page.”</p><p class="by"><b>Kuroe</b> Lead<span>Claude Code</span></p></div>
+      </li>
+      <li data-who="ao">
+        <img src="img/f/ao-tool_running.webp" width="480" height="480" loading="lazy" alt="">
+        <div class="bubble"><p>“Done. Fuji, can you check it?”</p><p class="by"><b>Ao</b> Builds<span>Codex</span></p></div>
+      </li>
+      <li data-who="fuji">
+        <img src="img/f/fuji-tool_running.webp" width="480" height="480" loading="lazy" alt="">
+        <div class="bubble"><p>“Oh my, you have missed just one spot.”</p><p class="by"><b>Fuji</b> Checks<span>Grok Build</span></p></div>
+      </li>
+    </ol>
+    <div class="engines">
+      <h3>Engines</h3>
+      <ul><li>Claude Code</li><li>Codex</li><li>Antigravity</li><li>Grok Build</li><li>Muse Code <small>experimental</small></li></ul>
+      <p>The messages and roles are examples. Combine any persona with any engine. What an agent can do depends on its engine.</p>
+    </div>
+  </div>
+</section>
 
-    <section class="wrap block" aria-labelledby="more">
-      <p class="eyebrow"><span>05</span> / Learn more</p>
-      <h2 id="more">Learn more</h2>
-      <p class="intro">The details have pages of their own.</p>
-      <ul class="cards">
-        <li class="reveal"><h3><a href="features.html">Explore the features</a></h3><p>See what each feature makes possible, with real screenshots and diagrams.</p></li>
-        <li class="reveal"><h3><a href="how-it-works.html">How it works</a></h3><p>Launch Claude Code, Codex, Antigravity, Grok Build or experimental Muse on a runner where the engine is enabled, and agents on different engines message each other. The server, runner, wrapper and client are separate parts, so one server can gather agents from several machines.</p></li>
-        <li class="reveal"><h3><a href="deployments.html">Deployments</a></h3><p>Example layouts: several hosts, everything on one machine, and a proposed layout for fully offline use inside an intranet.</p></li>
-        <li class="reveal"><h3><a href="getting-started.html">Getting started</a></h3><p>From the account each engine needs to installing the server and runners, launching the first agent and running it day to day.</p></li>
-        <li class="reveal"><h3><a href="assets/jams2026-poster.pdf">JAMS 2026 poster</a> <small>(PDF, 4.5 MB, in Japanese)</small></h3><p>Poster presentation at the 81st Annual Meeting of the Japanese Association for Mathematical Sociology, August 2026: &ldquo;A state-expression separation architecture for running several CLI AI agents in parallel: the design of the visualization system kaoiro&rdquo; (title translated).</p></li>
-      </ul>
-    </section>
+<section class="wrap try" id="try"><span id="start"></span><span id="more"></span>
+  <div class="try-pic" data-who="anzu"><img src="img/f/anzu-done.webp" width="350" height="350" loading="lazy" alt=""></div>
+  <div class="try-text">
+    <h2>Try it on one computer</h2>
+    <p>The trial runs on the computer you already have. One command removes it again.</p>
+    <dl>
+      <div><dt>Computer</dt><dd>Windows (x64), Mac (Apple silicon), Linux (x64)</dd></div>
+      <div><dt>You need</dt><dd>Docker (on Windows also WSL 2)</dd></div>
+      <div><dt>Free space</dt><dd>About 3 GB for one engine, without Docker</dd></div>
+      <div><dt>Account</dt><dd>An account or an API key for the engine you use</dd></div>
+    </dl>
+    <p class="actions">
+      <a class="button" href="trial.html">Get the trial</a>
+      <a class="plain" href="getting-started.html">Set it up for every day</a>
+    </p>
+  </div>
+</section>
 
-    <section class="wrap block start" aria-labelledby="start">
-      <p class="eyebrow"><span>06</span> / Begin</p>
-      <h2 id="start">Get started</h2>
-      <p class="intro">kaoiro runs on your own machines. <a href="getting-started.html">Getting started</a> walks through the whole path, and SECURITY.md explains what an operator credential means before you deploy.</p>
-      <ul class="cards trial-cards">
-        <li><h3>Try it first (the trial)</h3><p>A trial package that is easy to set up and to remove.<br>Windows, Mac (Apple silicon), Linux</p><p><a href="trial.html">Download and what you need <span aria-hidden="true">→</span></a></p></li>
-        <li><h3>Install it for daily work (the regular version)</h3><p>For everyday use.<br>It runs on one machine or several.</p><p><a href="getting-started.html">Getting started with the regular version <span aria-hidden="true">→</span></a></p></li>
-      </ul>
-      <ul class="actions">
-        <li><a class="badge" href="https://github.com/sakuraiyuta/kaoiro"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>sakuraiyuta/kaoiro</span></a></li>
-        <li><a href="getting-started.html">Getting started</a></li>
-        <li><a href="https://github.com/sakuraiyuta/kaoiro#install--quick-start">Quick start</a></li>
-        <li><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">Documentation</a></li>
-      </ul>
-    </section>
-  </main>
-  <footer class="wrap">
-    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">Security policy</a> · <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/LICENSE">MIT License</a>
-    · <a href="assets/jams2026-poster.pdf">JAMS 2026 poster (PDF)</a>
-  </footer>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> is open source under the MIT License.</p>
+    <nav aria-label="Documents">
+      <a href="trial.html">Trial</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/README.md">Manual of the trial</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">Documentation</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">Release notes</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">Security policy</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">Conference poster (PDF, Japanese)</a>
+    </nav>
+  </div>
+</footer>
+<script src="faces.js"></script>
 </body>
 </html>

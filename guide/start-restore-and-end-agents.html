@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start, restore and end agents | kaoiro://agents guide</title>
+<meta name="description" content="Start an agent, bring back one that is not connected, end it or delete it.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="Start, restore and end agents | kaoiro://agents guide">
+<meta property="og:description" content="Start an agent, bring back one that is not connected, end it or delete it.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/guide/start-restore-and-end-agents.html">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-en.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/guide/start-restore-and-end-agents.html">
+<link rel="alternate" hreflang="ja" href="https://sakuraiyuta.github.io/kaoiro/ja/guide/start-restore-and-end-agents.html">
+<link rel="icon" href="../img/icon.svg">
+<link rel="stylesheet" href="../style.css">
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="top">
+  <a class="mark" href="../index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="../img/logo-dark.svg"><img class="lockup" src="../img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="../img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="Site">
+      <a href="../features.html">Features</a>
+      <a href="../guide/index.html" aria-current="page">Guide</a>
+      <a href="../getting-started.html">Getting started</a>
+      <a href="../how-it-works.html">How it works</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../ja/guide/start-restore-and-end-agents.html" lang="ja" hreflang="ja">日本語</a>
+  </nav>
+  <a class="button small" href="../index.html#try">Try it</a>
+  <details class="menu">
+    <summary>Menu</summary>
+    <nav aria-label="Site">
+      <a href="../features.html">Features</a>
+      <a href="../guide/index.html" aria-current="page">Guide</a>
+      <a href="../getting-started.html">Getting started</a>
+      <a href="../how-it-works.html">How it works</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../ja/guide/start-restore-and-end-agents.html" lang="ja" hreflang="ja">日本語</a>
+    </nav>
+  </details>
+</header>
+
+<div class="wrap doc">
+  <nav class="side" aria-label="All guides"><p><a href="index.html">All guides</a></p><ol><li><a href="get-started.html">Log in</a></li><li><a href="answer-a-question.html">Read a desk and answer a question</a></li><li><a href="decide-what-a-tool-may-do.html">Decide what a tool may do</a></li><li><a href="talk-to-an-agent.html">Talk to an agent</a></li><li><a href="follow-the-work.html">Follow the work</a></li><li><a href="be-told-when-something-waits.html">Be told when something waits</a></li><li><a href="set-up-a-team.html">Set up a team</a></li><li><a href="start-restore-and-end-agents.html" aria-current="page">Start, restore and end agents</a></li><li><a href="change-how-an-agent-works.html">Change how an agent works</a></li><li><a href="start-again-or-clean-up.html">Start again or clean up</a></li><li><a href="when-something-goes-wrong.html">When something does not go as expected</a></li><li><a href="phone-keyboard-language-and-colours.html">Phone, keyboard, language and colours</a></li></ol></nav>
+  <details class="side-menu"><summary>All guides</summary><ol><li><a href="get-started.html">Log in</a></li><li><a href="answer-a-question.html">Read a desk and answer a question</a></li><li><a href="decide-what-a-tool-may-do.html">Decide what a tool may do</a></li><li><a href="talk-to-an-agent.html">Talk to an agent</a></li><li><a href="follow-the-work.html">Follow the work</a></li><li><a href="be-told-when-something-waits.html">Be told when something waits</a></li><li><a href="set-up-a-team.html">Set up a team</a></li><li><a href="start-restore-and-end-agents.html" aria-current="page">Start, restore and end agents</a></li><li><a href="change-how-an-agent-works.html">Change how an agent works</a></li><li><a href="start-again-or-clean-up.html">Start again or clean up</a></li><li><a href="when-something-goes-wrong.html">When something does not go as expected</a></li><li><a href="phone-keyboard-language-and-colours.html">Phone, keyboard, language and colours</a></li></ol></details>
+  <main id="main" class="text">
+<h1 id="start-restore-and-end-agents" class="g">Start, restore and end agents</h1>
+<p>An agent runs on a <b>host</b>, a computer that is connected to the server. This page is for an <b>operator</b>. Without a connected host you cannot start one: ask the person who runs the server.</p>
+<p><b>In short:</b> at a desk, select <b>Start an agent</b>, choose a persona, a directory and an engine, check what it may do and select <b>Start</b>.</p>
+<figure class="shot"><img src="../img/guide/site-start-en.webp" width="1536" height="1230" loading="lazy" alt="The window Start an agent: persona, name, directory, engine, a new or an older session, model, the mode that says what it may do, first message and desk"></figure>
+<h2 id="start-an-agent">Start an agent</h2>
+<p>In a wide window, <b>Start an agent</b> is the empty seat after the last one. In a narrow window it is under <b>Actions and order</b>, or under <b>Start, lead and reset</b> in the waiting room.</p>
+<ol><li>Choose what the window asks for, such as <b>Persona</b>, <b>Directory</b> and <b>Engine</b>. A name and a first message are optional. Without a first message the agent waits for you. When shown, <b>Effort</b> starts at the value saved for the chosen persona. If there is no saved value or the model does not offer it, the first choice is <b>Default of the engine</b>.</li><li>Read <b>What it may do</b>. The window warns when the agent may be able to do everything on the host.</li><li>Select <b>Start</b>. While it cannot be pressed, a line above it names the first thing to settle, such as "Still to choose: Engine". The page then says what is known: that the host was asked, that the agent connected, or why it was not started. If it says that there was no clear answer, look at the desk before you try again.</li></ol>
+<h2 id="restore-an-agent">Restore an agent</h2>
+<p>To bring back an agent that is not connected, select <b>Restore</b> under its name plate, or next to its name where it is listed by name only. The host has to be connected. It is asked to continue the last saved session, or to start a new one if none was saved. With two or more such agents, <b>Restore offline agents</b> asks for them together, after one confirmation in which you can leave some out. It is at a desk and on the list of desks, there under <b>Actions and order</b> in a narrow window.</p>
+<figure class="shot"><img src="../img/guide/site-offline-en.webp" width="1920" height="609" loading="lazy" alt="A desk where two agents are not connected, each with the buttons Restore and Delete under its name plate"></figure>
+<h2 id="continue-an-older-session">Continue an older session</h2>
+<p>With an engine that supports it, you can start a new agent from a saved session. Choose the directory and the engine, then <b>Continue an older session</b>. Choose a session and select <b>Start</b>.</p>
+<figure class="shot tall"><img src="../img/guide/site-older-en.webp" width="1536" height="1599" loading="lazy" alt="The window Start an agent with Continue an older session chosen: the sessions that the host reported, each with its summary and time"></figure>
+<p>For an existing agent, open <b>Settings</b>, select <b>Continue an older session</b>, choose a session and select <b>Continue this session</b>. If the agent is connected, confirm the switch: it interrupts work under way, can lose unsaved content and ends approvals for the session. The conversation then shows the selected session and keeps your unsent message.</p>
+<h2 id="restart-an-agent">Restart an agent</h2>
+<p>To start an agent anew and try to continue the same conversation, open its conversation, select <b>Settings</b>, then <b>Restart the agent</b> and confirm. Work under way and instructions that wait are lost, and approvals for the session end. The session goes on if the host can continue it. The model and the effort can go back to the values the agent was started with.</p>
+<p>The page then says what it sees: the agent disconnects and connects again. If that does not happen within a minute, the page says so. If the agent stays away, use <b>Restore</b>. Until then <b>Restore</b> waits, because the new process may just be starting.</p>
+<h2 id="end-an-agent">End an agent</h2>
+<p>Open the conversation of the agent, select <b>Settings</b>, then <b>End the agent</b> and confirm. That asks the host to end the process and does not force it. When the agent ends, work under way is broken off. The last saved session can be restored, but what was said last may be missing. To stop only the current work, use <a href="talk-to-an-agent.html#stop-its-work">Stop the current work</a>.</p>
+<h2 id="delete-an-agent">Delete an agent</h2>
+<p>Only an agent that is not connected can be deleted, with <b>Delete</b> under its name plate or next to its name, in its conversation or in <b>Settings</b>. It <b>cannot be undone</b>:</p>
+<ul><li>Gone: its entry, its conversation here, what is needed to restore it, and its right to connect.</li><li>What stays: what it said to others, in their conversations; the record of its starts and sessions on the server; its files and what its engine kept on the host.</li><li>A process that still runs on the host goes on and cannot connect any more.</li></ul>
+<p class="more">Next: <a href="change-how-an-agent-works.html">Change how an agent works</a></p>
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> is open source under the MIT License.</p>
+    <nav aria-label="Documents">
+      <a href="../trial.html">Trial</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/README.md">Manual of the trial</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">Documentation</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">Release notes</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">Security policy</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">Conference poster (PDF, Japanese)</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

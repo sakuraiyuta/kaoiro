@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>思ったとおりに動かない時 | kaoiro://agents の使い方</title>
+<meta name="description" content="接続が切れた、結果が分からない、エラー、権限の設定で止まった時。">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="思ったとおりに動かない時 | kaoiro://agents の使い方">
+<meta property="og:description" content="接続が切れた、結果が分からない、エラー、権限の設定で止まった時。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/ja/guide/when-something-goes-wrong.html">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-ja.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/ja/guide/when-something-goes-wrong.html">
+<link rel="alternate" hreflang="en" href="https://sakuraiyuta.github.io/kaoiro/guide/when-something-goes-wrong.html">
+<link rel="icon" href="../../img/icon.svg">
+<link rel="stylesheet" href="../../style.css">
+
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+
+<header class="top">
+  <a class="mark" href="../index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="../../img/logo-dark.svg"><img class="lockup" src="../../img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="../../img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/when-something-goes-wrong.html" lang="en" hreflang="en">English</a>
+  </nav>
+  <a class="button small" href="../index.html#try">1 台で試す</a>
+  <details class="menu">
+    <summary>メニュー</summary>
+    <nav aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/when-something-goes-wrong.html" lang="en" hreflang="en">English</a>
+    </nav>
+  </details>
+</header>
+
+<div class="wrap doc">
+  <nav class="side" aria-label="使い方の目次"><p><a href="index.html">使い方の目次</a></p><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html" aria-current="page">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></nav>
+  <details class="side-menu"><summary>使い方の目次</summary><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html" aria-current="page">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></details>
+  <main id="main" class="text">
+<h1 id="思ったとおりに動かない時" class="g">思ったとおりに動かない時</h1>
+<p>このページは<b>オペレーター</b>向けです。多くの場合、クライアントに次にすることが出ます。</p>
+<p><b>手順の要点:</b> クライアントに出た内容を読み、もう一度操作する前に状態を確かめます。エージェントや机への変更を依頼して応答がなかった場合、再接続しても自動では送り直しません。</p>
+<h2 id="接続が切れた">接続が切れた</h2>
+<p>上の帯に<b>切断されています。まもなく再接続します</b>と、表示している内容の時刻が出ます。表示は古いことがあり、何も送れません。<b>今すぐ再接続</b>で、すぐにもう一度接続を試します。書いた文章は残ります。</p>
+<figure class="shot"><img src="../../img/guide/site-lost-ja.webp" width="1920" height="101" loading="lazy" alt="接続が切れた時の上の帯。表示している内容の時刻と、今すぐ再接続のボタンがあります"></figure>
+<h2 id="応答がなかった">応答がなかった</h2>
+<p>応答がなくても、依頼が届いていることがあります。お知らせや、入力欄の下の行がそう伝えます。もう一度送る前に、会話やエージェントの状態を確認してください。お知らせは、閉じるまで残ります。</p>
+<h2 id="ターンがエラーで終了した">ターンがエラーで終了した</h2>
+<p><b>対応待ち</b>の行に<b>エラーで終了</b>と出ます。使用量の上限に達したなど、詳細があれば一緒に出ます。そのエージェントの会話を開いたタブやウィンドウを選ぶか、エージェントが後のターンを終えると、消えます。</p>
+<p>もう一度頼む時は、会話を開き、エラーの下に<b>直前の指示を入力欄に戻す</b>があれば押します。エラーの直前に送った指示の文だけが戻り、ファイルは戻りません。頼みたい指示かどうかを確かめてから、<b>送信</b>を押してください。このボタンは、入力欄が空の時に使えます。</p>
+<h2 id="権限設定を再適用する">権限設定を再適用する</h2>
+<p>権限の設定を確認できない、または適用できないために、エージェントが止まることがあります。<b>対応待ち</b>に、権限設定を再適用するまで先に進めないと出ます。</p>
+<ol><li><b>権限設定を開く</b>を押します。</li><li>表示された値と警告を読み、求められた確認を済ませてから、<b>同じ権限設定を再適用</b>を押します。このボタンがなければ、選べる値を選んで<b>反映</b>を押します。どちらもできなければ、画面の案内に従ってください。</li><li>取り消された指示は、必要ならもう一度送ります。</li></ol>
+<figure class="shot tall"><img src="../../img/guide/site-recovery-ja.webp" width="1536" height="1923" loading="lazy" alt="止まっているエージェントの設定。再適用する値と、同じ権限設定を再適用するボタン"></figure>
+<p class="more">次の手順: <a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></p>
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> は MIT License のオープンソースです。</p>
+    <nav aria-label="資料">
+      <a href="../trial.html">お試し版</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/README.md">お試し版のマニュアル</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">ドキュメント (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">セキュリティ方針 (英語)</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">学会発表のポスター (PDF)</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

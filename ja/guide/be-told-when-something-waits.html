@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>対応待ちを通知で受け取る | kaoiro://agents の使い方</title>
+<meta name="description" content="ブラウザの通知をオンにして、知らせる項目を選ぶ。タブをすべて閉じている間の通知も使う。">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="対応待ちを通知で受け取る | kaoiro://agents の使い方">
+<meta property="og:description" content="ブラウザの通知をオンにして、知らせる項目を選ぶ。タブをすべて閉じている間の通知も使う。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/ja/guide/be-told-when-something-waits.html">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-ja.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/ja/guide/be-told-when-something-waits.html">
+<link rel="alternate" hreflang="en" href="https://sakuraiyuta.github.io/kaoiro/guide/be-told-when-something-waits.html">
+<link rel="icon" href="../../img/icon.svg">
+<link rel="stylesheet" href="../../style.css">
+
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+
+<header class="top">
+  <a class="mark" href="../index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="../../img/logo-dark.svg"><img class="lockup" src="../../img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="../../img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/be-told-when-something-waits.html" lang="en" hreflang="en">English</a>
+  </nav>
+  <a class="button small" href="../index.html#try">1 台で試す</a>
+  <details class="menu">
+    <summary>メニュー</summary>
+    <nav aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/be-told-when-something-waits.html" lang="en" hreflang="en">English</a>
+    </nav>
+  </details>
+</header>
+
+<div class="wrap doc">
+  <nav class="side" aria-label="使い方の目次"><p><a href="index.html">使い方の目次</a></p><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html" aria-current="page">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></nav>
+  <details class="side-menu"><summary>使い方の目次</summary><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html" aria-current="page">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></details>
+  <main id="main" class="text">
+<h1 id="対応待ちを通知で受け取る" class="g">対応待ちを通知で受け取る</h1>
+<p>対応を待っている件数は、上の帯と、ページのタイトルに出ます。このページは<b>オペレーター</b>向けです。</p>
+<p><b>手順の要点:</b> 上の帯の<b>メニュー</b>を開きます。通知を使える場合は、<b>通知: オフ</b>を押してオンにします。https でないため通知が使えないと出たら、<b>通知項目</b>で<b>通知音</b>をオンにできます。タブをすべて閉じている間も通知を受け取るには、同じメニューの<b>タブを閉じた後の通知</b>を使います。</p>
+<h2 id="クライアントのページを開いている間">クライアントのページを開いている間</h2>
+<p>「このアドレスは https でないため、通知は使えません」と出たら、音だけを鳴らせます。<b>メニュー</b>から<b>通知項目</b>を開きます。<b>通知</b>の列は使えず、<b>通知音</b>は最初はオフです。オンにすると試しに音が鳴り、<b>音</b>の列で項目を選べます。読み込み直したら、そのページで一度操作してください。ほかの画面を見ている間に、開いたタブごとに音が鳴ります。</p>
+<p>通知を使うには、通知に対応したブラウザで、<code>https://</code> で始まるアドレスを開いてください。配信しているパソコンでは、<code>http://localhost</code> や <code>http://127.0.0.1</code> でも使えます。</p>
+<ol><li><b>メニュー</b>を開き、<b>通知: オフ</b>を押します。ブラウザに聞かれたら許可します。</li><li>ボタンが<b>通知: オン</b>になります。ブラウザがこのサイトの通知をブロックしていると、その旨が出ます。ブラウザの設定で直してください。</li><li>何を知らせるかは、同じメニューの<b>通知項目</b>で選びます。</li></ol>
+<p>通知が届くのは、クライアントの画面を見ていない間 (別のタブやアプリを使っている間) です。通知に出るのは、エージェントの名前と内容の種類か、終わったターンの件数です。質問の文面は出ません。</p>
+<p>通知と一緒に、短い音が鳴ります。エージェントが許可や質問の答えを待って止まっている時は、ほかと違う音です。ページを読み込んだ後は、何か操作するまで音が鳴らないことがあります。</p>
+<p>ページは開いたままにしてください。スマートフォンでは、裏に回ったページが止められることがあり、再び動くまで通知されません。</p>
+<h2 id="知らせる項目を選ぶ">知らせる項目を選ぶ</h2>
+<p>次の画面と表は、通知を使える場合の例です。</p>
+<figure class="shot"><img src="../../img/guide/site-notify-items-ja.webp" width="1536" height="807" loading="lazy" alt="「この画面の通知項目」の窓。通知音の切り替えと、7 つの項目ごとに通知と音を選ぶ表"></figure>
+<div class="table"><table><thead><tr><th scope="col">項目</th><th scope="col">知らせる内容</th><th scope="col">最初の通知と音</th></tr></thead><tbody><tr><td><b>許可の依頼</b></td><td>エージェントが、この画面で答えられる許可を求めている</td><td>オン</td></tr><tr><td><b>質問 (その場で回答)</b></td><td>エージェントが、あなたの回答を待っている</td><td>オン</td></tr><tr><td><b>後で答える質問</b></td><td>エージェントが、回答を待たずに質問を残した</td><td>オン</td></tr><tr><td><b>対応依頼</b></td><td>エージェントが、対応を頼む印を付けた</td><td>オン</td></tr><tr><td><b>エラーで終了</b></td><td>エージェントのターンが、エラーで終わった</td><td>オン</td></tr><tr><td><b>ターン終了 (自分の依頼)</b></td><td>エージェントがターンを終えて、入力を待っている</td><td>オン</td></tr><tr><td><b>ターン終了 (エージェント間)</b></td><td>同じく終えて待っている。エージェント間のメッセージだけで始まったターンの場合</td><td>オフ</td></tr></tbody></table></div>
+<ul><li>通知を使える場合は、<b>通知</b>のチェックを外すと、その項目は届きません。<b>音</b>だけを外すと、音なしで届きます。</li><li>表の上の<b>通知音: オン</b>を押すと、音をすべてオフにできます。</li><li><b>対応依頼</b>の行で選べるのは、エージェントが付けた対応依頼の印だけです。許可の依頼と質問は、それぞれの行で選びます。</li><li>窓に「通知はオフです」と出たら、<b>メニュー</b>で通知をオンにしてください。項目は、オンにする前でも選べます。</li><li><a href="#タブをすべて閉じている間">タブを閉じた後の通知</a>は別設定です。</li></ul>
+<h3 id="ターンが終わった時の通知">ターンが終わった時の通知</h3>
+<ul><li>エージェントが作業を終えて入力待ちになると、少し後に届きます。その時に画面を見ている場合や、続けて次の仕事に入った場合は、届きません。</li><li>近い時刻に終わったターンは、件数だけの 1 つの通知にまとまります。後の終わりの知らせが、前の物を置き換えることがあります。</li><li>ページを長く裏に置いている間に次々とターンが終わると、1〜2 分遅れて、まとめて届くことがあります。</li><li>その通知が届く前に、画面を見ていないままエージェント間のやり取りが続くと、後のターンが終わってから届きます。ターンが長いと、通知も遅れます。そのターンが終わった時に画面を見ている場合や、途中で接続が切れた場合は、届きません。</li></ul>
+<h2 id="タブをすべて閉じている間">タブをすべて閉じている間</h2>
+<p>プッシュ通知を使えるようにしたサーバーが必要です。サーバーの管理者に確認してください。<a href="get-started.html#別のアドレスで開く版にログインする">別のアドレスで開く版</a>では、<code>v2026.12.28.1</code> 以降のサーバーが必要で、ログインの時に<b>このブラウザでログインしたままにする</b>も選びます。</p>
+<figure class="shot tall"><img src="../../img/guide/site-notify-ja.webp" width="1536" height="1566" loading="lazy" alt="「タブを閉じた後の通知」の窓。注意、切り替えのボタン、ターン終了も知らせる選択と、対象のエージェント"></figure>
+<ol><li><b>メニュー</b>を開き、<b>タブを閉じた後の通知</b>を押します。</li><li>開いた窓の<b>通知: オフ</b>を押してオンにします。ブラウザに聞かれたら許可します。</li></ol>
+<p>届くことがあるのは、次のものです。</p>
+<ul><li>許可の依頼と、その場で答える質問</li><li><b>ターン終了も知らせる</b>にチェックしている間は、エージェントがターンを終えて指示を待っていること。<b>ターン終了を知らせるエージェント</b>の一覧でチェックを外すと、そのエージェントの分は届きません。</li></ul>
+<p>対応依頼の印、後で答える質問、エラーは、この方法では届きません。いくつかの通知がまとまって届くことや、届かないこともあります。</p>
+<h2 id="使う前に知っておくこと">使う前に知っておくこと</h2>
+<ul><li>クライアントを開き直さないと、約 3 日でエージェント名の入った通知が止まります。その後も、名前のない通知は届くことがあります。</li><li>ロック画面にエージェントの名前が出ることがあります。自分専用の端末で使ってください。</li><li>従来のダッシュボードで通知をオンにしていても、この画面を開いている間の通知は、ここで別にオンにします。両方を使う時や、タブを閉じた後の通知もオンにした時は、同じ内容が二重に届くことがあります。</li><li><b>ログアウト</b> (別のアドレスで開く版では<b>このブラウザに保存したログインを終了</b>) で、通知の停止も依頼します。停止を確認できないと出たら、端末をほかの人に渡す前に、ブラウザの設定でこのサイトのデータを消去してください。</li></ul>
+<p class="more">次の手順: <a href="set-up-a-team.html">チームを組む</a></p>
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> は MIT License のオープンソースです。</p>
+    <nav aria-label="資料">
+      <a href="../trial.html">お試し版</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/README.md">お試し版のマニュアル</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">ドキュメント (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">セキュリティ方針 (英語)</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">学会発表のポスター (PDF)</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>やり直す・片付ける | kaoiro://agents の使い方</title>
+<meta name="description" content="机やすべての机をリセットする、机を削除する、エージェント同士の会話を閉じる。">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="やり直す・片付ける | kaoiro://agents の使い方">
+<meta property="og:description" content="机やすべての机をリセットする、机を削除する、エージェント同士の会話を閉じる。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/ja/guide/start-again-or-clean-up.html">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-ja.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/ja/guide/start-again-or-clean-up.html">
+<link rel="alternate" hreflang="en" href="https://sakuraiyuta.github.io/kaoiro/guide/start-again-or-clean-up.html">
+<link rel="icon" href="../../img/icon.svg">
+<link rel="stylesheet" href="../../style.css">
+
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+
+<header class="top">
+  <a class="mark" href="../index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="../../img/logo-dark.svg"><img class="lockup" src="../../img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="../../img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/start-again-or-clean-up.html" lang="en" hreflang="en">English</a>
+  </nav>
+  <a class="button small" href="../index.html#try">1 台で試す</a>
+  <details class="menu">
+    <summary>メニュー</summary>
+    <nav aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/start-again-or-clean-up.html" lang="en" hreflang="en">English</a>
+    </nav>
+  </details>
+</header>
+
+<div class="wrap doc">
+  <nav class="side" aria-label="使い方の目次"><p><a href="index.html">使い方の目次</a></p><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html" aria-current="page">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></nav>
+  <details class="side-menu"><summary>使い方の目次</summary><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html" aria-current="page">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></details>
+  <main id="main" class="text">
+<h1 id="やり直す片付ける" class="g">やり直す・片付ける</h1>
+<p>このページは<b>オペレーター</b>向けです。ここで行う操作は、どれも取り消せません。</p>
+<p><b>手順の要点:</b> 新しいセッションを始めるには、<b>この机をリセット</b>か<b>すべての机をリセット</b>を使います。机をなくすには<b>机を削除</b>、会話を 1 つずつ閉じるには<b>エージェント同士の会話</b>です。</p>
+<figure class="shot tall"><img src="../../img/guide/site-reset-ja.webp" width="780" height="1227" loading="lazy" alt="「Booking site をリセット」の画面。閉じる会話の件数、チェックの付いた接続中のエージェントの行、リセットで起きること、キャンセルとリセット"></figure>
+<h2 id="机をリセットする">机をリセットする</h2>
+<p><b>この机をリセット</b>は、机の下端にあります。幅の狭い画面では、<b>操作と並び順</b>の中です。ロビーには、<b>ロビーをリセット</b>があります。案件を閉じる時に<b>続けて、この机をリセットする</b>を選ぶと、閉じた後にリセットの画面が開きます。</p>
+<ol><li>画面に閉じる会話の件数が出ます。この机のエージェント同士だけの会話です。接続中のエージェントが並び、全員にチェックが付いています。セッションを残すエージェントはチェックを外します。閉じる会話は変わりません。</li><li><b>リセット</b>を押します。リセットに成功したエージェントは、これまでの指示や会話を忘れ、画面上のログも消去されます。作業中のエージェントは、リセットの順番が来ても拒否され、今のセッションのまま残ります。</li><li>画面に、エージェントごとの結果が出ます。受け付けられたリセットは、後で終わることがあります。</li></ol>
+<p>案件、まとめ役、未送信のメッセージは残ります。接続していないエージェントのセッションは、そのままです。</p>
+<h2 id="すべての机をリセットする">すべての机をリセットする</h2>
+<p><b>すべての机をリセット</b>は、ロビー以外に机があると、机の一覧の下端に出ます。幅の狭い画面では、<b>操作と並び順</b>の中です。すべての机とロビーを、1 回でリセットします。</p>
+<ol><li>画面に、対象のエージェントの人数と会話の件数が出ます。接続中のエージェントが机ごとに並び、全員にチェックが付いています。セッションを残すエージェントはチェックを外します。会話は、チェックを外しても閉じます。</li><li>赤いボタンを押します。ボタンには、リセットする人数と閉じる会話の件数が出ています。</li><li>処理中は、画面を閉じられません。終わったら、表示された状況を確認します。画面を開いた後に増えた会話やエージェントは、そのまま残ります。</li></ol>
+<figure class="shot tall"><img src="../../img/guide/site-reset-all-ja.webp" width="780" height="1893" loading="lazy" alt="「すべての机をリセット」の画面。机、エージェント、エージェント間の会話の数、机ごとに並んだチェック付きのエージェント、リセットで起きること、キャンセルと赤いボタン"></figure>
+<h2 id="机を削除する">机を削除する</h2>
+<p><b>机を削除</b>は、机の下端にあり、幅の狭い画面では<b>操作と並び順</b>の中です。画面に、移動するエージェントの人数と、閉じる会話の件数が出ます。エージェントはロビーに移り、削除はされません。この机の開いている案件は、机の一覧に残ります。</p>
+<h2 id="エージェント同士の会話を閉じる">エージェント同士の会話を閉じる</h2>
+<ol><li>机の一覧で<b>エージェント同士の会話</b>を押します。幅の狭い画面では<b>操作と並び順</b>の中です。</li><li>一覧は新しい順です。<b>閉じた会話も表示</b>で、終わったものも出ます。</li><li>開いている会話の<b>会話を閉じる</b>を押して、確認します。確認の画面に、参加者へ通知する事が出ます。</li></ol>
+<figure class="shot"><img src="../../img/guide/site-conversations-ja.webp" width="1536" height="693" loading="lazy" alt="エージェント同士の会話の一覧。参加者、ターン数、開始時刻と、会話を閉じるボタンが並びます"></figure>
+<p>閉じた会話は開き直せません。</p>
+<p class="more">次の手順: <a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></p>
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> は MIT License のオープンソースです。</p>
+    <nav aria-label="資料">
+      <a href="../trial.html">お試し版</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/README.md">お試し版のマニュアル</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">ドキュメント (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">セキュリティ方針 (英語)</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">学会発表のポスター (PDF)</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

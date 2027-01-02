@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When something does not go as expected | kaoiro://agents guide</title>
+<meta name="description" content="A lost connection, an unknown outcome, an error and a stopped permission setting.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="When something does not go as expected | kaoiro://agents guide">
+<meta property="og:description" content="A lost connection, an unknown outcome, an error and a stopped permission setting.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/guide/when-something-goes-wrong.html">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-en.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/guide/when-something-goes-wrong.html">
+<link rel="alternate" hreflang="ja" href="https://sakuraiyuta.github.io/kaoiro/ja/guide/when-something-goes-wrong.html">
+<link rel="icon" href="../img/icon.svg">
+<link rel="stylesheet" href="../style.css">
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="top">
+  <a class="mark" href="../index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="../img/logo-dark.svg"><img class="lockup" src="../img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="../img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="Site">
+      <a href="../features.html">Features</a>
+      <a href="../guide/index.html" aria-current="page">Guide</a>
+      <a href="../getting-started.html">Getting started</a>
+      <a href="../how-it-works.html">How it works</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../ja/guide/when-something-goes-wrong.html" lang="ja" hreflang="ja">日本語</a>
+  </nav>
+  <a class="button small" href="../index.html#try">Try it</a>
+  <details class="menu">
+    <summary>Menu</summary>
+    <nav aria-label="Site">
+      <a href="../features.html">Features</a>
+      <a href="../guide/index.html" aria-current="page">Guide</a>
+      <a href="../getting-started.html">Getting started</a>
+      <a href="../how-it-works.html">How it works</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../ja/guide/when-something-goes-wrong.html" lang="ja" hreflang="ja">日本語</a>
+    </nav>
+  </details>
+</header>
+
+<div class="wrap doc">
+  <nav class="side" aria-label="All guides"><p><a href="index.html">All guides</a></p><ol><li><a href="get-started.html">Log in</a></li><li><a href="answer-a-question.html">Read a desk and answer a question</a></li><li><a href="decide-what-a-tool-may-do.html">Decide what a tool may do</a></li><li><a href="talk-to-an-agent.html">Talk to an agent</a></li><li><a href="follow-the-work.html">Follow the work</a></li><li><a href="be-told-when-something-waits.html">Be told when something waits</a></li><li><a href="set-up-a-team.html">Set up a team</a></li><li><a href="start-restore-and-end-agents.html">Start, restore and end agents</a></li><li><a href="change-how-an-agent-works.html">Change how an agent works</a></li><li><a href="start-again-or-clean-up.html">Start again or clean up</a></li><li><a href="when-something-goes-wrong.html" aria-current="page">When something does not go as expected</a></li><li><a href="phone-keyboard-language-and-colours.html">Phone, keyboard, language and colours</a></li></ol></nav>
+  <details class="side-menu"><summary>All guides</summary><ol><li><a href="get-started.html">Log in</a></li><li><a href="answer-a-question.html">Read a desk and answer a question</a></li><li><a href="decide-what-a-tool-may-do.html">Decide what a tool may do</a></li><li><a href="talk-to-an-agent.html">Talk to an agent</a></li><li><a href="follow-the-work.html">Follow the work</a></li><li><a href="be-told-when-something-waits.html">Be told when something waits</a></li><li><a href="set-up-a-team.html">Set up a team</a></li><li><a href="start-restore-and-end-agents.html">Start, restore and end agents</a></li><li><a href="change-how-an-agent-works.html">Change how an agent works</a></li><li><a href="start-again-or-clean-up.html">Start again or clean up</a></li><li><a href="when-something-goes-wrong.html" aria-current="page">When something does not go as expected</a></li><li><a href="phone-keyboard-language-and-colours.html">Phone, keyboard, language and colours</a></li></ol></details>
+  <main id="main" class="text">
+<h1 id="when-something-does-not-go-as-expected" class="g">When something does not go as expected</h1>
+<p>This page is for an <b>operator</b>. In most of these cases the client says what to do.</p>
+<p><b>In short:</b> read what the client says, and look at the state before you do something again. When a change to an agent or a desk gets no answer, the client does not send it again by itself, also after it reconnects.</p>
+<h2 id="the-connection-is-lost">The connection is lost</h2>
+<p>The bar says <b>Not connected. Trying again shortly.</b> and the time of the state that you see. What is shown can be old, and nothing can be sent. <b>Try now</b> tries again at once. Text that you have written stays.</p>
+<figure class="shot"><img src="../img/guide/site-lost-en.webp" width="1920" height="84" loading="lazy" alt="The top bar while the connection is lost, with the time of the state shown and the button Try now"></figure>
+<h2 id="there-was-no-answer">There was no answer</h2>
+<p>A request can have arrived even if no answer came back. A note or the line below a field says so. Look at the conversation or at the state of the agent before you try again. A note stays until you close it.</p>
+<h2 id="a-turn-ended-with-an-error">A turn ended with an error</h2>
+<p>Under <b>Waiting for you</b>, the entry says <b>Ended with an error</b>, with details if there are any, such as a usage limit that was reached. It goes when you select a tab or window that has the agent's conversation open, or when the agent finishes a later turn.</p>
+<p>To try again, open the conversation and select <b>Put the last instruction back in the field</b> below the error, if it is there. It restores only the text of the last instruction before the error, not its files. Check that it is the one you mean, then select <b>Send</b>. The button can be used while the field is empty.</p>
+<h2 id="permission-settings-must-be-reapplied">Permission settings must be reapplied</h2>
+<p>An agent can stop because its permission setting could not be confirmed or applied. Under <b>Waiting for you</b> it says that it cannot go on until the settings are applied again.</p>
+<ol><li>Select <b>Open permission settings</b>.</li><li>Read the values and warnings, and do the checks that the window asks for. Then select <b>Reapply the same permission settings</b>. If that button is not there, choose from the values offered and select <b>Apply</b>. If neither is possible, follow the instructions on screen.</li><li>Send a cancelled instruction again if you still need it.</li></ol>
+<figure class="shot tall"><img src="../img/guide/site-recovery-en.webp" width="1536" height="1923" loading="lazy" alt="The settings of an agent that is stopped: the values to reapply and the button to reapply the same permission settings"></figure>
+<p class="more">Next: <a href="phone-keyboard-language-and-colours.html">Phone, keyboard, language and colours</a></p>
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> is open source under the MIT License.</p>
+    <nav aria-label="Documents">
+      <a href="../trial.html">Trial</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/README.md">Manual of the trial</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">Documentation</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">Release notes</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">Security policy</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">Conference poster (PDF, Japanese)</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

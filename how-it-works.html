@@ -1,279 +1,133 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#14141d">
-  <title>How kaoiro works: engines, parts and extensions</title>
-  <meta name="description" content="The five built-in engines kaoiro hosts, how its server, runner, wrapper and client fit together, and where it can be extended.">
-  <meta property="og:title" content="How kaoiro works: engines, parts and extensions">
-  <meta property="og:description" content="The five built-in engines kaoiro hosts, how its server, runner, wrapper and client fit together, and where it can be extended.">
-  <meta property="og:type" content="website">
-  <meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/how-it-works.html">
-  <meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/assets/kaoiro-intro-en-poster.png">
-  <meta name="twitter:card" content="summary_large_image">
-  <link rel="alternate" hreflang="ja" href="ja/how-it-works.html">
-  <link rel="stylesheet" href="style.css">
-  <script src="site.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How it works | kaoiro://agents</title>
+<meta name="description" content="Which part of kaoiro://agents runs where, and how many computers it takes, in pictures.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="How it works | kaoiro://agents">
+<meta property="og:description" content="Which part of kaoiro://agents runs where, and how many computers it takes, in pictures.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/how-it-works.html">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-en.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/how-it-works.html">
+<link rel="alternate" hreflang="ja" href="https://sakuraiyuta.github.io/kaoiro/ja/how-it-works.html">
+<link rel="icon" href="img/icon.svg">
+<link rel="stylesheet" href="style.css">
+
 </head>
 <body>
-  <a class="skip" href="#engines">Skip to content</a>
-  <nav class="wrap topbar" aria-label="Site">
-    <a href="./">Home</a>
-    <a href="features.html">Features</a>
-    <a href="how-it-works.html" aria-current="page">How it works</a>
-    <a href="deployments.html">Deployments</a>
-    <a href="getting-started.html">Getting started</a>
-    <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
-    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">Docs</a>
-    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">Release notes</a>
-    <a href="ja/how-it-works.html" hreflang="ja" lang="ja">日本語</a>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="top">
+  <a class="mark" href="index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="img/logo-dark.svg"><img class="lockup" src="img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="Site">
+      <a href="features.html">Features</a>
+      <a href="guide/index.html">Guide</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="how-it-works.html" aria-current="page">How it works</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="ja/how-it-works.html" lang="ja" hreflang="ja">日本語</a>
   </nav>
-  <nav class="toc" aria-label="Sections">
-    <ol>
-      <li><a href="#engines"><span>Built-in engines</span></a></li>
-      <li><a href="#architecture"><span>Architecture</span></a></li>
-      <li><a href="#extend"><span>Extending</span></a></li>
-    </ol>
-  </nav>
-  <main>
-    <header class="wrap page-head">
-      <p class="eyebrow"><a href="./">kaoiro</a> / How it works</p>
-      <h1>How it works</h1>
-      <p class="lead">The engines kaoiro hosts, the parts it is made of, and where you can extend it.</p>
-    </header>
-
-    <section class="wrap block" aria-labelledby="engines">
-      <p class="eyebrow"><span>01</span> / Collaborate</p>
-      <h2 id="engines">Five built-in engines, working together</h2>
-      <p class="intro">Choose a built-in engine enabled on your runner at launch. A message from an agent on one engine reaches an agent on another, so they can delegate, review and answer each other in the same conversation.</p>
-      <ul class="cards three">
-        <li class="reveal"><h3>Claude Code</h3><p>Hosted through the Claude Agent SDK.</p></li>
-        <li class="reveal"><h3>Codex</h3><p>Hosted through the Codex app-server.</p></li>
-        <li class="reveal"><h3>Antigravity</h3><p>Starts a new <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/architecture/antigravity-adapter.md"><code>agy acp</code> process</a> for each input, resuming the conversation on the next input. agy’s permission mode and sandbox settings guide how it handles tool calls. kaoiro relays permission requests that need an operator’s decision.</p></li>
-        <li class="reveal"><h3>Grok Build</h3><p>Hosted as one resident ACP session.</p></li>
-        <li class="reveal"><h3>Muse (experimental)</h3><p>Runs one resident ACP session with <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/muse-acp.md"><code>muse acp</code></a>.</p></li>
-      </ul>
-      <figure class="diagram">
-        <svg class="wide" viewBox="0 0 960 400" role="img" aria-label="A made-up exchange through the server. Agent A on Claude Code sends a review request to Agent B on Codex. Agent B replies with one finding, Agent A asks for a second look, and Agent B closes the review.">
-          <rect class="d-box" x="40" y="8" width="220" height="60" rx="8"/>
-          <text class="d-t d-b" x="150" y="33" text-anchor="middle" font-size="17">Agent A</text>
-          <text class="d-m" x="150" y="56" text-anchor="middle" font-size="15">Claude Code</text>
-          <path class="d-dash" d="M150 68L150 392"/>
-          <rect class="d-box" x="370" y="8" width="220" height="60" rx="8"/>
-          <text class="d-t d-b" x="480" y="33" text-anchor="middle" font-size="17">Server</text>
-          <text class="d-m" x="480" y="56" text-anchor="middle" font-size="15">relays every message</text>
-          <path class="d-dash" d="M480 68L480 392"/>
-          <rect class="d-box" x="700" y="8" width="220" height="60" rx="8"/>
-          <text class="d-t d-b" x="810" y="33" text-anchor="middle" font-size="17">Agent B</text>
-          <text class="d-m" x="810" y="56" text-anchor="middle" font-size="15">Codex</text>
-          <path class="d-dash" d="M810 68L810 392"/>
-          <text class="d-k" x="164" y="90" text-anchor="start" font-size="14">request</text>
-          <text class="d-t" x="164" y="110" text-anchor="start" font-size="16">Please review this diff.</text>
-          <path class="d-line" d="M150 118L810 118"/>
-          <circle class="d-node" cx="480" cy="118" r="5"/>
-          <path class="d-head" d="M810 118l-9 -5v10z"/>
-          <text class="d-k" x="796" y="176" text-anchor="end" font-size="14">response</text>
-          <text class="d-t" x="796" y="196" text-anchor="end" font-size="16">One finding: check the deadline boundary.</text>
-          <path class="d-line" d="M150 204L810 204"/>
-          <circle class="d-node" cx="480" cy="204" r="5"/>
-          <path class="d-head" d="M150 204l9 -5v10z"/>
-          <text class="d-k" x="164" y="262" text-anchor="start" font-size="14">request</text>
-          <text class="d-t" x="164" y="282" text-anchor="start" font-size="16">Fixed. Please check again.</text>
-          <path class="d-line" d="M150 290L810 290"/>
-          <circle class="d-node" cx="480" cy="290" r="5"/>
-          <path class="d-head" d="M810 290l-9 -5v10z"/>
-          <text class="d-k" x="796" y="348" text-anchor="end" font-size="14">done</text>
-          <text class="d-t" x="796" y="368" text-anchor="end" font-size="16">Looks good. Closing this review.</text>
-          <path class="d-line" d="M150 376L810 376"/>
-          <circle class="d-node" cx="480" cy="376" r="5"/>
-          <path class="d-head" d="M150 376l9 -5v10z"/>
-        </svg>
-        <svg class="narrow" viewBox="0 0 328 396" role="img" aria-label="A made-up exchange through the server. Agent A on Claude Code sends a review request to Agent B on Codex. Agent B replies with one finding, Agent A asks for a second look, and Agent B closes the review.">
-          <rect class="d-box" x="0" y="2" width="100" height="50" rx="8"/>
-          <text class="d-t d-b" x="50" y="22" text-anchor="middle" font-size="13">Agent A</text>
-          <text class="d-m" x="50" y="41" text-anchor="middle" font-size="12">Claude Code</text>
-          <path class="d-dash" d="M50 52L50 392"/>
-          <rect class="d-box" x="114" y="2" width="100" height="50" rx="8"/>
-          <text class="d-t d-b" x="164" y="22" text-anchor="middle" font-size="13">Server</text>
-          <text class="d-m" x="164" y="41" text-anchor="middle" font-size="12">relays</text>
-          <path class="d-dash" d="M164 52L164 392"/>
-          <rect class="d-box" x="228" y="2" width="100" height="50" rx="8"/>
-          <text class="d-t d-b" x="278" y="22" text-anchor="middle" font-size="13">Agent B</text>
-          <text class="d-m" x="278" y="41" text-anchor="middle" font-size="12">Codex</text>
-          <path class="d-dash" d="M278 52L278 392"/>
-          <text class="d-k" x="4" y="92" text-anchor="start" font-size="12">request</text>
-          <text class="d-t" x="4" y="109" text-anchor="start" font-size="13">Please review this diff.</text>
-          <path class="d-line" d="M50 118L278 118"/>
-          <circle class="d-node" cx="164" cy="118" r="4"/>
-          <path class="d-head" d="M278 118l-9 -5v10z"/>
-          <text class="d-k" x="324" y="180" text-anchor="end" font-size="12">response</text>
-          <text class="d-t" x="324" y="197" text-anchor="end" font-size="12">One finding: check the deadline boundary.</text>
-          <path class="d-line" d="M50 206L278 206"/>
-          <circle class="d-node" cx="164" cy="206" r="4"/>
-          <path class="d-head" d="M50 206l9 -5v10z"/>
-          <text class="d-k" x="4" y="268" text-anchor="start" font-size="12">request</text>
-          <text class="d-t" x="4" y="285" text-anchor="start" font-size="13">Fixed. Please check again.</text>
-          <path class="d-line" d="M50 294L278 294"/>
-          <circle class="d-node" cx="164" cy="294" r="4"/>
-          <path class="d-head" d="M278 294l-9 -5v10z"/>
-          <text class="d-k" x="324" y="356" text-anchor="end" font-size="12">done</text>
-          <text class="d-t" x="324" y="373" text-anchor="end" font-size="13">Looks good. Closing this review.</text>
-          <path class="d-line" d="M50 382L278 382"/>
-          <circle class="d-node" cx="164" cy="382" r="4"/>
-          <path class="d-head" d="M50 382l9 -5v10z"/>
-        </svg>
-        <figcaption>Each message goes through the server, and the two agents can run on different engines.</figcaption>
-      </figure>
-    </section>
-    <p class="wrap note">Engines are not identical. Model and effort switching, permission modes and file uploads depend on what each engine declares, and whether a message can reach a running turn differs by engine. The dashboard follows those declared capabilities.</p>
-
-    <section class="wrap block" aria-labelledby="architecture">
-      <p class="eyebrow"><span>02</span> / Connect</p>
-      <h2 id="architecture">Loosely coupled parts, flexible layouts</h2>
-      <p class="intro">kaoiro is split into four parts with clear roles. One server can gather agents from several machines, each supervised by its own runner.</p>
-      <ul class="cards four">
-        <li class="reveal"><h3>Server</h3><p>Aggregates wrappers, keeps their state, delivers it to clients in real time and routes instructions to the right agent.</p></li>
-        <li class="reveal"><h3>Runner</h3><p>One per host. It spawns, stops and restarts wrappers and registers the host, and it stays out of the data path.</p></li>
-        <li class="reveal"><h3>Wrapper</h3><p>Launches an agent and translates engine-specific events into a common format. Wrappers connect directly to the server.</p></li>
-        <li class="reveal"><h3>Client</h3><p>Shows each agent as a character. The bundled web dashboard is one client.</p></li>
-      </ul>
-      <figure class="diagram">
-        <svg class="wide" viewBox="0 0 960 498" role="img" aria-label="An example layout. A client connects to one server. Three hosts, a laptop, a workstation and a cloud VM, each have one runner and one or more wrappers. Wrappers connect directly to the server for data. Each runner connects to the server separately for host registration and control, starts and supervises its wrappers, and stays out of the data path.">
-          <rect class="d-box" x="300" y="6" width="360" height="58" rx="8"/>
-          <text class="d-t d-b" x="480" y="30" text-anchor="middle" font-size="17">Client</text>
-          <text class="d-m" x="480" y="52" text-anchor="middle" font-size="15">web dashboard or your own client</text>
-          <path class="d-line" d="M480 64L480 124"/>
-          <text class="d-k" x="494" y="100" text-anchor="start" font-size="14">WebSocket</text>
-          <rect class="d-box" x="270" y="124" width="420" height="58" rx="8"/>
-          <text class="d-t d-b" x="480" y="148" text-anchor="middle" font-size="17">Server</text>
-          <text class="d-m" x="480" y="170" text-anchor="middle" font-size="15">keeps state and routes instructions and messages</text>
-          <rect class="d-host" x="20" y="270" width="280" height="184" rx="8"/>
-          <text class="d-t d-b" x="34" y="440" text-anchor="start" font-size="16">Laptop</text>
-          <rect class="d-chip-d" x="32" y="330" width="84" height="44" rx="8"/>
-          <text class="d-t" x="74" y="357" text-anchor="middle" font-size="14">runner</text>
-          <rect class="d-chip" x="146" y="312" width="136" height="44" rx="8"/>
-          <text class="d-m" x="214" y="330" text-anchor="middle" font-size="13">wrapper</text>
-          <text class="d-t" x="214" y="348" text-anchor="middle" font-size="14">Claude Code</text>
-          <path class="d-line" d="M282 334L292 334"/>
-          <path class="d-dash" d="M116 352L146 334"/>
-          <path class="d-line" d="M292 334L292 258"/>
-          <path class="d-line" d="M292 258L330 182"/>
-          <path class="d-dash" d="M74 330L74 246"/>
-          <path class="d-dash" d="M74 246L300 182"/>
-          <rect class="d-host" x="340" y="270" width="280" height="184" rx="8"/>
-          <text class="d-t d-b" x="354" y="440" text-anchor="start" font-size="16">Workstation</text>
-          <rect class="d-chip-d" x="352" y="330" width="84" height="44" rx="8"/>
-          <text class="d-t" x="394" y="357" text-anchor="middle" font-size="14">runner</text>
-          <rect class="d-chip" x="466" y="312" width="136" height="44" rx="8"/>
-          <text class="d-m" x="534" y="330" text-anchor="middle" font-size="13">wrapper</text>
-          <text class="d-t" x="534" y="348" text-anchor="middle" font-size="14">Codex</text>
-          <path class="d-line" d="M602 334L612 334"/>
-          <path class="d-dash" d="M436 352L466 334"/>
-          <rect class="d-chip" x="466" y="364" width="136" height="44" rx="8"/>
-          <text class="d-m" x="534" y="382" text-anchor="middle" font-size="13">wrapper</text>
-          <text class="d-t" x="534" y="400" text-anchor="middle" font-size="14">Grok Build</text>
-          <path class="d-line" d="M602 386L612 386"/>
-          <path class="d-dash" d="M436 352L466 386"/>
-          <path class="d-line" d="M612 386L612 258"/>
-          <path class="d-line" d="M612 258L480 182"/>
-          <path class="d-dash" d="M394 330L394 246"/>
-          <path class="d-dash" d="M394 246L450 182"/>
-          <rect class="d-host" x="660" y="270" width="280" height="184" rx="8"/>
-          <text class="d-t d-b" x="674" y="440" text-anchor="start" font-size="16">Cloud VM</text>
-          <rect class="d-chip-d" x="672" y="330" width="84" height="44" rx="8"/>
-          <text class="d-t" x="714" y="357" text-anchor="middle" font-size="14">runner</text>
-          <rect class="d-chip" x="786" y="312" width="136" height="44" rx="8"/>
-          <text class="d-m" x="854" y="330" text-anchor="middle" font-size="13">wrapper</text>
-          <text class="d-t" x="854" y="348" text-anchor="middle" font-size="14">Antigravity</text>
-          <path class="d-line" d="M922 334L932 334"/>
-          <path class="d-dash" d="M756 352L786 334"/>
-          <path class="d-line" d="M932 334L932 258"/>
-          <path class="d-line" d="M932 258L630 182"/>
-          <path class="d-dash" d="M714 330L714 246"/>
-          <path class="d-dash" d="M714 246L600 182"/>
-          <path class="d-line" d="M150 484L190 484"/>
-          <text class="d-m" x="198" y="489" text-anchor="start" font-size="15">Data: state, messages, instructions</text>
-          <path class="d-dash" d="M520 484L560 484"/>
-          <text class="d-m" x="568" y="489" text-anchor="start" font-size="15">Control: host registration, spawning</text>
-        </svg>
-        <svg class="narrow" viewBox="0 0 328 574" role="img" aria-label="An example layout. A client connects to one server. Three hosts, a laptop, a workstation and a cloud VM, each have one runner and one or more wrappers. Wrappers connect directly to the server for data. Each runner connects to the server separately for host registration and control, starts and supervises its wrappers, and stays out of the data path.">
-          <rect class="d-box" x="0" y="2" width="328" height="52" rx="8"/>
-          <text class="d-t d-b" x="164" y="23" text-anchor="middle" font-size="13">Client</text>
-          <text class="d-m" x="164" y="43" text-anchor="middle" font-size="12">web dashboard or your own client</text>
-          <path class="d-line" d="M164 54L164 100"/>
-          <text class="d-k" x="174" y="82" text-anchor="start" font-size="12">WebSocket</text>
-          <rect class="d-box" x="0" y="100" width="328" height="52" rx="8"/>
-          <text class="d-t d-b" x="164" y="121" text-anchor="middle" font-size="13">Server</text>
-          <text class="d-m" x="164" y="141" text-anchor="middle" font-size="12">state, instructions and messages</text>
-          <rect class="d-host" x="16" y="172" width="296" height="92" rx="8"/>
-          <text class="d-t d-b" x="28" y="194" text-anchor="start" font-size="13">Laptop</text>
-          <rect class="d-chip-d" x="26" y="208" width="70" height="38" rx="8"/>
-          <text class="d-t" x="61" y="232" text-anchor="middle" font-size="12">runner</text>
-          <path class="d-dash" d="M26 227L6 227"/>
-          <rect class="d-chip" x="120" y="206" width="180" height="40" rx="8"/>
-          <text class="d-m" x="130" y="222" text-anchor="start" font-size="11.5">wrapper</text>
-          <text class="d-t" x="130" y="239" text-anchor="start" font-size="12.5">Claude Code</text>
-          <path class="d-line" d="M300 226L322 226"/>
-          <path class="d-dash" d="M96 227L120 226"/>
-          <rect class="d-host" x="16" y="276" width="296" height="138" rx="8"/>
-          <text class="d-t d-b" x="28" y="298" text-anchor="start" font-size="13">Workstation</text>
-          <rect class="d-chip-d" x="26" y="312" width="70" height="38" rx="8"/>
-          <text class="d-t" x="61" y="336" text-anchor="middle" font-size="12">runner</text>
-          <path class="d-dash" d="M26 331L6 331"/>
-          <rect class="d-chip" x="120" y="310" width="180" height="40" rx="8"/>
-          <text class="d-m" x="130" y="326" text-anchor="start" font-size="11.5">wrapper</text>
-          <text class="d-t" x="130" y="343" text-anchor="start" font-size="12.5">Codex</text>
-          <path class="d-line" d="M300 330L322 330"/>
-          <path class="d-dash" d="M96 331L120 330"/>
-          <rect class="d-chip" x="120" y="356" width="180" height="40" rx="8"/>
-          <text class="d-m" x="130" y="372" text-anchor="start" font-size="11.5">wrapper</text>
-          <text class="d-t" x="130" y="389" text-anchor="start" font-size="12.5">Grok Build</text>
-          <path class="d-line" d="M300 376L322 376"/>
-          <path class="d-dash" d="M96 331L120 376"/>
-          <rect class="d-host" x="16" y="426" width="296" height="92" rx="8"/>
-          <text class="d-t d-b" x="28" y="448" text-anchor="start" font-size="13">Cloud VM</text>
-          <rect class="d-chip-d" x="26" y="462" width="70" height="38" rx="8"/>
-          <text class="d-t" x="61" y="486" text-anchor="middle" font-size="12">runner</text>
-          <path class="d-dash" d="M26 481L6 481"/>
-          <rect class="d-chip" x="120" y="460" width="180" height="40" rx="8"/>
-          <text class="d-m" x="130" y="476" text-anchor="start" font-size="11.5">wrapper</text>
-          <text class="d-t" x="130" y="493" text-anchor="start" font-size="12.5">Antigravity</text>
-          <path class="d-line" d="M300 480L322 480"/>
-          <path class="d-dash" d="M96 481L120 480"/>
-          <path class="d-line" d="M322 480L322 152"/>
-          <path class="d-dash" d="M6 481L6 152"/>
-          <path class="d-line" d="M4 540L34 540"/>
-          <text class="d-m" x="42" y="544" text-anchor="start" font-size="12">Data: state, messages</text>
-          <path class="d-dash" d="M4 562L34 562"/>
-          <text class="d-m" x="42" y="566" text-anchor="start" font-size="12">Control: registration, spawning</text>
-        </svg>
-        <figcaption>An example layout with made-up hosts. Solid lines carry data; dashed lines are the runner&#39;s control path.</figcaption>
-      </figure>
-    </section>
-
-    <section class="wrap block" aria-labelledby="extend">
-      <p class="eyebrow"><span>03</span> / Extend</p>
-      <h2 id="extend">Room to extend</h2>
-      <p class="intro">Because the parts are separate, you can change one without rewriting the others.</p>
-      <ul class="uses two">
-        <li class="reveal"><h3>Build your own client</h3><p>The server and client talk over a <a href="https://github.com/sakuraiyuta/kaoiro/tree/develop/docs/reference/protocol">documented public protocol</a>. The bundled dashboard is the reference implementation and uses the same protocol, so another client can be built on it.</p></li>
-        <li class="reveal"><h3>Add an engine</h3><p>Each engine has its own wrapper package on a shared core. Adding one in the source means changing the engine lists in the runner and the server; Grok Build was added this way. A runner can also declare a trusted local command as an external engine in its configuration.</p></li>
-      </ul>
-    </section>
-
-    <nav class="wrap block next" aria-label="Read next">
-      <h2 class="next-title">Read next</h2>
-      <ul class="actions">
-        <li><a href="deployments.html">Deployments</a></li>
-        <li><a href="getting-started.html">Getting started</a></li>
-        <li><a href="./">Back to the kaoiro home page</a></li>
-      </ul>
+  <a class="button small" href="index.html#try">Try it</a>
+  <details class="menu">
+    <summary>Menu</summary>
+    <nav aria-label="Site">
+      <a href="features.html">Features</a>
+      <a href="guide/index.html">Guide</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="how-it-works.html" aria-current="page">How it works</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="ja/how-it-works.html" lang="ja" hreflang="ja">日本語</a>
     </nav>
-  </main>
-  <footer class="wrap">
-    <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">Security policy</a> · <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/LICENSE">MIT License</a>
-    · <a href="assets/jams2026-poster.pdf">JAMS 2026 poster (PDF)</a>
-  </footer>
+  </details>
+</header>
+
+<main id="main">
+<div class="wrap page-head">
+  <h1>How it works</h1>
+  <p class="lead">Which part runs where? Here is how it looks on one computer, and spread over several.</p>
+</div>
+<section class="" id="architecture" aria-labelledby="architecture-h">
+  <div class="wrap">
+    <div class="head" data-who="hisui"><img src="img/f/hisui-idle.webp" width="480" height="480" alt="" loading="lazy"><div><h2 id="architecture-h">Four parts</h2><p>There is one server. Agents from any number of computers meet on the same screen.</p></div></div>
+<figure class="map">
+  <div class="m" role="img" aria-label="The screen in a browser connects to one server. A laptop, a workstation and a cloud machine each have one runner and agents on different engines. Once started, the agents exchange their conversation with the server directly. The runner has a line of its own, for starting and stopping">
+    <div class="box screen-box"><p><b>Screen</b> <span>A browser on a computer or a phone</span></p></div>
+    <div class="wire" aria-hidden="true"><span>States, talk, answers</span></div>
+    <div class="box server"><p><b>Server</b> <span>Knows the state of everyone and passes on messages</span></p></div>
+    <div class="hosts"><div class="host "><div class="wires" aria-hidden="true"></div><div class="box"><p class="hn">Laptop</p><p class="runner">runner</p><div class="ags"><span class="hs"><img src="img/f/kuroe-head.webp" width="168" height="168" alt="" data-who="kuroe"><b>Claude Code</b></span></div></div></div><div class="host "><div class="wires" aria-hidden="true"></div><div class="box"><p class="hn">Workstation</p><p class="runner">runner</p><div class="ags"><span class="hs"><img src="img/f/ao-head.webp" width="168" height="168" alt="" data-who="ao"><b>Codex</b></span><span class="hs"><img src="img/f/fuji-head.webp" width="168" height="168" alt="" data-who="fuji"><b>Grok Build</b></span></div></div></div><div class="host "><div class="wires" aria-hidden="true"></div><div class="box"><p class="hn">Cloud</p><p class="runner">runner</p><div class="ags"><span class="hs"><img src="img/f/hiiro-head.webp" width="168" height="168" alt="" data-who="hiiro"><b>Antigravity</b></span></div></div></div></div>
+  </div>
+  <figcaption><span class="key solid"></span>State, conversation, instructions <span class="key dash"></span>Start and stop (runner). The computers and their agents are examples.</figcaption>
+</figure><dl class="facts four"><div><dt>Screen (client)</dt><dd>Shows the faces and states of the agents, and sends your answers and instructions. The standard one is <span class="nb">kaoiro-client.web</span>.</dd></div><div><dt>Server</dt><dd>Knows the state of every agent, and carries messages between the screen and the agents.</dd></div><div><dt>runner</dt><dd>One on each computer where agents run. It starts and stops them, and hands over the first instruction if you wrote one when you started the agent.</dd></div><div><dt>Adapter (wrapper)</dt><dd>Each agent has one. Once the agent runs, its adapter exchanges the conversation with the server directly. It also turns the reports of the engines, which all differ, into one form.</dd></div></dl>
+  </div>
+</section>
+<section class="band" id="engines" aria-labelledby="engines-h">
+  <div class="wrap">
+    <div class="head" data-who="ao"><img src="img/f/ao-tool_running.webp" width="480" height="480" alt="" loading="lazy"><div><h2 id="engines-h">Five engines, one team</h2><p>An engine is the software that runs an agent. You choose it when you start the agent.</p></div></div>
+<dl class="facts "><div><dt>Claude Code</dt><dd>Runs through the Claude Agent SDK.</dd></div><div><dt>Codex</dt><dd>Runs through the Codex app-server.</dd></div><div><dt>Grok Build</dt><dd>Starts once, and takes your next instructions over the same connection.</dd></div><div><dt>Antigravity</dt><dd>Starts <code>agy acp</code> for each instruction and continues the conversation.</dd></div><div><dt>Muse Code (experimental)</dt><dd>Starts <code>muse acp</code> once, and takes your next instructions over the same connection.</dd></div><div><dt>What each can do</dt><dd>Engines differ in how you switch the model, what you can permit and which files you can attach. The screen shows the settings of each agent and what you can change.</dd></div></dl><p class="more">Each engine needs an account with its company or an API&nbsp;key.</p>
+  </div>
+</section>
+<section class="" id="setups" aria-labelledby="setups-h">
+  <div class="wrap">
+    <div class="head" data-who="kuroe"><img src="img/f/kuroe-waiting_input.webp" width="480" height="480" alt="" loading="lazy"><div><h2 id="setups-h">How many computers?</h2><p>One is enough, or give each role its own. You can add more later.</p></div></div>
+<div class="cases">
+  <article id="single-host"><h3>Everything on one computer</h3><p>Enough for one person. The trial runs on one computer too, and its screen opens only there.</p><figure class="map small">
+  <div class="m" role="img" aria-label="A browser connects to one computer. The server, the runner and three agents run inside it">
+    <div class="box screen-box"><p><b>Screen</b> <span>Same computer (full version: others too)</span></p></div>
+    <div class="wire" aria-hidden="true"></div>
+    <div class="box all"><p class="hn">One computer</p><div class="box server"><p><b>Server</b></p></div><p class="runner">runner</p><div class="ags"><span class="hs"><img src="img/f/kuroe-head.webp" width="168" height="168" alt="" data-who="kuroe"><b>Claude Code</b></span><span class="hs"><img src="img/f/ao-head.webp" width="168" height="168" alt="" data-who="ao"><b>Codex</b></span><span class="hs"><img src="img/f/fuji-head.webp" width="168" height="168" alt="" data-who="fuji"><b>Grok Build</b></span></div></div>
+  </div></figure>
+  <ul class="dots"><li>In the full version too, only the same computer can open the pages unless you change the initial settings.</li><li>With an HTTPS proxy or a VPN, the full version can be used from other devices. Decide which one before you install.</li><li>Restarting the runner stops every agent on that computer.</li></ul></article>
+  <article id="multi-host"><h3>A computer for each role</h3><p>This is what the author uses every day. About 12 agents on 4 engines share one computer.</p><figure class="map small">
+  <div class="m" role="img" aria-label="Browsers on a computer and a phone connect over the internet to the computer for the server. The computer for the agents has the runner and 12 agents. The computer for tests is not connected to the server">
+    <div class="box screen-box"><p><b>Screen</b> <span>Computer and phone</span></p></div>
+    <div class="wire" aria-hidden="true"><span>HTTPS</span></div>
+    <div class="box server"><p><b>For the server</b> <span>Docker Compose</span></p></div>
+    <div class="wire" aria-hidden="true"></div>
+    <div class="box all"><p class="hn">For the agents</p><p class="runner">runner</p><div class="ags"><span class="hs"><img src="img/f/kuroe-head.webp" width="168" height="168" alt="" data-who="kuroe"><img src="img/f/kohaku-head.webp" width="168" height="168" alt="" data-who="kohaku"><img src="img/f/hisui-head.webp" width="168" height="168" alt="" data-who="hisui"><img src="img/f/fuji-head.webp" width="168" height="168" alt="" data-who="fuji"><img src="img/f/anzu-head.webp" width="168" height="168" alt="" data-who="anzu"><img src="img/f/momo-head.webp" width="168" height="168" alt="" data-who="momo"><img src="img/f/ao-head.webp" width="168" height="168" alt="" data-who="ao"><img src="img/f/kogane-head.webp" width="168" height="168" alt="" data-who="kogane"><img src="img/f/shirogane-head.webp" width="168" height="168" alt="" data-who="shirogane"><img src="img/f/ruri-head.webp" width="168" height="168" alt="" data-who="ruri"><img src="img/f/moegi-head.webp" width="168" height="168" alt="" data-who="moegi"><img src="img/f/hiiro-head.webp" width="168" height="168" alt="" data-who="hiiro"></span></div></div>
+    <div class="box out"><p>For tests <span>separate</span></p></div>
+  </div></figure>
+  <ul class="dots"><li>You can answer from your phone when you are out.</li><li>Heavy tests run in isolation on a computer of their own.</li><li>Whoever has the credentials of an operator can run commands on the computer for the agents. Read the <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">security policy</a> first.</li></ul></article>
+</div>
+<div class="table" id="compare"><table><caption>The two compared</caption><thead><tr><th scope="col"></th><th scope="col">One computer</th><th scope="col">One for each role</th></tr></thead><tbody>
+<tr><th scope="row">Good for</th><td>Trying it out, or working alone</td><td>Running many agents every day</td></tr>
+<tr><th scope="row">Where the screen opens</th><td>The same computer. In the full version, other devices too once you set it up</td><td>In this example, over the internet (HTTPS)</td></tr>
+<tr><th scope="row">Instructions</th><td colspan="2"><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md">Production manual</a></td></tr></tbody></table></div>
+<p class="more" id="offline">Running it only inside a company network is still an idea. <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/opencode-acp.md">OpenCode</a> is an example of an engine with a local model.</p>
+  </div>
+</section>
+<section class="band" id="extend" aria-labelledby="extend-h">
+  <div class="wrap">
+    <div class="head" data-who="anzu"><img src="img/f/anzu-thinking.webp" width="480" height="480" alt="" loading="lazy"><div><h2 id="extend-h">Add your own</h2><p>The parts are separate, so you can replace one without rewriting the others.</p></div></div>
+<dl class="facts "><div><dt>Make your own screen</dt><dd>The <a href="https://github.com/sakuraiyuta/kaoiro/tree/develop/docs/reference/protocol">protocol</a> of the server is published. You can build another screen or app that follows it.</dd></div><div><dt>Add an engine</dt><dd>Provide an adapter that you trust and that talks to the server in the required way. Register the command that starts it with the runner as an <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/configuration/runner.md#external-engines">external engine</a>.</dd></div><div><dt>Add a persona</dt><dd>Register a pack with images and instructions for its voice on the server, and you can choose it when you start an agent.</dd></div></dl>
+  </div>
+</section>
+
+<section class="wrap next" aria-labelledby="next-h">
+  <h2 id="next-h">Read next</h2>
+  <ul>
+    <li><a class="button" href="index.html#try">Try it on one computer</a><p>Give it a first run on the computer you have</p></li>
+    <li><a href="getting-started.html">Getting started</a><p>Install the full version for everyday use</p></li>
+    <li><a href="guide/index.html">Guide</a><p>How to do each thing, step by step</p></li>
+  </ul>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> is open source under the MIT License.</p>
+    <nav aria-label="Documents">
+      <a href="trial.html">Trial</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/README.md">Manual of the trial</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">Documentation</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">Release notes</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">Security policy</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">Conference poster (PDF, Japanese)</a>
+    </nav>
+  </div>
+</footer>
 </body>
 </html>

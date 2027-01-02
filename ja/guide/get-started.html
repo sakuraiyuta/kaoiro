@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ログインする | kaoiro://agents の使い方</title>
+<meta name="description" content="必要なもの、ログインのしかた、ログインしたままにする・ログアウトする。">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="ログインする | kaoiro://agents の使い方">
+<meta property="og:description" content="必要なもの、ログインのしかた、ログインしたままにする・ログアウトする。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/ja/guide/get-started.html">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-ja.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/ja/guide/get-started.html">
+<link rel="alternate" hreflang="en" href="https://sakuraiyuta.github.io/kaoiro/guide/get-started.html">
+<link rel="icon" href="../../img/icon.svg">
+<link rel="stylesheet" href="../../style.css">
+
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+
+<header class="top">
+  <a class="mark" href="../index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="../../img/logo-dark.svg"><img class="lockup" src="../../img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="../../img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/get-started.html" lang="en" hreflang="en">English</a>
+  </nav>
+  <a class="button small" href="../index.html#try">1 台で試す</a>
+  <details class="menu">
+    <summary>メニュー</summary>
+    <nav aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/get-started.html" lang="en" hreflang="en">English</a>
+    </nav>
+  </details>
+</header>
+
+<div class="wrap doc">
+  <nav class="side" aria-label="使い方の目次"><p><a href="index.html">使い方の目次</a></p><ol><li><a href="get-started.html" aria-current="page">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></nav>
+  <details class="side-menu"><summary>使い方の目次</summary><ol><li><a href="get-started.html" aria-current="page">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></details>
+  <main id="main" class="text">
+<h1 id="はじめに" class="g">はじめに</h1>
+<p>このクライアント kaoiro-client.web は、エージェントのチームが今何をしているかを見て、返事をするための Web ページです。<span class="name">kaoiro://agents</span> (カオイロ エージェンツ) のサーバーに付属していて、サーバーのアドレスを開くと使えます。</p>
+<p><b>手順の要点:</b> ブックマークからサーバーのアドレスを開きます。<b>共有トークン</b>を入れて<b>ログイン</b>を押すか、<b>… でログイン</b>を押すと、机の一覧が出ます。<b>コードを取得</b>が出た時は、<a href="#別のアドレスで開く版にログインする">別のアドレスで開く版にログインする</a>へ進んでください。</p>
+<figure class="shot"><img src="../../img/guide/site-login-server-ja.webp" width="1140" height="960" loading="lazy" alt="ログインの画面。共有トークンの欄、Google・GitHub・Nextcloud でログインするボタン、従来のダッシュボードへのリンク"></figure>
+<h2 id="必要なもの">必要なもの</h2>
+<ul><li>開くアドレス。サーバーの管理者に聞き、ブックマークに登録してください。人から送られたリンクからは開かないでください。</li><li>そのサーバーを使う権限。<b>オペレーター</b>は回答と操作ができます。<b>閲覧者</b>は見るだけです。</li><li>ログインに使うもの。管理者から受け取った共有トークンか、管理者が登録した Google、GitHub、Nextcloud のアカウントです。</li></ul>
+<p>一部の機能は、サーバーの版が古いと使えません。必要な版は、各ページに書いてあります。</p>
+<h2 id="ログインする">ログインする</h2>
+<p>画面には、サーバーで使える方法だけが出ます。どれか 1 つを使います。</p>
+<ul><li><b>共有トークン</b>の欄に入れて、<b>ログイン</b>を押します。受け付けられなかった時は、入れ直してください。欄の中身は、押すたびに消えます。</li><li><b>Google でログイン</b>、<b>GitHub でログイン</b>、<b>Nextcloud でログイン</b>のどれかを押します。そのサービスの画面で認証すると、この画面に戻ります。</li></ul>
+<div class="table"><table><thead><tr><th scope="col">画面の言葉</th><th scope="col">すること</th></tr></thead><tbody><tr><td>このアカウントにはログインの許可がありません。</td><td>サーバーの管理者に、アカウントの登録を頼みます</td></tr><tr><td>ログイン手続きが終了しました。最初からやり直してください。</td><td>同じサービスのボタンをもう一度押します。途中でほかのタブでもログインを始めると、こうなることがあります</td></tr><tr><td>このサーバーではログイン方法が設定されていません。</td><td>サーバーの管理者に連絡します</td></tr><tr><td>ログインするには、お試し版のランチャーから <span class="name">kaoiro://agents</span> を開いてください。</td><td>お試し版では、いつもランチャーから開きます</td></tr></tbody></table></div>
+<h2 id="画面の見方">画面の見方</h2>
+<p>サーバーへの接続中や、接続が切れた時は、上の帯にメッセージが出ます。対応待ちがあると、オペレーターには件数も出ます。言語、オペレーター向けの通知、<b>ログアウト</b>は、帯の<b>メニュー</b>の中です。ログイン前も、画面の幅にかかわらずメニューがあり、言語と<b>カスタム CSS</b>を使えます。</p>
+<figure class="shot"><img src="../../img/guide/site-menu-ja.webp" width="1920" height="270" loading="lazy" alt="メニューを開いた上の帯。通知の設定、画面と記録の操作、言語、ログイン中の表示、従来のダッシュボードへのリンク、版、ログアウトが並びます"></figure>
+<p>サーバーに付属する版では、<b>メニュー</b>に版の表示と<b>従来のダッシュボードを開く</b>もあります。サーバーの設定は、従来のダッシュボードで行います。</p>
+<p>ログイン後は、上の帯のロゴを押すと机の一覧に戻れます。</p>
+<p>オペレーターに出る<a href="be-told-when-something-waits.html">通知</a>の案内は、<b>閉じる</b>を押すか、通知をオンにすると消えます。https でないため通知が使えないと出た場合は、通知音をオンにしても消えます。</p>
+<h2 id="サーバーに付属する版のログイン期限とログアウト">サーバーに付属する版のログイン期限とログアウト</h2>
+<ul><li>タブを閉じても、ログインは続きます。このクライアントと従来のダッシュボードのどちらも 3 日間開かないと、もう一度ログインが必要です。画面を開いたままでも、ログインは最長 30 日です。</li><li><b>ログアウト</b>を押すと、確認が出ます。このブラウザでは、従来のダッシュボードからもログアウトします。タブを閉じている時の通知も、止めるように依頼します。</li><li>「ログアウトを確認できませんでした」と出たら、<b>もう一度ログアウトする</b>を押します。通知が止まったか確認できないと出たら、端末をほかの人に渡す前に、ブラウザの設定でこのサイトのデータを消去してください。</li></ul>
+<h2 id="別のアドレスで開く版にログインする">別のアドレスで開く版にログインする</h2>
+<p><b>コードを取得</b>が出るのは、サーバーと別のアドレスに置いた版です。サーバーは <code>v2026.12.27.1</code> 以降が必要です。承認には、管理者が登録した Google、GitHub、Nextcloud のアカウントを使います。</p>
+<figure class="shot"><img src="../../img/guide/site-login-ja.webp" width="1140" height="960" loading="lazy" alt="別のアドレスで開く版のログインの画面。ログインの説明、ログインしたままにする選択、コードを取得ボタン"></figure>
+<ol><li>自分だけが使う端末なら、<b>このブラウザでログインしたままにする</b>にチェックできます。</li><li><b>コードを取得</b>を押し、出てきた<b>承認画面を開く</b>を押します。</li><li>開いた画面で、ログインを承認します。承認するのは、自分が今始めたログインで、両方の画面に同じコードが出ている時だけです。</li><li>クライアントに戻ります。机の一覧が表示されます。</li></ol>
+<ul><li><b>このブラウザでログインしたままにする</b>を選ばないと、タブを閉じた時にログインが終わります。選ぶと、最長 30 日続きます。期限が近づくと画面で知らせるので、もう一度承認します。</li><li>ログインしたままにした時、ログアウトのボタンの名前は<b>このブラウザに保存したログインを終了</b>です。ログアウトしても、承認に使った画面のログインは残ります。画面に注意が出たら、その案内に従ってください。</li><li>「サーバーから応答がありません」と出たら、サーバーに接続できないか、このクライアントからの接続が許可されていない可能性があります。サーバーの管理者に連絡してください。</li></ul>
+<h2 id="端末をなくした時">端末をなくした時</h2>
+<p>サーバーの管理者に、ログインに使った方法、その端末でコードを承認したか、使ったアカウントを伝えてください。管理者は、次の方法でログインを止められます。</p>
+<ul><li><b>Google、GitHub、Nextcloud (コードの承認に使った場合も):</b> 許可するアカウントの一覧から、あなたのアカウントを外します。どの端末のログインも止まります。一覧に戻してもらう前に、そのサービスの設定で、なくした端末をサインアウトさせてください。戻した後に、その端末から再びログインできるおそれがあるためです。前のログインも、ログインから 30 日以内なら、また使えることがあります。</li><li><b>共有トークン:</b> トークンを替えて、新しい設定でサーバーを起動し直します。Docker Compose なら <code>docker compose up -d</code> です (<code>restart</code> では前のトークンが残ります)。前のトークンを使っていた人には、新しいものが必要です。</li><li><b>コード:</b> これまでにコードで承認されたログインを、全員分まとめて無効にします。該当する人は、もう一度承認が必要です。</li></ul>
+<p>サーバーの管理者向け: <a href="https://github.com/sakuraiyuta/kaoiro/blob/11606031a290a47b60bcc7c894b785db3f836b21/docs/architecture/security-boundaries.md#known-gaps-design-choices-and-not-yet-addressed">ログインを止める方法 (英語)</a></p>
+<p class="more">次の手順: <a href="answer-a-question.html">机を見て、質問に答える</a></p>
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> は MIT License のオープンソースです。</p>
+    <nav aria-label="資料">
+      <a href="../trial.html">お試し版</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/README.md">お試し版のマニュアル</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">ドキュメント (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">セキュリティ方針 (英語)</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">学会発表のポスター (PDF)</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

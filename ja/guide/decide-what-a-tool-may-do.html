@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ツールの使用を許可するか決める | kaoiro://agents の使い方</title>
+<meta name="description" content="エージェントがしようとしていることを読んで、許可する・このセッションでは次から聞かないようにする・断る。">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="ツールの使用を許可するか決める | kaoiro://agents の使い方">
+<meta property="og:description" content="エージェントがしようとしていることを読んで、許可する・このセッションでは次から聞かないようにする・断る。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/ja/guide/decide-what-a-tool-may-do.html">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-ja.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/ja/guide/decide-what-a-tool-may-do.html">
+<link rel="alternate" hreflang="en" href="https://sakuraiyuta.github.io/kaoiro/guide/decide-what-a-tool-may-do.html">
+<link rel="icon" href="../../img/icon.svg">
+<link rel="stylesheet" href="../../style.css">
+
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+
+<header class="top">
+  <a class="mark" href="../index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="../../img/logo-dark.svg"><img class="lockup" src="../../img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="../../img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/decide-what-a-tool-may-do.html" lang="en" hreflang="en">English</a>
+  </nav>
+  <a class="button small" href="../index.html#try">1 台で試す</a>
+  <details class="menu">
+    <summary>メニュー</summary>
+    <nav aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/decide-what-a-tool-may-do.html" lang="en" hreflang="en">English</a>
+    </nav>
+  </details>
+</header>
+
+<div class="wrap doc">
+  <nav class="side" aria-label="使い方の目次"><p><a href="index.html">使い方の目次</a></p><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html" aria-current="page">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></nav>
+  <details class="side-menu"><summary>使い方の目次</summary><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html" aria-current="page">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></details>
+  <main id="main" class="text">
+<h1 id="ツールの使用を許可するか決める" class="g">ツールの使用を許可するか決める</h1>
+<p>コマンドの実行のように、エージェントが自分の判断ではできないことがあります。エージェントは許可を求め、あなたが決めるまで止まります。このページは<b>オペレーター</b>向けです。</p>
+<p><b>手順の要点:</b> <b>対応待ち</b>で<b>詳細を見る</b>を押し、<b>実行予定の内容</b>を読んで、<b>今回だけ許可</b>か<b>許可しない</b>を選びます。</p>
+<figure class="shot"><img src="../../img/guide/site-permission-ja.webp" width="1536" height="1203" loading="lazy" alt="許可を求めるカード。ツールの名前、実行予定の内容、補足メッセージの欄、次から聞かない選択、今回だけ許可と許可しないのボタン"></figure>
+<h2 id="依頼を見つける">依頼を見つける</h2>
+<p>依頼は<b>対応待ち</b>に、「ツール … の使用許可を求めています」と<b>停止中</b>の印で出ます。机の一覧と、そのエージェントの机の両方にあります。<a href="talk-to-an-agent.html">エージェントとの会話</a>からもカードを開けます。対応を待つものがある時に通知を受けることもできます。</p>
+<h2 id="決める前に読む">決める前に読む</h2>
+<p>カードには <b>ツール … の使用を許可しますか?</b> と、<b>実行予定の内容</b> (例えば実行するコマンド) が出ます。全部読んでから決めてください。</p>
+<p>「長すぎるため、表示できません」や「実行内容が届いていません」と出た時は、ツールが何をするかを確認できません。何か表示されていても、実際に実行される内容とは違います。迷う時は許可しないでください。それでも許可する時は、<b>中身を見ていない事を承知で、許可する</b>にチェックを入れて、<b>内容を見ずに今回だけ許可</b>を押します。</p>
+<h2 id="許可するか断る">許可するか断る</h2>
+<ol><li>必要なら<b>補足メッセージ (任意)</b> に書きます。Codex で動くエージェントは、メッセージを受け取りません。</li><li><b>今回だけ許可</b>か<b>許可しない</b>を押します。</li></ol>
+<p>依頼によっては、<b>このセッションでは次から聞かない</b>も選べます。チェックする前に、下の説明と一覧を全部読んでください。このエージェントとその補助のエージェントに、次から聞かずに許可する内容が書いてあります。チェックすると、ボタンが<b>許可して、次から聞かない</b>に変わるので、それを押して確定します。効果は、エージェントが新しいセッションを始めるか、再起動するまで続きます。一覧の項目を 1 つずつ取り消すことはできません。</p>
+<h2 id="その後">その後</h2>
+<p>回答がエージェントの動いているコンピューター (画面では「ホスト」) に渡ると、カードにそう出ます。依頼が終了すると、「エージェントは、もうこの回答を待っていません。」と出るので、カードを閉じます。「ホストに渡しました」は、回答が反映されたという意味ではありません。</p>
+<ul><li>「応答がありません」と出ても、判断は届いている可能性があります。<b>許可して、次から聞かない</b>を押した場合は、取り消し方 (新しいセッションを開始する) もカードに出ます。</li><li>カードを開いている間に依頼が入れ替わると、古いカードからは何も送られません。今のカードを開いてください。</li></ul>
+<h2 id="知っておくと便利">知っておくと便利</h2>
+<ul><li>質問への回答と、ツールの許可は別のものです。質問に答えてもツールは許可されません (<a href="answer-a-question.html">回答を待っている質問に答える</a>)。</li><li>カードに書いたものは、ページを開いている間は残ります。</li></ul>
+<p class="more">次の手順: <a href="talk-to-an-agent.html">エージェントと話す</a></p>
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> は MIT License のオープンソースです。</p>
+    <nav aria-label="資料">
+      <a href="../trial.html">お試し版</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/README.md">お試し版のマニュアル</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">ドキュメント (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">セキュリティ方針 (英語)</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">学会発表のポスター (PDF)</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

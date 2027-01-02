@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>机を見て、質問に答える | kaoiro://agents の使い方</title>
+<meta name="description" content="エージェントが何かを尋ねてきた時に、机で行うこと。">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="机を見て、質問に答える | kaoiro://agents の使い方">
+<meta property="og:description" content="エージェントが何かを尋ねてきた時に、机で行うこと。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/ja/guide/answer-a-question.html">
+<meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/img/og-ja.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakuraiyuta.github.io/kaoiro/ja/guide/answer-a-question.html">
+<link rel="alternate" hreflang="en" href="https://sakuraiyuta.github.io/kaoiro/guide/answer-a-question.html">
+<link rel="icon" href="../../img/icon.svg">
+<link rel="stylesheet" href="../../style.css">
+
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+
+<header class="top">
+  <a class="mark" href="../index.html"><picture><source media="(prefers-color-scheme: dark)" srcset="../../img/logo-dark.svg"><img class="lockup" src="../../img/logo.svg" width="873" height="105" alt="kaoiro://agents"></picture><img class="icon" src="../../img/icon.svg" width="100" height="100" alt="kaoiro://agents"></a>
+  <nav class="wide" aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/answer-a-question.html" lang="en" hreflang="en">English</a>
+  </nav>
+  <a class="button small" href="../index.html#try">1 台で試す</a>
+  <details class="menu">
+    <summary>メニュー</summary>
+    <nav aria-label="サイト">
+      <a href="../features.html">できること</a>
+      <a href="../guide/index.html" aria-current="page">使い方</a>
+      <a href="../getting-started.html">はじめかた</a>
+      <a href="../how-it-works.html">仕組み</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro">GitHub</a>
+      <a href="../../guide/answer-a-question.html" lang="en" hreflang="en">English</a>
+    </nav>
+  </details>
+</header>
+
+<div class="wrap doc">
+  <nav class="side" aria-label="使い方の目次"><p><a href="index.html">使い方の目次</a></p><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html" aria-current="page">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></nav>
+  <details class="side-menu"><summary>使い方の目次</summary><ol><li><a href="get-started.html">ログインする</a></li><li><a href="answer-a-question.html" aria-current="page">机を見て、質問に答える</a></li><li><a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></li><li><a href="talk-to-an-agent.html">エージェントと話す</a></li><li><a href="follow-the-work.html">進み具合を追う</a></li><li><a href="be-told-when-something-waits.html">対応待ちを通知で受け取る</a></li><li><a href="set-up-a-team.html">チームを組む</a></li><li><a href="start-restore-and-end-agents.html">エージェントを起動・復元・停止する</a></li><li><a href="change-how-an-agent-works.html">エージェントの動かし方を変える</a></li><li><a href="start-again-or-clean-up.html">やり直す・片付ける</a></li><li><a href="when-something-goes-wrong.html">思ったとおりに動かない時</a></li><li><a href="phone-keyboard-language-and-colours.html">スマートフォン、キーボード、言語と色</a></li></ol></details>
+  <main id="main" class="text">
+<h1 id="机を見て回答を待っている質問に答える" class="g">机を見て、回答を待っている質問に答える</h1>
+<p><b>机</b>は、1 チームのエージェントが集まる場所です。このページは<b>オペレーター</b>向けです。閲覧者には、エージェントとその状態は見えますが、対応待ちと案件は見えません。</p>
+<p><b>手順の要点:</b> <a href="get-started.html">ログイン</a>して、机の名前を押して開き、<b>対応待ち</b>で<b>回答</b>を押します。</p>
+<figure class="shot"><picture><source media="(max-width: 640px)" srcset="../../img/guide/site-phone-ja.webp" width="585" height="1140"><img src="../../img/guide/site-desk-ja.webp" width="1920" height="1260" loading="lazy" alt="作り物のチーム「Booking site」の机。後ろに 4 人のエージェントがいて、1 人は回答を待って止まっています。下に案件と、対応待ちの 2 件があります"></picture></figure>
+<h2 id="机を開く">机を開く</h2>
+<p>最初に出るのは机の一覧です。全部の机の対応待ちが出て、机ごとに、所属するエージェントとそれぞれの状態が表示されます。机の名前を押して開きます。対応を待つものがある間は、画面の上の「対応待ち 2 件」(幅の狭い画面では「待ち 2」) が全部の机の件数を示し、押すと一覧に移ります。机からは<b>机の一覧</b>でも戻れます。</p>
+<h2 id="机を見る">机を見る</h2>
+<ul><li><b>エージェント</b>は机の後ろに座り、それぞれの状態が出ています。赤く塗った印は、あなたが対応するまでそのエージェントが止まっていることを表します。</li><li><b>顔の上の点</b>は、サブエージェントなどが並行して進めている作業です。点は 8 個までで、それより多いと総数も出ます。会話の<b>実行中の作業</b>には、点にならない作業も出ます。報告しないエージェントもあります。</li><li><b>対応待ち</b>は、この机であなたの対応が必要なものです。エージェントを止めているものが先に並びます。</li><li><b>案件</b>は、チームが取り組んでいることと、その目的です。</li><li><b>いまどこ</b>は、まとめ役の報告です。達したことと、書いてあれば、次にすることと道のりが出ます。エージェントが書いた内容で、確認はされていません。報告には <span class="name">kaoiro://agents</span> <code>v2026.12.29.1</code> 以降が必要です。まとめ役の報告がない間は、代わりにまとめ役の作業状況が出ます。<b>この報告に返信</b>があれば、押すと、書いた人あてのメッセージ欄に、どの報告への返信かを示す行が入ります。<b>送信</b>を押すまで何も送られません。</li><li><b>ほかのエージェントの作業状況</b>を開くと、まとめ役以外のエージェントの作業状況を確認できます。</li></ul>
+<h2 id="質問に答える">質問に答える</h2>
+<p>質問には<b>回答</b>ボタンがあります。印で、急ぎの度合いが分かります。</p>
+<div class="table"><table><thead><tr><th scope="col">印</th><th scope="col">エージェントの状態</th></tr></thead><tbody><tr><td>停止中</td><td>あなたの回答がないと進めません</td></tr><tr><td>対応依頼</td><td>ほかの作業を続けているか、ターンを終えています</td></tr></tbody></table></div>
+<p>停止中のものから先に答えてください。次の 2 種類のカードはどちらも停止中になることがあります。カードに書いてある内容で見分けます。</p>
+<h3 id="エージェントが質問で待っている場合">エージェントが質問で待っている場合</h3>
+<p>回答できる間は、カードに「回答するまで、このエージェントは待機します。」と出ます。</p>
+<ol><li>選択肢を 1 つ選ぶか、<b>または自由に入力して回答</b>の欄に書きます。両方は使えません。選ぶと入力が消え、入力すると選択が外れます。「複数選択できます。」と出るカードでは、1 つ以上にチェックするか、<b>自由に入力 (選択と併用できます)</b> に書くか、両方を使います。選択肢のない質問には<b>自由に入力して回答</b>の欄があります。質問が複数ある時は、全部に回答します。</li><li><b>この内容で回答</b>か、<b>回答しない</b>を押します。</li><li>回答が渡ると (または、回答しないことが伝わると)、カードにそう出ます。依頼が終了すると、「エージェントは、もうこの回答を待っていません。」と出ます。カードを閉じます。</li></ol>
+<p>「渡る」は、エージェントが動いているコンピューター (画面では「ホスト」) に届くという意味です。回答が反映されたかどうかは、カードでは分かりません。</p>
+<h3 id="エージェントが質問を残している場合">エージェントが質問を残している場合</h3>
+<p>カードは見出しの上に「… の質問」と出し、エージェントが書いた範囲で、背景、選択肢、推奨を示します。この種類の質問には <span class="name">kaoiro://agents</span> <code>v2026.12.28.1</code> 以降が必要です。</p>
+<figure class="shot"><img src="../../img/guide/site-question-ja.webp" width="1536" height="1527" loading="lazy" alt="後で答える質問のカード。背景、選択肢 2 つ、推奨、回答までの間に進める内容、期限、コメントの欄、回答と聞き返しのボタン"></figure>
+<ol><li>選択肢を選ぶか、<b>コメント</b>を書くか、両方を使います。全部の選択肢に順番を付けるように求める質問では、順にチェックするか、何も選ばずにコメントだけを送ります。</li><li><b>この内容で回答</b>を押します。サーバーに記録されると、カードに回答と、その後の扱いが出ます。たとえば「回答済み。エージェントにはまだ渡していません」の後、「回答済み。エージェントが受け取りました」と変わります。</li><li>「回答済み」と出たら、カードを閉じます。終了した質問は、机の一覧の最後の<b>終了した質問</b>から開けます。</li></ol>
+<p><b>期限</b>の日付は、エージェントが書いたものです。過ぎても質問は自動で閉じません。</p>
+<p>まだ決められない時は、<b>聞き返す</b>を押して質問を書き、<b>聞き返しを送信</b>を押します。サーバーに記録されると、質問は「エージェントの返信待ち」に移り、返信が来るまで件数に入りません。その間も回答できます。聞き返しは 1 つの質問につき 3 回までです。聞き返しと順番の回答には <span class="name">kaoiro://agents</span> <code>v2026.12.29.1</code> 以降が必要です。</p>
+<h2 id="知っておくと便利">知っておくと便利</h2>
+<ul><li>カードはいつでも閉じられます (Escape でも)。書いたものは、ページを開いている間は残ります。</li><li><b>対応待ち</b>から開いたカードには、そのエージェントとの会話へのリンクがあります。そこで送ったメッセージは、カードへの回答にはなりません。</li><li>会話からもカードを開けます。</li><li>エージェントが出した印には<b>対応済みにする</b>があります。対応が終わったら押します。</li><li><b>机の並び順</b>は「対応待ち優先」か「名前順」、<b>エージェントの並び順</b>は「名前順」で並びます。会話の記録が届くと、どちらも「応答が新しい順」を選べます。幅の狭い画面では、<b>操作と並び順</b>の中にあります。</li><li>回答しても、ツールは許可されません。許可には専用のカードがあり、<b>今回だけ許可</b>と<b>許可しない</b>で決めます (<a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a>)。</li><li>同じ一覧には、ほかにも許可の依頼、エージェントが出した印、エラーで終了したターンが並びます。</li></ul>
+<p class="more">次の手順: <a href="decide-what-a-tool-may-do.html">ツールの使用を許可するか決める</a></p>
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b><span class="name">kaoiro://agents</span></b> は MIT License のオープンソースです。</p>
+    <nav aria-label="資料">
+      <a href="../trial.html">お試し版</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/README.md">お試し版のマニュアル</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/README.md">ドキュメント (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート (英語)</a>
+      <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md">セキュリティ方針 (英語)</a>
+      <a href="https://sakuraiyuta.github.io/kaoiro/assets/jams2026-poster.pdf">学会発表のポスター (PDF)</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>
