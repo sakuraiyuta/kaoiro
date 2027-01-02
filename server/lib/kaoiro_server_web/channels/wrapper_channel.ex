@@ -874,6 +874,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
     include_self? = match?(%{"include_self" => true}, payload)
 
     case read_directory_stores(fn ->
+           # Read states first to reduce cross-generation snapshot mismatches.
            states = AgentStates.directory_snapshot(self_id, self())
            activities = AgentActivity.snapshot()
 

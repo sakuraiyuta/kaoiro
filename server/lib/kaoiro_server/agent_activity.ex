@@ -35,6 +35,9 @@ defmodule KaoiroServer.AgentActivity do
   @doc """
   Starts (or supersedes) a pending lifecycle transition. Pending transactions
   do not consume the active-entry cap.
+
+  `:session_origin` defaults to `"resumed"` for restore and `"new"` for
+  spawn and reset. A spawn with a resume pointer overrides it to `"resumed"`.
   """
   def begin_transition(agent_id, transition_id, kind, started_at, opts \\ [])
       when is_binary(agent_id) and is_binary(transition_id) and
