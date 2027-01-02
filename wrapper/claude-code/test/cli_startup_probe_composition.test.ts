@@ -62,7 +62,7 @@ function probeChild(stdoutLine: string): ChildProcess {
 }
 
 async function runIdleCli(
-  stdoutLine: string | (() => string), realProbe?: ProbeSpawnDeps,
+  stdoutLine: string | (() => string), realProbe?: ProbeSpawnDeps, prompt?: string,
 ): Promise<{
   sent: Envelope[];
   spawnProbe: ReturnType<typeof vi.fn>;
@@ -79,7 +79,7 @@ async function runIdleCli(
   let host!: AgentHost;
   const running = runClaudeCli({
     parseCliArgs: () => ({ configPath: "test" }),
-    loadConfig: () => ({ ...config }),
+    loadConfig: () => ({ ...config, ...(prompt === undefined ? {} : { initial_prompt: prompt }) }),
     createServerLink: (_url, _agentId, options) => {
       queueMicrotask(() => options.onPersonaPrompt?.("system prompt"));
       return { deliveryModes: () => undefined,
@@ -98,6 +98,7 @@ async function runIdleCli(
       return host;
     },
   });
+  void running.catch(() => {});
   if (realProbe === undefined) {
     await vi.waitFor(() => expect(spawnProbe).toHaveBeenCalledTimes(1));
   } else {
@@ -152,7 +153,8 @@ describe("Claude CLI startup probe composition (issue #448)", () => {
 
   it("reads the usage again and sends it before the first turn (issue #2246)", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    onTestFinished(() => { vi.useRealTimers(); });
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    onTestFinished(() => { vi.useRealTimers(); stderr.mockRestore(); });
     const usage = [{ usage_gap: "no_data" }, { usage_gap: "MARKER" },
       { rate_limits: { seven_day: { utilization: 12, resets_at: null } } }];
     const settle = async () => { for (let n = 0; n < 6; n++) await new Promise((done) => setImmediate(done)); };
@@ -168,10 +170,23 @@ describe("Claude CLI startup probe composition (issue #448)", () => {
       }
       expect(spawnProbe).toHaveBeenCalledTimes(3);
       expect(queryFn).not.toHaveBeenCalled();
+      const log = stderr.mock.calls.join("");
+      expect(log).toContain("read failed (no_data), 1 of 3");
+      expect(log).toContain("read failed (invalid_output), 2 of 3");
+      expect(log).not.toContain("MARKER");
     } finally {
       host.close();
       await running;
     }
+  });
+
+  it("starts no probe with an initial prompt", async () => {
+    const spawnProbe = vi.fn(() => probeChild("{}"));
+    const { queryFn, host } = await runIdleCli(
+      "", { spawnProbe, superviseProcessTree: false }, "first turn");
+    await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1));
+    expect(spawnProbe).not.toHaveBeenCalled();
+    host.close();
   });
 
   it("keeps the seed catalog when the startup probe fails", async () => {
