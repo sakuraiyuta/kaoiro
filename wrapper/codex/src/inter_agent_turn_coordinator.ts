@@ -10,6 +10,7 @@ import {
   coalescedMessageCap,
   formatInboundMessage,
   formatInboundMessages,
+  formatInboundTurnText,
   ordinaryPeerInput,
 } from "@kaoiro/agent-common";
 import type {
@@ -580,7 +581,7 @@ export class CodexInterAgentTurnCoordinator {
     const removedConversationIds = batch.conversationIds.filter(cid => !survivingIds.has(cid));
     for (const item of removed) this.#onTerminalQueued?.(item);
     if (items.length === 0) return { batch: null, removedConversationIds };
-    const prepared = { ...batch, items, conversationIds, text: formatInboundMessages(items) };
+    const prepared = { ...batch, items, conversationIds, text: formatInboundTurnText(items) };
     this.#batchByTurnToken.set(turnToken, prepared);
     return { batch: prepared, removedConversationIds };
   }
@@ -655,7 +656,7 @@ export class CodexInterAgentTurnCoordinator {
       peer,
       items,
       conversationIds,
-      text: formatInboundMessages(items),
+      text: formatInboundTurnText(items),
     };
     this.#batchByTurnToken.set(batch.turnToken, batch);
     this.#activeTokenByPeer.set(peer, batch.turnToken);

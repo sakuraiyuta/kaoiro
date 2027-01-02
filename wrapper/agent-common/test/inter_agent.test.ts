@@ -13,6 +13,7 @@ import {
   coalescedMessageCap,
   formatInboundMessage,
   formatInboundMessages,
+  formatInboundTurnText,
   isFormattedInterAgentMessage,
   isRoomChangedNotice,
   type WhoamiSnapshot,
@@ -1821,6 +1822,116 @@ describe("canAddToCoalescedBatch / formatInboundMessages (issue #211 段階3)", 
     expect(text).toContain("in receipt order; each message includes its own conversation_id");
     expect(text).not.toContain("reply to each conversation_id");
     expect(isFormattedInterAgentMessage(text)).toBe(true);
+  });
+});
+
+/** A server notice as the server sends it: one `ts` per change of state, and a
+ *  text that names the peer, so notices about two peers never repeat. */
+function serverNotice(
+  conversationId: string,
+  peer: string,
+  ts: string,
+  reachable = false,
+): Envelope {
+  const envelope = inboundEnvelope(conversationId, "inform", undefined, "server");
+  envelope.ts = ts;
+  envelope.payload.turn_number = 0;
+  if (reachable) {
+    envelope.payload.body = `peer ${peer} is reachable; resend with the same conversation_id if needed`;
+  } else {
+    envelope.payload.error = {
+      code: "reconnecting", message: `peer ${peer} is reconnecting`,
+    } as InterAgentErrorPayload;
+  }
+  return envelope;
+}
+
+describe("formatInboundTurnText (issue #2304)", () => {
+  const batch = (envelopes: Envelope[]) =>
+    envelopes.map(envelope => ({ envelope, mode: "reply-owed" as const }));
+  const blocksOf = (text: string) => text.split("[from server]").length - 1;
+
+  it("shows a notice repeated for 16 conversations once per change (a)", () => {
+    const cids = Array.from({ length: 16 }, (_, i) => `cid-${i + 1}`);
+    const envelopes = [
+      ...cids.map(cid => serverNotice(cid, "agent.x", "2027-01-02T10:00:00.000001Z")),
+      ...cids.map(cid => serverNotice(cid, "agent.x", "2027-01-02T10:00:09.000002Z", true)),
+    ];
+    const text = formatInboundTurnText(batch(envelopes));
+    expect(blocksOf(text)).toBe(2);
+    expect(text.startsWith(formatInboundMessage(envelopes[0]!, { mode: "reply-owed" }).split("\n\n")[0]!)).toBe(true);
+    expect(isFormattedInterAgentMessage(text)).toBe(true);
+    const named = [...text.matchAll(/these conversation_ids: ([^\]]*)\]/g)]
+      .map(match => match[1]!.split(", "));
+    expect(named).toEqual([cids.slice(1), cids.slice(1)]);
+    expect(text).toContain("[32 pending inter-agent messages");
+    expect(text).toContain("shown once");
+  });
+
+  it("joins notices that alternate with another peer's notices (b)", () => {
+    const ts1 = "2027-01-02T10:00:00.000001Z";
+    const ts2 = "2027-01-02T10:00:09.000002Z";
+    const envelopes = [
+      serverNotice("x-1", "agent.x", ts1), serverNotice("y-1", "agent.y", ts1),
+      serverNotice("x-2", "agent.x", ts1), serverNotice("y-2", "agent.y", ts1),
+      serverNotice("x-1", "agent.x", ts2, true), serverNotice("y-1", "agent.y", ts2, true),
+      serverNotice("x-2", "agent.x", ts2, true), serverNotice("y-2", "agent.y", ts2, true),
+    ];
+    const text = formatInboundTurnText(batch(envelopes));
+    expect(blocksOf(text)).toBe(4);
+    // Each group must name its own second member, not only count four blocks.
+    expect(text).toContain("[the same notice was also sent for these conversation_ids: x-2]");
+    expect(text).toContain("[the same notice was also sent for these conversation_ids: y-2]");
+    const order = [
+      "peer agent.x is reconnecting", "peer agent.y is reconnecting",
+      "peer agent.x is reachable", "peer agent.y is reachable",
+    ].map(phrase => text.indexOf(phrase));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order.every(index => index >= 0)).toBe(true);
+  });
+
+  it("keeps a repeat for one conversation in its own block (c)", () => {
+    const envelopes = [
+      serverNotice("c-1", "agent.c", "ts-1"),
+      serverNotice("c-1", "agent.c", "ts-2", true),
+      serverNotice("c-2", "agent.c", "ts-3"),
+    ];
+    const text = formatInboundTurnText(batch(envelopes));
+    expect(blocksOf(text)).toBe(3);
+    const firstC2 = text.indexOf("conversation_id=c-2");
+    expect(firstC2).toBeGreaterThan(text.indexOf("conversation_id=c-1"));
+    const resent = [
+      serverNotice("c-1", "agent.c", "ts-1"),
+      serverNotice("c-1", "agent.c", "ts-4"),
+    ];
+    expect(blocksOf(formatInboundTurnText(batch(resent)))).toBe(2);
+    const sameTs = [
+      serverNotice("c-1", "agent.c", "ts-1"),
+      serverNotice("c-1", "agent.c", "ts-1"),
+    ];
+    expect(blocksOf(formatInboundTurnText(batch(sameTs)))).toBe(2);
+  });
+
+  it("leaves peer messages and unrepeated notices as formatInboundMessages writes them (d)", () => {
+    const peers = [inboundEnvelope("cid-a", "request"), inboundEnvelope("cid-b", "request")];
+    expect(formatInboundTurnText(batch(peers))).toBe(formatInboundMessages(batch(peers)));
+    const mixed = [
+      serverNotice("c-1", "agent.c", "ts-1"), peers[0]!,
+      serverNotice("c-1", "agent.c", "ts-1", true),
+    ];
+    expect(formatInboundTurnText(batch(mixed))).toBe(formatInboundMessages(batch(mixed)));
+    const single = [serverNotice("c-1", "agent.c", "ts-1")];
+    expect(formatInboundTurnText(batch(single))).toBe(
+      formatInboundMessage(single[0]!, { mode: "reply-owed" }));
+    expect(formatInboundTurnText([])).toBe("");
+    // Each condition alone keeps a repeat unjoined: the peer sender (agent_id)
+    // and a non-zero turn_number each block the group.
+    const zeroPeers = [inboundEnvelope("cid-z1", "request"), inboundEnvelope("cid-z2", "request")];
+    for (const envelope of zeroPeers) envelope.payload.turn_number = 0;
+    expect(formatInboundTurnText(batch(zeroPeers))).toBe(formatInboundMessages(batch(zeroPeers)));
+    const nonZero = [serverNotice("c-1", "agent.c", "ts-1"), serverNotice("c-2", "agent.c", "ts-1")];
+    for (const envelope of nonZero) envelope.payload.turn_number = 2;
+    expect(formatInboundTurnText(batch(nonZero))).toBe(formatInboundMessages(batch(nonZero)));
   });
 });
 
