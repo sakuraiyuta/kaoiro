@@ -61,6 +61,8 @@ defmodule KaoiroServer.InterAgentReplyBasis do
     "rate_limit" => "the peer hit a rate limit",
     "context_overflow" => "the peer's context window overflowed",
     "api_error" => "the peer reported an unspecified error",
+    "auto_mode_unchecked" =>
+      "the peer's turn ran to its end, but auto mode could not check some of its tool calls, so those calls did not run",
     "timeout" => "the peer's turn timed out",
     "interrupted" => "the peer's turn was interrupted",
     "watchdog_interrupted" => "the peer's turn was interrupted by its inactivity watchdog",

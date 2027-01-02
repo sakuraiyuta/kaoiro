@@ -41,6 +41,12 @@ defmodule KaoiroServer.InterAgentReplyBasisTest do
       assert {:error, :invalid_internal_notice} =
                InterAgentReplyBasis.admission(changed_message, true)
 
+      # A body that agrees with the changed message leaves only the fixed text to refuse it.
+      changed_both = Map.put(changed_message, "body", "peer error (#{code}): #{message} changed")
+
+      assert {:error, :invalid_internal_notice} =
+               InterAgentReplyBasis.admission(changed_both, true)
+
       assert {:ok, :legacy} =
                InterAgentReplyBasis.admission(Map.delete(notice, "notice_type"), false)
 

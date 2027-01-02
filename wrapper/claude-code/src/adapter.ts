@@ -36,6 +36,10 @@ const ERROR_SUBTYPES: ReadonlySet<string> = new Set([
   "error_max_structured_output_retries",
 ]);
 
+/** Error code of a turn that ran to its end but holds an action that auto mode
+ *  could not check (issue #2257). The peer notice uses the same code. */
+export const AUTO_MODE_UNCHECKED = "auto_mode_unchecked";
+
 /** issue #287: closed code -> {summary, hint} table for the SDK's assistant-
  *  level error classes (SDKAssistantMessageError). Bounded, wrapper-owned
  *  text only — never the SDK's raw result/error text — so the client can
@@ -88,6 +92,12 @@ const ASSISTANT_ERROR_SUMMARIES: Readonly<Record<string, {
   },
   unknown: {
     summary: "APIエラーが発生しました。",
+  },
+  // Set by the wrapper itself (endedWithUncheckedAction), not an SDK class.
+  // The next step is in the summary because a client may show only that.
+  [AUTO_MODE_UNCHECKED]: {
+    summary: "返事は最後まで終わりましたが、auto mode が確認できなかった操作は実行されていません。" +
+      "何が済んだかをこのエージェントに聞き、必要なら残りを改めて頼んでください。",
   },
 };
 
@@ -306,6 +316,18 @@ export function sdkMessageToLogs(message: SDKMessage): LogEntry[] {
   }
 }
 
+/** Whether an error result only says that auto mode could not check an action
+ *  (issue #2257): the turn completed and no API error was reported. A
+ *  `nobody_to_ask` refusal happens outside auto mode, and the SDK may add
+ *  values, so only the two values that fit the text count. */
+function endedWithUncheckedAction(message: SDKResultMessage): boolean {
+  return message.subtype === "success" &&
+    message.terminal_reason === "completed" &&
+    message.api_error_status == null &&
+    message.permission_denials?.some(({ auto_mode_unchecked: why }) =>
+      why === "no_verdict" || why === "no_check_in_session") === true;
+}
+
 /** Final-reply payload of a result message, or null for other messages.
  *  Only a non-error success subtype carries reply text; failures surface as
  *  is_error, plus (issue #123) an error_subtype for UI branching and,
@@ -320,7 +342,8 @@ export function sdkMessageToLogs(message: SDKMessage): LogEntry[] {
  *  because a `success`-subtype error result names no error class of its
  *  own. When present on an error result, it becomes `error_code` plus a
  *  bounded `error_summary`/`recovery_hint` from the wrapper's own closed
- *  code/reason mapping — never a copy of SDK text. */
+ *  code/reason mapping — never a copy of SDK text. Without it, a turn that
+ *  only holds unchecked actions gets the wrapper's own code. */
 export function sdkMessageToResult(
   message: SDKMessage,
   assistantErrorCode?: string,
@@ -355,11 +378,13 @@ export function sdkMessageToResult(
         payload.error_detail = message.stop_reason;
       }
     }
-    if (assistantErrorCode !== undefined) {
-      payload.error_code = assistantErrorCode;
+    const code = assistantErrorCode ??
+      (endedWithUncheckedAction(message) ? AUTO_MODE_UNCHECKED : undefined);
+    if (code !== undefined) {
+      payload.error_code = code;
       const { summary, hint } = message.terminal_reason === "blocking_limit" || message.terminal_reason === "prompt_too_long"
         ? { summary: "コンテキストの上限に達しました。", hint: "内容を要約するか、セッションを新しくしてください。" }
-        : assistantErrorSummary(assistantErrorCode);
+        : assistantErrorSummary(code);
       payload.error_summary = summary;
       if (hint !== undefined) payload.recovery_hint = hint;
     }

@@ -2,7 +2,7 @@
 title: Claude events
 description: Actual message/callback specification of the TypeScript Claude Agent SDK and its verified derivation mapping to kaoiro state.
 status: accepted
-last_updated: 2026-12-29
+last_updated: 2027-01-02
 related: [protocol, plugin-model, architecture, subagent-tasks]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -748,6 +748,18 @@ stamps it on the next `state_change` (the same pattern as `pending_permission`).
 | `done` | `SDKResultMessage` subtype `success` (instant → `waiting_input`) |
 | `error` | `SDKResultMessage` subtype `error_*` / is_error, or `SDKAssistantMessage.error` |
 | `disconnected` | Outside the SDK (wrapper ↔ server disconnect; derived server-side) |
+
+Since CLI 2.1.337 a turn that ran to its end is also an error result when
+auto mode could not check an action and that action did not run. The state
+stays `error` and the sender is told once
+([issue #1614](https://github.com/sakuraiyuta/kaoiro/issues/1614)). The result
+and the notice carry `auto_mode_unchecked` when all of these hold
+([issue #2257](https://github.com/sakuraiyuta/kaoiro/issues/2257)): subtype
+`success`, `terminal_reason: "completed"`, no `api_error_status`, no error
+class on an assistant message, and a `permission_denials` entry whose
+`auto_mode_unchecked` is `no_verdict` or `no_check_in_session`. Other values,
+such as `nobody_to_ask` outside auto mode, keep the general `api_error`. A
+turn whose repeated call ran is an ordinary success.
 
 Once `sending` reaches the server, the existing session-reset state check refuses a
 reset with `agent_busy` (it accepts only `idle` or `waiting_input`), where a root
