@@ -23,6 +23,7 @@ const send = value => process.stdout.write(JSON.stringify(value)+'\\n');
 createInterface({input:process.stdin}).on('line', line => {
  const r=JSON.parse(line), reply=result=>send({id:r.id,result});
  if(r.method==='initialize')reply({userAgent:'fixture/0.153.4'});
+ if(r.method==='config/read')reply({config:{mcp_servers:{kaoiro:{enabled:true},kaoiro__ask:{enabled:true}}}});
  if((r.method==='thread/resume' && r.params.threadId==='thread') ||
     (r.method==='thread/start' && !process.argv[2]))
    reply({thread:{id:'thread'},model:'gpt-5.6-sol',reasoningEffort:'medium'});
