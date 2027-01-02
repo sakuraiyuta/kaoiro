@@ -163,6 +163,8 @@ const UNCHECKED = { reason: "completed", errorClass: "auto_mode_unchecked", code
 it.each([
   { ...UNCHECKED, raw: unchecked.once },
   { ...UNCHECKED, raw: unchecked.several, replied: true },
+  // An SDK class of the same name is not the wrapper's own finding.
+  { reason: "api_error", errorClass: "auto_mode_unchecked", code: "api_error", summary: "APIエラーが発生しました。" },
   { reason: "blocking_limit", errorClass: "invalid_request", code: "context_overflow", summary: "コンテキストの上限に達しました。" },
   { reason: "api_error", errorClass: "rate_limit", code: "rate_limit", summary: "レート制限に達しました。" },
   { reason: "api_error", errorClass: "rate_limit", code: "rate_limit",

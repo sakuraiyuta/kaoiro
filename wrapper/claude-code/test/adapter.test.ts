@@ -748,6 +748,8 @@ describe("a turn with actions that auto mode could not check (issue #2257)", () 
   it("lets the SDK's own error class win", () => {
     expect(sdkMessageToResult(msg(unchecked.once), "server_error")).toMatchObject({
       error_code: "server_error", error_summary: "API サーバでエラーが発生しました。" });
+    expect(sdkMessageToResult(msg(unchecked.once), "auto_mode_unchecked")).toMatchObject({
+      error_code: "auto_mode_unchecked", error_summary: "APIエラーが発生しました。" });
   });
 });
 

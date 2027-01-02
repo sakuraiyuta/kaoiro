@@ -3800,7 +3800,8 @@ export class AgentHost implements EngineAdapter {
         // the operator can see it and decide whether to switch back.
         const fallback = sdkMessageToModelFallback(message);
         if (fallback) this.#applyModelFallback(fallback);
-        const result = sdkMessageToResult(message, this.#pendingAssistantErrorCode);
+        const sdkErrorClass = this.#pendingAssistantErrorCode;
+        const result = sdkMessageToResult(message, sdkErrorClass);
         if (result) {
           // issue #287: every result message closes the turn, so the
           // pending code must not survive to a later, unrelated turn —
@@ -3854,7 +3855,7 @@ export class AgentHost implements EngineAdapter {
             this.#completeActiveTurn(
               {
                 ...(!rateLimit && terminalReason !== undefined ? { reason: terminalReason === "blocking_limit" ? "prompt_too_long"
-                  : result.error_code === AUTO_MODE_UNCHECKED ? AUTO_MODE_UNCHECKED : terminalReason } : {}),
+                  : sdkErrorClass === undefined && result.error_code === AUTO_MODE_UNCHECKED ? AUTO_MODE_UNCHECKED : terminalReason } : {}),
                 ...(rateLimit ? { detail: "rate limit" } : result.error_detail !== undefined
                   ? { detail: result.error_detail }
                   : {}),

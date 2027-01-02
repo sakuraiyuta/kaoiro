@@ -776,15 +776,16 @@ stamps it on the next `state_change` (the same pattern as `pending_permission`).
 
 Since CLI 2.1.337 a turn that ran to its end is also an error result when
 auto mode could not check an action and that action did not run. The state
-stays `error` and the sender is told once
+stays `error`, and an input that still waits for a reply gets one notice
 ([issue #1614](https://github.com/sakuraiyuta/kaoiro/issues/1614)). The result
 and the notice carry `auto_mode_unchecked` when all of these hold
 ([issue #2257](https://github.com/sakuraiyuta/kaoiro/issues/2257)): subtype
-`success`, `terminal_reason: "completed"`, no `api_error_status`, no error
-class on an assistant message, and a `permission_denials` entry whose
-`auto_mode_unchecked` is `no_verdict` or `no_check_in_session`. Other values,
+`success`, `is_error: true`, `terminal_reason: "completed"`, no
+`api_error_status`, no error class on an assistant message, and a
+`permission_denials` entry whose `auto_mode_unchecked` is `no_verdict` or `no_check_in_session`. Other values,
 such as `nobody_to_ask` outside auto mode, keep the general `api_error`. A
-turn whose repeated call ran is an ordinary success.
+turn in which every such call ran when it was repeated, and nothing else
+failed, is an ordinary success.
 
 Once `sending` reaches the server, the existing session-reset state check refuses a
 reset with `agent_busy` (it accepts only `idle` or `waiting_input`), where a root

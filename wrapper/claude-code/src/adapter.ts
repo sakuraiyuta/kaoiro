@@ -39,6 +39,11 @@ const ERROR_SUBTYPES: ReadonlySet<string> = new Set([
 /** Error code of a turn that ran to its end but holds an action that auto mode
  *  could not check (issue #2257). The peer notice uses the same code. */
 export const AUTO_MODE_UNCHECKED = "auto_mode_unchecked";
+/** Not in the table below: an SDK class that happens to have the same name is
+ *  another cause. Holds the next step because a client may show only this. */
+const UNCHECKED_ACTION_SUMMARY =
+  "返事は最後まで終わりましたが、auto mode が確認できなかった操作は実行されていません。" +
+  "何が済んだかをこのエージェントに聞き、必要なら残りを改めて頼んでください。";
 
 /** issue #287: closed code -> {summary, hint} table for the SDK's assistant-
  *  level error classes (SDKAssistantMessageError). Bounded, wrapper-owned
@@ -92,12 +97,6 @@ const ASSISTANT_ERROR_SUMMARIES: Readonly<Record<string, {
   },
   unknown: {
     summary: "APIエラーが発生しました。",
-  },
-  // Set by the wrapper itself (endedWithUncheckedAction), not an SDK class.
-  // The next step is in the summary because a client may show only that.
-  [AUTO_MODE_UNCHECKED]: {
-    summary: "返事は最後まで終わりましたが、auto mode が確認できなかった操作は実行されていません。" +
-      "何が済んだかをこのエージェントに聞き、必要なら残りを改めて頼んでください。",
   },
 };
 
@@ -378,15 +377,16 @@ export function sdkMessageToResult(
         payload.error_detail = message.stop_reason;
       }
     }
-    const code = assistantErrorCode ??
-      (endedWithUncheckedAction(message) ? AUTO_MODE_UNCHECKED : undefined);
-    if (code !== undefined) {
-      payload.error_code = code;
+    if (assistantErrorCode !== undefined) {
+      payload.error_code = assistantErrorCode;
       const { summary, hint } = message.terminal_reason === "blocking_limit" || message.terminal_reason === "prompt_too_long"
         ? { summary: "コンテキストの上限に達しました。", hint: "内容を要約するか、セッションを新しくしてください。" }
-        : assistantErrorSummary(code);
+        : assistantErrorSummary(assistantErrorCode);
       payload.error_summary = summary;
       if (hint !== undefined) payload.recovery_hint = hint;
+    } else if (endedWithUncheckedAction(message)) {
+      payload.error_code = AUTO_MODE_UNCHECKED;
+      payload.error_summary = UNCHECKED_ACTION_SUMMARY;
     }
   }
   return payload;
