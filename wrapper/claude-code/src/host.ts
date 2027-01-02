@@ -1,5 +1,6 @@
 import type { RecoveryReporter } from "@kaoiro/wrapper-core";
 import type { OperatorAnswer, OperatorAnswers, ReplyBasis, DetachedReplyBasis, ReplyOrigin } from "@kaoiro/agent-common";
+import { markPush, pushWasRead, type PushMark } from "./push_evidence.js";
 import { NativeTranscriptReader, type NativeAnchor } from "./native_transcript.js";
 import { NotificationWait } from "./notification_wait.js";
 import { ContinuationRegistry } from "./continuation_registry.js";
@@ -951,6 +952,11 @@ export class AgentHost implements EngineAdapter {
 
   readonly #queue: QueuedTurn[] = [];
   readonly #pushedQueue: PushedReceipt[] = [];
+  /** Operator pushes that no prompt hook has settled as a fold or a root. */
+  readonly #unreadPushes = new Map<string, PushMark | undefined>();
+  /** Operator instructions in #queue when the host first closed. A wait that
+   *  the close ends can still take one out of the queue, to no reader. */
+  #unsentInstructions: number | null = null;
   #pendingPushedReceipt: PushedReceipt | ResumeReceipt | null = null;
   readonly #receiptWaiters = new Set<() => void>();
   #yieldCutReservation: YieldCutReservation | null = null;
@@ -987,7 +993,7 @@ export class AgentHost implements EngineAdapter {
   readonly #notificationWait: NotificationWait | null;
   readonly #taskRecords = new Map<string, TaskRecord>();
   #taskRecordsFullWarned = false;
-  readonly #promptOwners = new Map<string, { sessionId: string; token: string; kind: "wrapper_input" | "sdk_notification"; tainted?: boolean }>();
+  readonly #promptOwners = new Map<string, { sessionId: string; token: string; kind: "wrapper_input" | "sdk_notification"; tainted?: boolean; transcriptPath?: string }>();
   readonly #retiredPromptIds = new Set<string>();
   #turnBoundaryNotify: (() => void) | null = null;
   #notify: (() => void) | null = null;
@@ -1637,6 +1643,7 @@ export class AgentHost implements EngineAdapter {
       if (active.kind !== "sdk_notification" && options.operatorInput) active.operatorFolded = true;
     }
     this.#pushedQueue.push(receipt);
+    if (options.operatorInput) this.#unreadPushes.set(foldId, markPush(this.#promptOwners.get(ownerPromptId)?.transcriptPath));
     writeRedactedStderr(`[kaoiro] ${JSON.stringify({ event: "claude_live_input_accepted", kind: receipt.kind,
       fold_id: receipt.foldId, policy_revision: receipt.policyRevision })}\n`);
     this.#wakeTurnBoundary();
@@ -2024,6 +2031,7 @@ export class AgentHost implements EngineAdapter {
     if (this.#activeTurn?.kind === "sdk_notification") this.toolOrigins.retireIndependent(this.#activeTurn.turnToken);
     this.#clearNotificationCandidates();
     this.#notificationWait?.clear();
+    this.#countUnsent();
     this.#closed = true;
     this.#options.answerSlot?.close();
     this.#wakeReceiptWaiters();
@@ -2313,6 +2321,21 @@ export class AgentHost implements EngineAdapter {
     this.#wakeTurnBoundary();
   }
 
+  #countUnsent(): void {
+    this.#unsentInstructions ??= this.#queue.filter(turn =>
+      turn.inputSource === "operator" && turn.questionId === undefined).length;
+  }
+
+  /** Tells the operator about instructions that the CLI ended without reading. */
+  #reportUnread(): void {
+    const unread = (this.#unsentInstructions ?? 0) +
+      [...this.#unreadPushes].filter(([id, mark]) => !pushWasRead(id, mark)).length;
+    this.#unreadPushes.clear();
+    if (unread === 0) return;
+    this.#emitResult({ is_error: true, error_summary: `The agent process ended, and ${unread === 1 ? "an instruction" : `${unread} instructions`} ` +
+      "you sent may not have reached the model. Check the last reply, and send it again if it still applies." }, null);
+  }
+
   #failStopAdmission(
     activeTurn: QueuedTurn | NotificationTurn | null,
     detail: string,
@@ -2324,6 +2347,7 @@ export class AgentHost implements EngineAdapter {
     this.#invalidateNative();
     this.#setCompacting(false);
     this.#admissionFailStopped = true;
+    this.#countUnsent();
     this.#closed = true;
     this.#options.answerSlot?.close();
     this.#wakeReceiptWaiters();
@@ -2850,7 +2874,8 @@ export class AgentHost implements EngineAdapter {
       this.#openInterval(input.session_id);
       this.toolOrigins.begin(turn.turnToken);
       this.#everStartedTurn = true;
-      this.#promptOwners.set(input.prompt_id, { sessionId: input.session_id, token: turn.turnToken, kind: "wrapper_input" });
+      this.#promptOwners.set(input.prompt_id, { sessionId: input.session_id, token: turn.turnToken, kind: "wrapper_input",
+            transcriptPath: input.transcript_path });
       this.#finishResumeReceipt(receipt, "admitted_root", { prompt_id: input.prompt_id });
       this.#options.onTurnStart?.({ turnToken: turn.turnToken, conversationIds: turn.conversationIds });
       this.#options.onPromptAdmitted?.(turn.turnToken);
@@ -2905,7 +2930,8 @@ export class AgentHost implements EngineAdapter {
           this.toolOrigins.begin(turnToken);
           this.#everStartedTurn = true;
           this.#resolvePushedReceipt(pushed, "root", undefined, turnToken);
-          this.#promptOwners.set(input.prompt_id, { sessionId: input.session_id, token: turnToken, kind: "wrapper_input" });
+          this.#promptOwners.set(input.prompt_id, { sessionId: input.session_id, token: turnToken, kind: "wrapper_input",
+            transcriptPath: input.transcript_path });
           this.#options.onTurnStart?.({ turnToken, conversationIds: pushed.conversationIds, kind: "wrapper_input" });
           this.#options.onPromptAdmitted?.(turnToken);
           return;
@@ -2982,7 +3008,8 @@ export class AgentHost implements EngineAdapter {
     if (active !== null && !uniqueWrapper) this.#intervalAmbiguous = true;
     if (!rejectedPushedReceipt) {
       if (uniqueWrapper) {
-        this.#promptOwners.set(input.prompt_id, { sessionId: input.session_id, token: active!.turnToken, kind: "wrapper_input" });
+        this.#promptOwners.set(input.prompt_id, { sessionId: input.session_id, token: active!.turnToken, kind: "wrapper_input",
+            transcriptPath: input.transcript_path });
         this.#options.onPromptAdmitted?.(active!.turnToken);
         if (active?.questionId) {
           this.#options.answerSlot?.accepted(active.questionId);
@@ -3073,6 +3100,7 @@ export class AgentHost implements EngineAdapter {
       return;
     }
     this.#pendingPushedReceipt = null;
+    if (kind !== "unknown") this.#unreadPushes.delete(receipt.foldId);
     this.#wakeReceiptWaiters();
     this.#clearPendingRootClock();
     this.#options.onPushedInputDecision?.({
@@ -6097,6 +6125,7 @@ export class AgentHost implements EngineAdapter {
     if (this.#foreignOccupancy !== null) {
       this.#failStopLive("SDK stream ended under a foreign root interval; host admission stopped until this wrapper is relaunched");
     }
+    this.#countUnsent();
     this.#closed = true;
     this.#options.answerSlot?.close();
     if (this.#pendingPushedReceipt !== null) {
@@ -6107,6 +6136,7 @@ export class AgentHost implements EngineAdapter {
     this.#notificationWait?.clear();
     this.#startupProbeAbort.abort();
     this.#abortActiveTurn(error);
+    this.#reportUnread();
     const queuedTurns = this.#queue.splice(0);
     for (const turn of queuedTurns) {
       this.#options.onTurnEnd?.({
