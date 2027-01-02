@@ -111,8 +111,9 @@ its instruction order; see
   the conversation_id form one group at the place of its first notice. That
   notice keeps its block, and one line after it names the other
   conversation_ids ([issue #2304](https://github.com/sakuraiyuta/kaoiro/issues/2304)).
-  A group never holds one conversation_id twice. The cap below still counts
-  each block, so the limits do not move.
+  A group never holds one conversation_id twice; a repeat for the same
+  conversation keeps its own block. The cap below still counts each block,
+  so the limits do not move.
 - **Cap count and total size.** A batch from a peer has at most
   **10 messages** (the same order as `MAX_ATTACHMENTS_PER_INSTRUCTION`). A
   batch from `server` (status and recovery notices) has at most **64 messages**

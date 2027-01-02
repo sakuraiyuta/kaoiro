@@ -87,7 +87,7 @@ describe("GrokInterAgentTurnCoordinator", () => {
     const batches = h.coordinator.formBatches("server", items);
     expect(batches.map((batch) => batch.items.length)).toEqual([4, 4]);
     expect(batches[0]!.text).toContain("conversation_ids: s2, s3, s4]");
-    expect(batches.flatMap(h.bodies)).toEqual(items.map(() => body));
+    expect(batches.flatMap((batch) => batch.conversationIds)).toEqual(items.map((_, i) => `s${i + 1}`));
   });
 
   it("shows repeats of one server notice once in the turn text (issue #2304)", () => {
