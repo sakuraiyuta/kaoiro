@@ -75,9 +75,7 @@ a received unknown code retains its value and receives generic guidance.
 No notice reports a peer that is connected and waits for its operator. Its
 turn can stay open until the operator answers
 ([limits of the turn watchdog](../configuration/runner.md#behaviour-settings)). The web client
-lists the open requests. The state in `list_agents` is no proof: a Codex peer
-can read `tool_running` while it waits
-([issue #2283](https://github.com/sakuraiyuta/kaoiro/issues/2283)).
+lists the open requests.
 
 `receipt_unknown` is separate from `api_error`; neither has a sub-code.
 `ERROR_CODE_GUIDANCE_SUMMARY` is interpolated into
