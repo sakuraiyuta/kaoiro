@@ -55,13 +55,14 @@ it("closes in its turn when Muse gives the call up", async () => {
   });
 });
 
-it("stays open when it was asked outside a turn", async () => {
+it("stays open when it was asked outside a turn, where other tools are void", async () => {
   await withCli(async (host, envelopes) => {
     await host.send("question:late");
     await until(() => expect(envelopes.some((e) => e.type === "question_request")).toBe(true));
     expect(states(envelopes).some(shown)).toBe(false);
     await host.send("hello");
     expect(states(envelopes).some(shown)).toBe(true);
+    expect(envelopes.some((e) => e.type === "permission_request")).toBe(false);
   });
 });
 

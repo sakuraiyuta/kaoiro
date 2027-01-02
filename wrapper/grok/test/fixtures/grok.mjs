@@ -993,8 +993,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
           } else finish(msg.id, JSON.stringify(result));
           break;
         }
-        // question:<own|late>[:<ms>] asks the operator, in this turn or after it.
-        // After <ms> the client gives up with the cancellation alone.
+        // question:<own|late>[:<ms>] asks in or after this turn; <ms> later it only cancels.
         if (text.startsWith("question:")) {
           const [, when, ms] = text.split(":");
           await connecting;
@@ -1002,8 +1001,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
           setTimeout(() => void client.callTool({ name: "ask_user_question", arguments: { questions: [{
             question: "Go?", header: "Go", multiSelect: false, options: [
               { label: "Yes", description: "y" }, { label: "No", description: "n" }] }] } }, undefined, ms ? { timeout: Number(ms) } : {}).then(
-            (result) => record("answer", { text: result.content[0].text }),
-            () => record("gave-up")), when === "late" ? 100 : 0);
+            (result) => record("answer", { text: result.content[0].text }), () => {}), when === "late" ? 100 : 0);
           break;
         }
         // reset-late calls request_session_reset after its turn has ended.

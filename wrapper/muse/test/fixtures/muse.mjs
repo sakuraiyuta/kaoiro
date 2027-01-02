@@ -391,6 +391,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
           await connecting;
           if (when === "late") finish(msg.id, "");
           else sleepingPrompt = msg.id;
+          if (when === "late") setTimeout(() => void mcpClient.callTool({
+            name: "request_session_reset", arguments: { mode: "new" } }).catch(() => {}), 100);
           setTimeout(() => void mcpClient.callTool({ name: "ask_user_question", arguments: { questions: [{
             question: "Go?", header: "Go", multiSelect: false, options: [
               { label: "Yes", description: "y" }, { label: "No", description: "n" }] }] } }, undefined, ms ? { timeout: Number(ms) } : {}).catch(() => {}), when === "late" ? 100 : 0);
@@ -402,8 +404,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
             method: "session/request_permission", params: { sessionId: sid,
               toolCall: { toolCallId: "held", title: "held" },
               options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }] } }) + "\n");
-          await awaitResponse("held");
-          break;
+          return void awaitResponse("held");
         }
         if (lastLine.startsWith("reset:")) {
           await connecting;
