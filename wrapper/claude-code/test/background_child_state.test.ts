@@ -191,11 +191,18 @@ describe("a request while no turn is active (issue #2263)", () => {
     await r.result();
     expect(r.seen()).toEqual(["done[]", "waiting_input[]"]);
   }));
-  it.each(["permission", "question"] as const)("opens nothing for a %s that is already over", kind => atRest(async r => {
-    const over = await r.open(kind, AbortSignal.abort());
-    expect((await over.answer)!.behavior).toBe("deny");
-    await r.open("permission"); r.seen();
-    r.host.failStopForWatchdogAttributionUnknown(); r.seen();
+  it.each(["permission", "question"] as const)("opens nothing for a %s that is already cancelled", kind => atRest(async r => {
+    expect((await (await r.open(kind, AbortSignal.abort())).answer)!.behavior).toBe("deny");
+    expect(r.seen()).toEqual([]);
+    // The broker saw no request: the next one is its first.
+    await r.open("permission");
+    expect(r.seen()).toEqual(["waiting_permission[P1]"]);
+  }));
+  it.each(["permission", "question"] as const)("opens nothing for a %s after a fail-stop, also in a live turn", kind => atRest(async r => {
+    await r.open("permission"); void r.take(); await r.send("second");
+    r.host.failStopForWatchdogAttributionUnknown();
+    expect(r.host.activeInterAgentTurnToken()).not.toBeNull();
+    r.seen();
     expect((await (await r.open(kind)).answer)!.behavior).toBe("deny");
     await r.allow("P1");
     expect(r.seen()).toEqual([]);
