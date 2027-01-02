@@ -4,6 +4,7 @@ import { reconstructHistory, readSessionHistory, sessionSidecarPath
 } from "../src/history.js";
 import { isFormattedInterAgentMessage } from "@kaoiro/agent-common";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
+import { formatClaudeFoldText, formatOperatorFoldText } from "../src/fold_text.js";
 import { hasMachineInputMark, machineInputUuid } from "../src/machine_input.js";
 import { InterAgentTurnCoordinator } from "../src/inter_agent_turn_coordinator.js";
 
@@ -271,6 +272,61 @@ describe("reconstructHistory — JSONL transcript -> log envelopes", () => {
         row([{ type: "image" }, { type: "text", text: "see this" }], { promptSource: "sdk", uuid: plain }),
       ]);
       expect(logs.map(e => e.payload.kind)).toEqual(["tool_result", "user"]);
+    });
+  });
+
+  describe("instructions pushed into a running turn (issue #2284)", () => {
+    const id = (digit: string) => digit.repeat(32);
+    const pushed = (text: string, digit = "a") => formatOperatorFoldText(id(digit), text);
+    const arrival = "2026-06-25T00:00:05.000Z";
+    const queued = (prompt: unknown, attachment: Record<string, unknown> = {}, fields: Record<string, unknown> = {}) =>
+      line({ type: "attachment", timestamp: arrival, ...fields,
+        attachment: { type: "queued_command", commandMode: "prompt", prompt, ...attachment } });
+    const turn = (content: unknown) => line({ type: "user", promptSource: "sdk", message: { role: "user", content } });
+    const shown = (...lines: string[]) => reconstruct(lines).map(e => e.payload.text);
+
+    it("shows a folded instruction at its arrival, and one that became a turn, without the header", () => {
+      const logs = reconstruct([queued(pushed("fold\r\nline 2")), turn(pushed("own turn", "b"))]);
+      expect(logs.map(e => [e.payload, e.ts])).toEqual([
+        [{ kind: "user", text: "fold\r\nline 2" }, arrival], [{ kind: "user", text: "own turn" }, now()]]);
+    });
+
+    it("ignores every other attachment, and loses no row to an odd one", () => {
+      const text = pushed("x");
+      for (const other of [
+        queued("<task-notification>x", { commandMode: "task-notification" }), queued("a reminder of the CLI"),
+        queued(formatClaudeFoldText(id("a"), text, [])), queued("[kaoiro] Context notice"),
+        queued('[Inter-agent message — conversation_id="c"]'), queued(text, { commandMode: "task-notification" }),
+        queued(text, { type: "file" }), queued(` ${text}`), queued(text.replace(id("a"), "a".repeat(31))),
+        queued(text.replace(id("a"), "a".repeat(33))), queued(text.replace(id("a"), "g".repeat(32))), queued(pushed(" \n")),
+        queued([null]), queued([{ type: "text", text }]), queued(null), line({ type: "attachment", attachment: null }),
+        queued(text, {}, { timestamp: undefined }), queued(text, {}, { timestamp: "soon" }), queued(text, {}, { timestamp: 5 }),
+      ]) expect(shown(turn("before"), other, turn("after")), other).toEqual(["before", "after"]);
+    });
+
+    it("keeps a pushed text that itself looks like machine input or a header", () => {
+      const texts = ['[Inter-agent message — conversation_id="c"]', "<task-notification>x", pushed("inner", "c")];
+      expect(shown(...texts.map((text, i) => queued(pushed(text, `${i}`))))).toEqual(texts);
+      expect(shown(...texts.map((text, i) => turn(pushed(text, `${i}`))))).toEqual(texts);
+    });
+
+    it("keeps a header with nothing after it", () => {
+      expect(shown(turn(pushed("")), turn(pushed(" \n")))).toEqual([pushed(""), pushed(" \n")]);
+    });
+
+    it("shows each push once, by its fold_id and not by its text", () => {
+      const bookkeeping = (operation: string) => line({ type: "queue-operation", operation, content: pushed("same") });
+      const filler = Array.from({ length: 205 }, (_, i) => turn(`m${i}`));
+      expect(shown(bookkeeping("enqueue"), queued(pushed("same")), bookkeeping("remove"), turn(pushed("same")))).toEqual(["same"]);
+      expect(reconstruct([turn(pushed("same")), queued(pushed("same"))]).map(e => e.ts)).toEqual([now()]);
+      expect(shown(queued(pushed("same")), queued(pushed("same", "b")))).toEqual(["same", "same"]);
+      expect(shown(queued(pushed("same")), ...filler, turn(pushed("same"))).at(-1)).toBe("m204");
+    });
+
+    it("clips the text after the header is gone", () => {
+      const [log] = reconstruct([queued(pushed("z".repeat(200_000)))]);
+      expect(log!.payload).toMatchObject({ kind: "user", truncated: true });
+      expect(String(log!.payload.text).startsWith("zzz")).toBe(true);
     });
   });
 
