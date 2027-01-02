@@ -402,6 +402,29 @@ defmodule KaoiroServerWeb.PermissionRecoveryTest do
     end
   end
 
+  # Without a refusal both pass, so nothing else in the report stops them. The
+  # values that a refusal leaves on display (issue 2249) must not let them pass.
+  test "a refusal stops a reset and a request that were possible before", %{id: id} do
+    operator = operator()
+    limits = %{"rate_limits" => %{"seven_day" => %{"utilization" => 0.5}}, "model" => "m"}
+
+    for rejection <- [nil | @rejections],
+        {command, body, reason} <- [
+          {"session_reset", %{"mode" => "new"}, "unsupported_session_reset"},
+          {"set_permission", %{"network_access" => true}, "permission_not_ready"}
+        ] do
+      agent = "#{id}-#{command}-#{rejection}"
+      on_exit(fn -> KaoiroServer.SessionResets.delete(agent) end)
+      channel = wrapper(agent, "codex")
+      report(channel, agent, Map.merge(running("codex"), limits))
+      if rejection, do: send_ok(channel, envelope(agent, rejection, %{}))
+      ref = push(operator, command, Map.merge(%{"version" => "0", "agent_id" => agent}, body))
+      assert_reply ref, status, reply
+      expected = if rejection, do: {:error, reason}, else: {:ok, nil}
+      assert {rejection, command, {status, reply[:reason]}} == {rejection, command, expected}
+    end
+  end
+
   describe "a request while the latest envelope names nothing" do
     for engine <- @engines, rejection <- @rejections do
       test "#{engine} after #{rejection}: accepted within the reported limits", %{id: id} do
