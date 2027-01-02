@@ -2,7 +2,7 @@
 title: Grok Build ACP engine
 description: Resident ACP host, tools, permissions and unsupported operations.
 status: accepted
-last_updated: 2026-12-30
+last_updated: 2027-01-03
 ---
 
 # Grok Build ACP engine
@@ -85,7 +85,7 @@ connect" after 15 s). `waiting_input` is reported only after both.
 The ACP client lives in `wrapper/agent-common/src/acp/`; the loopback HTTP
 MCP host lives alongside it in `src/toolhost.ts`. Grok's `src/acp/` files
 re-export the shared modules. Grok uses the default `Writable.toWeb`
-output and the existing question lifetime. Vendor behaviour reaches the client
+output and the shared question lifetime. Vendor behaviour reaches the client
 through injection points; Grok's side of each lives in `src/grok/wire.ts`
 and `src/grok/events.ts`.
 Each wrapper importing `@kaoiro/agent-common/dist/*.js` maps those imports
@@ -978,6 +978,10 @@ kaoiro turn's result, events or state, and starts or ends no kaoiro turn. Its
 permission requests, and any request whose call has no own `tool_call`, are
 answered `cancelled` without a `permission_request` envelope and logged as a
 `system` line. A tool that needs no permission can still run in such a turn.
+
+A question that such a turn or a background subagent asks through kaoiro is shown
+and can be answered. It closes with its call, and at the latest when the next
+kaoiro turn ends, which includes an input that was dropped or refused unstarted.
 
 An operator turn queued behind a foreign one stays active; the foreign
 updates keep its inactivity timer alive. `session/cancel` stops only the

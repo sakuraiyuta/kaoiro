@@ -44,11 +44,12 @@ export interface ToolHostOptions {
   resolveOrigin?: (
     metadata: unknown,
   ) => ReplyOrigin | undefined | Promise<ReplyOrigin | undefined>;
-  /** A request spans turns, so each call also follows the active turn
-   * lifetime. Calls outside a turn receive an already-aborted signal. */
+  /** A request spans turns, so each call also follows what this returns: the
+   * active turn's signal ends the call with its turn, `null` hands it an
+   * already-aborted signal, and `undefined` leaves it to its request alone. */
   turnSignal?: (
     name: string, metadata: CallToolRequest["params"]["_meta"],
-  ) => AbortSignal | null;
+  ) => AbortSignal | null | undefined;
   bodyReader?: BodyReader;
 }
 

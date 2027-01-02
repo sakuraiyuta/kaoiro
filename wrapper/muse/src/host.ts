@@ -413,7 +413,9 @@ export class MuseHost implements EngineAdapter {
     check();
     const executable = this.#options.executable ?? config.engine_executable ?? "muse";
     const toolHost = await ToolHost.listen(this.#options.toolDescriptors ?? [], {
-      turnSignal: () => this.#signal?.signal ?? null,
+      // A question outside a turn can still be answered.
+      turnSignal: (name) => this.#signal?.signal ??
+        (name === "ask_user_question" ? undefined : null),
     });
     if (this.#closing) {
       toolHost.close();
@@ -731,9 +733,10 @@ export class MuseHost implements EngineAdapter {
       clearTimeout(this.#timer);
       clearTimeout(this.#abortTimer);
       this.#watchdogGrace = false;
+      // First: a wait that the abort closes must not arm the watchdog again.
+      this.#active = undefined;
       this.#signal?.abort();
       this.#signal = undefined;
-      this.#active = undefined;
       this.#reportToolsMissing();
       this.#options.onTurnEnd?.({
         turnToken: turn.token,

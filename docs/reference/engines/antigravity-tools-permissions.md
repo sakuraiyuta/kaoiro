@@ -2,7 +2,7 @@
 title: Antigravity tools and permissions
 description: The cell mapping onto agy's own modes and sandbox, the relay of agy's permission asks, refused selections, the per-generation customization tree and the Stop hook answer, kaoiro tools over the shared HTTP tool host, retirement, and the known limitations of the Antigravity ACP host.
 status: provisional
-last_updated: 2026-12-29
+last_updated: 2027-01-03
 related: [protocol, antigravity-adapter]
 ---
 
@@ -492,12 +492,12 @@ healthy work with the turn.
   after that reserves nothing.
 - **The 180 s MCP limit.** `agy` aborts the HTTP request of a `tools/call`
   held for 180 s and sends `notifications/cancelled`; the call fails and the
-  model sees a timeout (measured with a stub tool, not the real tool host).
+  model sees a timeout (measured with a stub tool; on 1.6.7 with the real tool host).
   The aborted request aborts the handler's signal, so a question, an approval
   or a `send_to_agent` reply wait closes at the cut, and at the latest when
   the turn's window closes.
-  `notifications/cancelled` arrives as a separate stateless request and
-  does not by itself abort the held call.
+  `notifications/cancelled` arrives as a separate stateless request. By
+  itself it closes the call's question and does not abort the held call.
 - **Session reset.** A reset reserved through `request_session_reset` is
   bound to the turn whose window was open; it is carried out only when that
   turn ends with a prompt response from `agy` and no interrupt, and any

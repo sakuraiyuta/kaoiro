@@ -325,3 +325,78 @@ describe("tools with a dialog of their own, when Grok asks first (issue #1793)",
         });
     });
 });
+
+describe("a question and its call (issue #2299)", () => {
+  const states = (all: Envelope[]) => all.filter((e) => e.type === "state_change");
+  const shown = (e: Envelope | undefined) =>
+    (e?.ext.pending_question as { request_id: string } | undefined)?.request_id;
+  const after = (all: Envelope[]) => states(all.slice(all.map((e) => e.type).lastIndexOf("result")));
+  const asked = async ({ envelopes }: Context) => {
+    await vi.waitFor(() => expect(states(envelopes()).some(shown)).toBe(true), { timeout: 5_000 });
+    return shown(states(envelopes()).find(shown))!;
+  };
+  const gone = ({ envelopes }: Context) => vi.waitFor(() => expect(states(envelopes()).slice(-1)
+    .map((e) => [e.state, shown(e)])).toEqual([["waiting_input", undefined]]), { timeout: 5_000 });
+
+  it("closes outside a turn when Grok gives the call up", async () => {
+    await withCli({}, async (context) => {
+      await context.host.send("question:late:300");
+      await asked(context);
+      await gone(context);
+    });
+  });
+
+  it("can be answered outside a turn", async () => {
+    await withCli({}, async (context) => {
+      await context.host.send("question:late");
+      context.options.onQuestionResponse?.({
+        request_id: await asked(context), answers: { "Go?": "Yes" } });
+      await vi.waitFor(() => expect(String(context.events()
+        .find((e) => e.event === "answer")?.text)).toContain("Yes"), { timeout: 5_000 });
+      await gone(context);
+    });
+  });
+
+  it("reports no state when the host closes with it open", async () => {
+    await withCli({}, async (context) => {
+      await context.host.send("question:late");
+      await asked(context);
+      const before = states(context.envelopes()).length;
+      context.host.close();
+      await context.host.closed;
+      expect(states(context.envelopes()).slice(before)).toEqual([]);
+    });
+  });
+
+  it("leaves the end of a peer's turn one marked state without it", async () => {
+    await withCli({}, async (context) => {
+      await context.host.send("question:late");
+      const id = await asked(context);
+      context.options.onInterAgentMessage?.({
+        version: "0", agent_id: "peer", type: "inter_agent_message", state: "idle", ext: {},
+        payload: { to: "reset.grok", conversation_id: "c", turn_number: 1, kind: "request",
+          body: "hi", meta: { done: false, propose_next: "" } },
+      } as unknown as Envelope);
+      await vi.waitFor(() => expect(context.results()).toHaveLength(2), { timeout: 5_000 });
+      const all = states(context.envelopes());
+      const [first] = after(context.envelopes());
+      expect(shown(all[all.indexOf(first!) - 1])).toBe(id);
+      expect([first!.state, first!.ext.turn_origin, shown(first)])
+        .toEqual(["waiting_input", "peer", undefined]);
+    });
+  });
+
+  it.each(["permission", "question:own"])(
+    "a turn cancelled during %s leaves no tool state and no running watchdog", async (text) => {
+      await withCli({ answer: "none", config: { turn_watchdog_inactivity_ms: 1_000 } },
+        async ({ host, envelopes }) => {
+          const turn = host.send(text);
+          await vi.waitFor(() => expect(host.state).toMatch(/^waiting_[pq]/), { timeout: 5_000 });
+          await host.interrupt();
+          await turn;
+          await settle(1_400);
+          expect(after(envelopes()).map((e) => e.state)).toEqual(["waiting_input"]);
+          await host.send("hello");
+        });
+    });
+});

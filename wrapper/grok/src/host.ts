@@ -657,7 +657,9 @@ export class GrokHost implements EngineAdapter {
       const policy = await wait(inspectPolicy(executable, this.#options.cwd, env, profile, signal));
       // Always collect the listener even if close won while listen was pending.
       toolHost = await ToolHost.listen(this.#options.toolDescriptors ?? [],
-        { turnSignal: () => this.#signal?.signal ?? null });
+        // A question outside a turn can still be answered.
+        { turnSignal: (name) => this.#signal?.signal ??
+          (name === "ask_user_question" ? undefined : null) });
       check();
       await at("spawn");
       const childProcess = new GrokProcess(executable, this.#options.cwd, withTrialApiKey(env));
@@ -1103,9 +1105,9 @@ export class GrokHost implements EngineAdapter {
       this.#removeAttachments();
       clearTimeout(this.#timer);
       clearTimeout(this.#abortTimer);
-      this.#signal?.abort();
-      this.#signal = undefined;
+      // First: a wait that the abort closes must not arm the watchdog again.
       this.#active = undefined;
+      this.#signal?.abort();
       this.#operatorDenied = false;
       this.#ownership.end();
       this.#cancelOnStart = false;
@@ -1124,6 +1126,7 @@ export class GrokHost implements EngineAdapter {
           ? { authoritative: false, why: "the wrapper is shutting down" }
           : settled,
       });
+      this.#signal = undefined;
       if (!this.#closing) this.#state("waiting_input", peerResult);
       const generation = this.#current;
       if (!this.#closing && generation) void this.#refreshRateLimits(generation);
@@ -1804,6 +1807,9 @@ export class GrokHost implements EngineAdapter {
     } else if (this.#active) {
       this.#event({ kind: "question_resolved" });
       this.#progress();
+    } else if (!this.#closing && !this.#signal) {
+      // Outside a turn nothing else reports it; a turn's end does (#execute).
+      this.#state(this.state === "waiting_question" ? "waiting_input" : this.state);
     }
   }
   renameDisplayName(name: string, revision: number) {

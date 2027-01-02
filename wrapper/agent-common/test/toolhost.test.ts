@@ -4,10 +4,14 @@ import http from "node:http";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  askUserQuestionDescriptor,
   bindAcceptedSend,
   bindToolResultHandoff,
+  QuestionBroker,
   stateSheetTools,
+  type PendingQuestionExt,
   type ToolDescriptor,
+  type WrapperConfig,
 } from "../src/index.js";
 import { expectPanelSchema, sheetLink } from "./state_sheet_contract.js";
 import { readBoundedBody, ToolHost } from "../src/toolhost.js";
@@ -346,13 +350,13 @@ describe("the body size limit (issue #604)", () => {
 });
 
 /** A call on the real HTTP path from this process, which the test can drop. */
-function startCall(host: ToolHost, name: string) {
+function startCall(host: ToolHost, name: string, args: unknown = {}) {
   const { port, token } = entryOf(host);
   const body = JSON.stringify({
     jsonrpc: "2.0",
     id: 9,
     method: "tools/call",
-    params: { name, arguments: {} },
+    params: { name, arguments: args },
   });
   const request = http.request({
     host: "127.0.0.1",
@@ -468,6 +472,41 @@ describe("call lifetime (issue #347, over HTTP)", () => {
     expect(await done).toBe("closed");
     await vi.waitFor(() => expect(rollback).toHaveBeenCalledOnce());
     expect(commit).not.toHaveBeenCalled();
+  });
+});
+
+describe("a question and its call (issue #2299)", () => {
+  const args = { questions: [{ question: "Go?", header: "Go", multiSelect: false,
+    options: [{ label: "Yes", description: "y" }, { label: "No", description: "n" }] }] };
+  async function ask(turn: AbortSignal | undefined) {
+    const slots: (PendingQuestionExt | null)[] = [];
+    const broker = new QuestionBroker({ send: () => {}, onPendingChange: (p) => slots.push(p),
+      config: { agent_id: "a", persona: { id: "p", name: "P", sprite_set: "p" } } as WrapperConfig });
+    const host = await listen([askUserQuestionDescriptor(broker.decide.bind(broker))],
+      { turnSignal: () => turn });
+    return { slots, broker, host, call: startCall(host, "ask_user_question", args) };
+  }
+
+  it.each(["request closes", "turn ends", "caller cancels it and keeps the request open"])(
+    "closes the question when its %s", async (end) => {
+      const turn = new AbortController();
+      const { slots, host, call } = await ask(turn.signal);
+      await vi.waitFor(() => expect(slots).toHaveLength(1));
+      if (end === "request closes") call.request.destroy();
+      else if (end === "turn ends") turn.abort();
+      else await fetch(host.mcpServer().url, { method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream",
+          Authorization: host.mcpServer().headers[0]!.value },
+        body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled",
+          params: { requestId: 9 } }) });
+      await vi.waitFor(() => expect(slots.at(-1)).toBeNull());
+    });
+
+  it("leaves a question without a turn open until it is answered", async () => {
+    const { slots, broker, call } = await ask(undefined);
+    await vi.waitFor(() => expect(slots).toHaveLength(1));
+    broker.resolve({ request_id: slots[0]!.request_id, answers: { "Go?": "Yes" } });
+    expect(JSON.stringify(await call.done)).toContain("Yes");
   });
 });
 

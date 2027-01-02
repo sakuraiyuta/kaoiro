@@ -37,7 +37,7 @@ export interface ToolHandlerContext {
    *  handler whose effect outlives the call (a reservation) must check it
    *  after every await and do nothing once it has fired. */
   signal?: AbortSignal;
-  /** The caller gave the call up. It ends a reply wait and never stops a send,
+  /** The caller gave the call up. It ends a wait and never stops a send,
    *  because the cancellation can belong to another caller. */
   abandoned?: AbortSignal;
 }

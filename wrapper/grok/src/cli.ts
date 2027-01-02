@@ -477,7 +477,7 @@ export async function runGrokCli(
         toolDescriptors: [
           ...interAgent.descriptors(),
           ...stateSheetTools(link),
-          askUserQuestionDescriptor((questions) => question.decide(questions)),
+          askUserQuestionDescriptor((questions, signal) => question.decide(questions, signal)),
           // Grok may not ask before a kaoiro tool call (issue #658, M4), and
           // the host can answer when it does (issue #1793), so this gate is
           // the operator's approval: every call asks.

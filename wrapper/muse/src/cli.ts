@@ -402,7 +402,7 @@ export async function runMuseCli(
         toolDescriptors: [
           ...interAgent.descriptors(),
           ...stateSheetTools(link),
-          askUserQuestionDescriptor((questions) => question.decide(questions)),
+          askUserQuestionDescriptor((questions, signal) => question.decide(questions, signal)),
           operatorApprovalGated(
             requestSessionResetDescriptor({
               reserve: (mode, reason) => sessionReset.reserve(mode, reason,

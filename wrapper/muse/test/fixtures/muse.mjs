@@ -385,6 +385,26 @@ createInterface({ input: process.stdin }).on("line", (line) => {
             JSON.stringify({ at: "turn-end", abs: Date.now() }) + "\n");
           return finish(msg.id, "done");
         }
+        // question:<own|late>[:<ms>]: as in the Grok fixture.
+        if (lastLine.startsWith("question:")) {
+          const [, when, ms] = lastLine.split(":");
+          await connecting;
+          if (when === "late") finish(msg.id, "");
+          else sleepingPrompt = msg.id;
+          setTimeout(() => void mcpClient.callTool({ name: "ask_user_question", arguments: { questions: [{
+            question: "Go?", header: "Go", multiSelect: false, options: [
+              { label: "Yes", description: "y" }, { label: "No", description: "n" }] }] } }, undefined, ms ? { timeout: Number(ms) } : {}).catch(() => {}), when === "late" ? 100 : 0);
+          break;
+        }
+        if (lastLine === "hold-permission") {
+          sleepingPrompt = msg.id;
+          process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: "held",
+            method: "session/request_permission", params: { sessionId: sid,
+              toolCall: { toolCallId: "held", title: "held" },
+              options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }] } }) + "\n");
+          await awaitResponse("held");
+          break;
+        }
         if (lastLine.startsWith("reset:")) {
           await connecting;
           const [, mode, ending] = lastLine.split(":");

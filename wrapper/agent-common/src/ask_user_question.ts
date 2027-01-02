@@ -72,7 +72,12 @@ export function askUserQuestionDescriptor(
           isError: true,
         };
       }
-      const decision = await decide(parsed.data.questions, context?.signal);
+      // Some engines give a call up with the cancellation alone and leave its
+      // request open, so either signal closes the question.
+      const { signal, abandoned } = context ?? {};
+      const ended = signal && abandoned
+        ? AbortSignal.any([signal, abandoned]) : signal ?? abandoned;
+      const decision = await decide(parsed.data.questions, ended);
       if (decision.cancelled) {
         return {
           content: [

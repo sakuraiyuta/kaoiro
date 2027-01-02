@@ -2,7 +2,7 @@
 title: Muse ACP engine
 description: Resident ACP host for Muse Code's experimental `muse acp`, its capabilities and its declared limits.
 status: draft
-last_updated: 2026-12-31
+last_updated: 2027-01-03
 ---
 
 # Muse ACP engine
@@ -297,7 +297,9 @@ is resident, cancellation (`session/cancel`), operator permission requests
 with the `allow_once` / `reject_once` option; a pending request publishes
 `waiting_permission` and pauses the turn watchdog until it is answered; see
 [Permission request content](#permission-request-content) for what it shows),
-user questions through the kaoiro `ask_user_question` tool, normal peer
+user questions through the kaoiro `ask_user_question` tool (each closes with its
+call or with a turn's end; one asked outside a turn is shown from the next turn,
+[issue #2310](https://github.com/sakuraiyuta/kaoiro/issues/2310)), normal peer
 messages, and context usage from ACP `usage_update` (`ext.context`). See
 [Launch model and effort](#launch-model-and-effort) for launch selection.
 Cold resume is
