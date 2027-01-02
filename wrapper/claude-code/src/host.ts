@@ -147,6 +147,11 @@ const boundedFailureField = (value: string | undefined, allowed: ReadonlySet<str
 /** Cap on queued user turns; send() throws beyond this (fail fast). */
 const MAX_QUEUED_TURNS = 1000;
 
+/** How long a pushed input may wait for its prompt hook after the old result.
+ *  A healthy one took 5.4 s with a 160 MB transcript on a busy machine (issue
+ *  #2264). */
+export const PENDING_RECEIPT_ROOT_TIMEOUT_MS = 30_000;
+
 /** Settles a canUseTool wait whose own turn was torn down before the
  *  operator answered. A symbol, not a decision shape, so racing it against
  *  the decider can never be mistaken for a real deny (issue #285). */
@@ -1506,7 +1511,7 @@ export class AgentHost implements EngineAdapter {
   }
 
   get pendingReceiptRootTimeoutMs(): number {
-    return this.#options.pendingReceiptRootTimeoutMs ?? 2_000;
+    return this.#options.pendingReceiptRootTimeoutMs ?? PENDING_RECEIPT_ROOT_TIMEOUT_MS;
   }
 
   get resumeReceiptMaxWaitMs(): number {

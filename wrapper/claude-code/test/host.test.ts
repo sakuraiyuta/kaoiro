@@ -10074,6 +10074,47 @@ describe("AgentHost phase-2 pushed input receipts", () => {
     } finally { releaseHook.resolve(); host.close(); await running; }
   });
 
+  it.each([[29_999, "root"], [30_000, "unknown"]] as const)("gives a late root hook 30 s by default: %i ms", async (elapsed, decided) => {
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const ready = deferred(), oldEnded = deferred(), releaseHook = deferred();
+    const decisions: string[] = [];
+    let now = 0;
+    const host = new AgentHost(config, {
+      onState: () => {}, deliveryPolicy: legacyDeliveryPolicy(), nowMs: () => now,
+      onTurnEnd: () => oldEnded.resolve(),
+      onPushedInputDecision: decision => decisions.push(decision.kind),
+      queryFn: makeQueryFn(({ prompt, options }) => asQuery((async function* () {
+        const input = prompt[Symbol.asyncIterator]();
+        const hook = (id: string, text: string) => options.hooks!.UserPromptSubmit!.at(-1)!.hooks[0]!({
+          hook_event_name: "UserPromptSubmit", session_id: "s", prompt_id: id, prompt: text,
+        } as never, undefined, { signal: new AbortController().signal });
+        await input.next();
+        await hook("p1", "T");
+        yield msg({ type: "system", subtype: "init", session_id: "s" });
+        ready.resolve();
+        const pushed = (await input.next()).value!;
+        yield result("success", { result: "T done" });
+        await releaseHook.promise;
+        await hook("p2", pushed.message.content as string);
+        if (decided === "root") yield result("success", { result: "F done" });
+      })())),
+    });
+    const running = host.run();
+    try {
+      await host.send("T");
+      await ready.promise;
+      expect(host.pushLiveInput({ kind: "fold", text: id => `fold_id: ${id}`, envelopes: [], conversationIds: [] })).toMatchObject({ kind: "pushed" });
+      await oldEnded.promise;
+      await new Promise(resolve => setImmediate(resolve));
+      now = elapsed;
+      expect(host.tickPendingReceiptRootTimeout()).toBe(decided === "unknown");
+      expect(host.state === "error").toBe(decided === "unknown");
+      releaseHook.resolve();
+      await running;
+      expect(decisions).toEqual([decided]);
+    } finally { releaseHook.resolve(); host.close(); await running; stderr.mockRestore(); }
+  });
+
   it("pauses the pending root receipt clock during a live task-notification turn", async () => {
     const scheduled = vi.spyOn(globalThis, "setTimeout");
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);

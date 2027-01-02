@@ -231,7 +231,7 @@ runner invocation.
 | Config key | Type | Range | Default | Reader |
 | --- | --- | --- | --- | --- |
 | `claude_code.yield_claim_timeout_ms` | integer | 1..60000 | 2000 | Claude wrapper (`parseConfig`) |
-| `claude_code.pending_receipt_root_timeout_ms` | integer | 1..60000 | 2000 (a resume note after compaction uses at least 30000) | Claude wrapper (`parseConfig`) |
+| `claude_code.pending_receipt_root_timeout_ms` | integer | 1..60000 | 30000 (a resume note after compaction uses at least 30000, also when this is shorter) | Claude wrapper (`parseConfig`) |
 | `claude_code.urgent_overtake_limit` | integer | 1..64 | 2 | Claude wrapper (`parseConfig`) |
 | `claude_code.folds_per_turn` | integer | 1..64 | 3 | Claude wrapper (`parseConfig`) |
 | `grok.turn_watchdog_inactivity_ms` | integer | 60000..2147483647 | 1800000 | Grok wrapper (`readTurnWatchdogSettings`) |

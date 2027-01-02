@@ -163,7 +163,12 @@ describe("Claude claimed-cut receipt chain", () => {
 });
 
 describe("Claude claimed-cut final receipt deadline", () => {
-  it.each(["late", "control", "timer"] as const)("keeps the absolute deadline when the final hook is %s", async schedule => {
+  it.each(["late", "control", "timer", "default-5s", "default-30s"] as const)("keeps the absolute deadline when the final hook is %s", async schedule => {
+    const byDefault = schedule.startsWith("default");
+    const realNow = performance.now.bind(performance);
+    let skipped = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => realNow() + skipped);
+    const waits: number[] = [];
     vi.stubEnv("KAOIRO_CLAUDE_PHASE2_DELIVERY", "1");
     const ready = deferred<void>();
     const claimRequested = deferred<void>();
@@ -180,7 +185,7 @@ describe("Claude claimed-cut final receipt deadline", () => {
     let host!: AgentHost;
     const running = runClaudeCli({
       parseCliArgs: () => ({ configPath: "test" }),
-      loadConfig: () => ({ ...config, pending_receipt_root_timeout_ms: 100 }),
+      loadConfig: () => ({ ...config, ...(byDefault ? {} : { pending_receipt_root_timeout_ms: 100 }) }),
       createServerLink: (_url, _id, options) => {
         linkOptions = options as unknown as Record<string, any>;
         options.deliveryPolicy?.acceptJoin({}, options.deliveryPolicy.beginJoin());
@@ -237,6 +242,7 @@ describe("Claude claimed-cut final receipt deadline", () => {
         const wait = host.waitForPushedReceipt.bind(host);
         host.waitForPushedReceipt = (...args) => {
           waitedAt = performance.now();
+          waits.push(args[1]);
           const result = wait(...args);
           waiterReady.resolve();
           return result;
@@ -257,10 +263,14 @@ describe("Claude claimed-cut final receipt deadline", () => {
       claim.resolve({ granted: true });
       await waiterReady.promise;
       if (schedule === "timer") await new Promise(resolve => setTimeout(resolve, 250));
+      if (byDefault) {
+        expect(waits[0]).toBeGreaterThan(29_000);
+        skipped = schedule === "default-5s" ? 5_000 : 30_000;
+      }
       releaseHook.resolve();
       await running;
       expect(claimCalls).toBe(1);
-      if (schedule === "control") {
+      if (schedule === "control" || schedule === "default-5s") {
         expect(priorities.filter(priority => priority === "now")).toHaveLength(1);
         expect(dispositions).toMatchObject([{ outcome: "cut" }]);
       } else {
@@ -269,6 +279,7 @@ describe("Claude claimed-cut final receipt deadline", () => {
         expect(dispositions).toMatchObject([{ outcome: "downgraded", reason: "receipt_wait_timeout" }]);
       }
     } finally {
+      clock.mockRestore();
       releaseHook.resolve();
       host?.close();
       await running;

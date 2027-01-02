@@ -24,7 +24,7 @@ import {
   sessionLogPath,
   sessionSidecarPath,
 } from "./history.js";
-import { AgentHost, CLAUDE_EFFORT_LEVELS, nativeUnavailableMessage } from "./host.js";
+import { AgentHost, CLAUDE_EFFORT_LEVELS, nativeUnavailableMessage, PENDING_RECEIPT_ROOT_TIMEOUT_MS } from "./host.js";
 import type {
   SessionLifecycleKind,
   SessionLifecycleTrigger,
@@ -185,7 +185,7 @@ export async function runClaudeCli(
   // yieldClaimTimeoutMs from this constant (cli.ts is its only consumer) and
   // the pending-receipt value from the host that receives it.
   const yieldClaimTimeoutMs = config.yield_claim_timeout_ms ?? 2_000;
-  const pendingReceiptRootTimeoutMs = config.pending_receipt_root_timeout_ms ?? 2_000;
+  const pendingReceiptRootTimeoutMs = config.pending_receipt_root_timeout_ms ?? PENDING_RECEIPT_ROOT_TIMEOUT_MS;
   const resolvedDelivery = resolveDelivery({
     engine: "claude-code",
     ceiling: config.in_flight_delivery_enabled,

@@ -434,8 +434,9 @@ so it does not preserve ordinary-root authority. Stop persistent Monitors before
 compaction when possible. There are two receipt budgets, both starting at yield:
 
 - The idle budget is `max(pending_receipt_root_timeout_ms, 30 seconds)`, so
-  30 seconds by default. A live push keeps the plain setting, but the CLI can
-  take more than 2 seconds to read a note after compaction
+  30 seconds by default. A live push uses the plain setting, whose default is
+  also 30 seconds. The note keeps its floor when the setting is shorter, since
+  the CLI can take more than 2 seconds to read a note after compaction
   ([issue #1158](https://github.com/sakuraiyuta/kaoiro/issues/1158),
   [measurements](../../evidence/claude/2026-11-16-compact-resume-latency.md)).
   The setting can lengthen the note's budget but not shorten it below the

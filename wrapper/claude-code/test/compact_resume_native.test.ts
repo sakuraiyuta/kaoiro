@@ -150,6 +150,8 @@ it.each([... ["native", "legacy"].flatMap(ownership =>
       await runClaudeCli({createHost:(config,options)=>{
         const scenario=process.env.PROBE_SCENARIO;
         const wrapped={...options,...(scenario==='starved'?{resumeReceiptMaxWaitMs:200}:{}),
+          // An explicit 2 s setting: the note keeps its own 30 s floor.
+          ...(scenario?.startsWith('slow')?{pendingReceiptRootTimeoutMs:2000}:{}),
           ...(scenario==='slow-unfloored'?{resumeReceiptIdleFloorMs:1}:{})};
         const relay=scenario?.startsWith('slow')?{spawnClaudeCodeProcess:o=>{
           const child=spawn(o.command,o.args,{cwd:o.cwd,env:o.env,signal:o.signal,stdio:['pipe','pipe','pipe']});

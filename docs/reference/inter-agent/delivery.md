@@ -542,12 +542,14 @@ slot; operator roots do not reset the peer overtake count.
 If another fold receipt is pending after a claim grant, the scheduler waits
 within one `pending_receipt_root_timeout_ms` deadline for successive receipt
 decisions, then rechecks the owner and all folded work input before cutting.
-The deadline is not extended by another fold. Expiry reports
-`yield_disposition` as `downgraded: receipt_wait_timeout`; the claim and its
-interval remain consumed. A changed owner or eligibility downgrades the
-yield. One pushed text is limited to ten peer
-messages and 16,384 UTF-8 bytes, counting its full SDK user-message text,
-including the preamble, `fold_id`, any reply-authorization guidance sentence,
+The deadline is not extended by another fold, and the wait ends as soon as the
+receipts are decided. A sender that waits for a response can set a shorter
+limit of its own. Expiry reports `yield_disposition` as
+`downgraded: receipt_wait_timeout`; the claim and its interval remain
+consumed. A changed owner or eligibility downgrades the yield. One pushed text
+is limited to ten peer messages and 16,384 UTF-8 bytes, counting its full SDK
+user-message text, including the preamble, `fold_id`, any reply-authorization
+guidance sentence,
 and ticket lines. The sentence and its two-byte separator add 200 UTF-8 bytes
 when at least one ticket is present; a fold with fewer than 200 bytes of
 headroom can therefore exceed the limit. Oversized text stays in the root
@@ -562,8 +564,10 @@ ledger; it does not assert a Claude hook or completed model input.
 
 After the old result, a pushed fold or cut receipt holds the next queued root
 until its hook decides the receipt. A task-notification turn pauses the
-`pending_receipt_root_timeout_ms` clock (default 2,000 ms); the pause count is
-diagnostic. If no hook arrives by the deadline, the receipt becomes
+`pending_receipt_root_timeout_ms` clock (default 30,000 ms); the pause count is
+diagnostic. The limit is an upper bound: a hook normally decides within
+milliseconds, and later in a session with a very long transcript. If no hook
+arrives by the deadline, the receipt becomes
 `unknown(root_hook_timeout)`, admission and tool-origin authority freeze,
 the wrapper enters `error`, and queued root input is cancelled without
 reaching the old `Query`. The pushed item F is `unknown` because its handoff
