@@ -47,6 +47,8 @@ describe("native transcript live evidence", () => {
     const path = await file();
     await writeFile(path, JSON.stringify(row) + "\n" + JSON.stringify({ ...row, uuid: "other" }) + "\n");
     await expect(new NativeTranscriptReader(path, "s").capture("p")).rejects.toThrow("conflicting");
+    await writeFile(path, JSON.stringify(row) + "\n");
+    expect((await new NativeTranscriptReader(path, "s").capture("p"))?.uuid).toBe("u");
     await symlink(path, path + ".link");
     await expect(new NativeTranscriptReader(path + ".link", "s").capture("p")).rejects.toThrow();
   });
@@ -166,7 +168,8 @@ describe("native transcript reads of new rows only (issue #2270)", () => {
     await writeFile(path, complete ? line() : line().slice(0, -1));
     expect((await reader.capture("p"))?.uuid).toBe(complete ? "u" : undefined);
     if (!complete) await appendFile(path, "\n");
-    expect((await reader.capture("p"))?.uuid).toBe("u");
+    const anchor = (await reader.capture("p"))!;
+    await expect(reader.validate(anchor)).resolves.toBeUndefined();
   });
 
   it("accepts short reads, and refuses a file that ends or changes under the read", async () => {
