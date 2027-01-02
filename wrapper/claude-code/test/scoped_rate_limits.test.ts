@@ -266,6 +266,16 @@ describe("removal and updates (W3 rules 3 and 4)", () => {
       expect(d.windows().seven_day_fable).toEqual({ resets_at: RESET_B_SEC });
     });
   });
+
+  it("a native row that leaves one field out keeps the known one", async () => {
+    await withDriver(async (d) => {
+      await d.native({ model_scoped: [row("Fable", 5)] });
+      await d.native({ model_scoped: [row("Fable", null)] });
+      expect(d.windows().seven_day_fable).toEqual({ utilization: 0.05, resets_at: RESET_A_SEC });
+      await d.native({ model_scoped: [row("Fable", 6, null)] });
+      expect(d.windows().seven_day_fable).toEqual({ utilization: 0.06, resets_at: RESET_A_SEC });
+    });
+  });
 });
 
 describe("keys and identity (W3 rules 1 and 2)", () => {
