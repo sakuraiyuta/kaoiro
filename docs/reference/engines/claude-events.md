@@ -769,12 +769,12 @@ stamps it on the next `state_change` (the same pattern as `pending_permission`).
 | kaoiro state | Derivation trigger (SDK) |
 |---|---|
 | `idle` | Receives `SDKSystemMessage` (init) while the state is not already `sending`; a `sending` state is kept ([issue #1564](https://github.com/sakuraiyuta/kaoiro/issues/1564)), and so is a wait state while its request is open |
-| `sending` | Outside the SDK: when the wrapper accepts an operator instruction into the input queue (rest state only). A context notice raises it only at its hand-over, because the end of its epoch can still take it back ([issue #2258](https://github.com/sakuraiyuta/kaoiro/issues/2258)). The host raises it again from a rest state, never after the host is closed, in two places ([issue #1564](https://github.com/sakuraiyuta/kaoiro/issues/1564)): when the input queue hands a wrapper root to the SDK, and right after a late `task-notification` result is shown without settling the active wrapper root, provided that root has seen no assistant, tool-result or stream frame, was not interrupted and has no open permission or question wait, and the result is not an error. Not covered: a pushed root (`fold` or `cut`) and a resume-note root admitted at their hook, and a duplicate retired result. The first `SDKAssistantMessage` exits it to thinking/tool_running (#32) |
+| `sending` | Outside the SDK: when the wrapper accepts an operator instruction into the input queue (rest state only). A context notice raises it only at its hand-over, because the end of its epoch can still take it back ([issue #2258](https://github.com/sakuraiyuta/kaoiro/issues/2258)). The host raises it again from a rest state, never after the host is closed, in two places ([issue #1564](https://github.com/sakuraiyuta/kaoiro/issues/1564)): when the input queue hands a wrapper root to the SDK, and right after a late `task-notification` result is shown without settling the active wrapper root, provided that root has seen no assistant, tool-result or stream frame, was not interrupted and has no open permission or question wait, and the result is not an error. Not covered: a pushed root (`fold` or `cut`) and a resume-note root admitted at their hook, and a duplicate retired result. It also follows the answer to a request that no turn owned, when an input is on its way: see [requests of a background subagent](#requests-of-a-background-subagent). The first `SDKAssistantMessage` exits it to thinking/tool_running (#32) |
 | `thinking` | `SDKAssistantMessage` content is only text/thinking. Finer granularity comes from `stream_event` (`includePartialMessages`) |
 | `tool_running` | From tool_use appearing in `SDKAssistantMessage` until corresponding `SDKUserMessage` (tool_result) |
 | `waiting_permission` | During a `canUseTool` call (Promise pending). See [requests of a background subagent](#requests-of-a-background-subagent) for a call outside a turn |
 | `waiting_question` | During a `canUseTool` call with `toolName === "AskUserQuestion"` (Promise pending), [ADR-0027](../../adr/0027-askuserquestion-envelope.md) |
-| `waiting_input` | After `SDKResultMessage`, while streaming input awaits the next message |
+| `waiting_input` | After `SDKResultMessage`, while streaming input awaits the next message. Also after the last of the [requests of a background subagent](#requests-of-a-background-subagent) |
 | `done` | `SDKResultMessage` subtype `success` (instant → `waiting_input`) |
 | `error` | `SDKResultMessage` subtype `error_*` / is_error, or `SDKAssistantMessage.error` |
 | `disconnected` | Outside the SDK (wrapper ↔ server disconnect; derived server-side) |
@@ -811,14 +811,17 @@ frame. It still counts as progress for the turn watchdog.
 A background subagent can ask for a permission or an answer while the parent is
 at rest ([issue #2263](https://github.com/sakuraiyuta/kaoiro/issues/2263)). The
 wait state shows the request. When it ends, the host publishes one
-`state_change` without it:
+`state_change` without it. After the host closed or stopped by a fail-stop, it
+publishes none. The first rule that applies gives the state:
 
-- If other requests are open, the state is the wait state of the newest one.
-- If the parent's own frames already moved the state, or a root that the host
-  cannot name is running, the state stays as it is.
-- Otherwise it is `sending` when an input is on its way to the model, and
-  `waiting_input` when none is. A queued context notice does not count, since it
-  can be taken back.
+1. The parent's own frames already moved the state out of a wait: the state
+   stays, also when other requests are open. They remain in `ext`.
+2. Other requests are open: the wait state of the newest one.
+3. A root that the host cannot name is running: the wait state stays, without a
+   request, until a frame or the result of that root moves it.
+4. An input is on its way to the model: `sending`. A queued context notice does
+   not count, since it can be taken back.
+5. Otherwise: `waiting_input`.
 
 A request that is already cancelled, that comes after an admission fail-stop, or
 that comes after the host closed and no turn is active, is denied without a

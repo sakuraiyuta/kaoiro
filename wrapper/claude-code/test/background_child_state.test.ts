@@ -207,6 +207,14 @@ describe("a request while no turn is active (issue #2263)", () => {
     await r.allow("P1");
     expect(r.seen()).toEqual([]);
   }));
+  it("still takes an answer to a question of the turn that drains after close", () => atRest(async r => {
+    void r.take(); await r.send("second"); await r.use("root"); void r.host.close(); r.seen();
+    const question = await r.open("question");
+    expect(r.seen()).toEqual(["waiting_question[Q1]"]);
+    await r.reply("Q1");
+    expect((await question.answer)!.behavior).toBe("allow");
+    expect(r.seen()).toEqual(["tool_running[]"]);
+  }));
   it.each(["permission", "question"] as const)("opens nothing for a %s after close", kind => atRest(async r => {
     await r.open("permission"); await r.host.close(); r.seen();
     expect((await (await r.open(kind)).answer)!.behavior).toBe("deny");
