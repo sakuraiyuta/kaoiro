@@ -408,6 +408,12 @@ root-hook timeout no longer fires. The receipt then settles as `unknown` from
 what the SDK stream still reports (a session change), and at the latest as
 `unknown(stream_eof)` when the stream ends.
 
+#### Instructions that the CLI ended without reading
+
+When the stream ends, the host sends one failed `result` if operator instructions may not have reached the model. It counts those in its queue when it first closed, and each push not settled as a fold or root, unless the transcript after the push holds its own row: after a close the CLI can still finish a short tool and read the push, without a hook to the host. If the transcript cannot be read, the push counts.
+
+Not reported: a wrapper that died itself, a fail-stop that stops recovery (the link closes before the stream ends), an attachment still being converted, an instruction already handed over as a turn, and a push read before the model answered. An answer to a question is not counted. A log restored from the transcript loses the notice.
+
 The [E1–E4 native measurements](../../evidence/issue-429/2026-09-28-claude-fold-measurements.md)
 establish the measured running-tool fold, byte-identical hook text, new root
 after a text-only result, and `priority: "now"` cut under isolated settings.

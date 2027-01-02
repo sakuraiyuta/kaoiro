@@ -2874,8 +2874,7 @@ export class AgentHost implements EngineAdapter {
       this.#openInterval(input.session_id);
       this.toolOrigins.begin(turn.turnToken);
       this.#everStartedTurn = true;
-      this.#promptOwners.set(input.prompt_id, { sessionId: input.session_id, token: turn.turnToken, kind: "wrapper_input",
-            transcriptPath: input.transcript_path });
+      this.#promptOwners.set(input.prompt_id, { sessionId: input.session_id, token: turn.turnToken, kind: "wrapper_input", transcriptPath: input.transcript_path });
       this.#finishResumeReceipt(receipt, "admitted_root", { prompt_id: input.prompt_id });
       this.#options.onTurnStart?.({ turnToken: turn.turnToken, conversationIds: turn.conversationIds });
       this.#options.onPromptAdmitted?.(turn.turnToken);
@@ -2930,8 +2929,7 @@ export class AgentHost implements EngineAdapter {
           this.toolOrigins.begin(turnToken);
           this.#everStartedTurn = true;
           this.#resolvePushedReceipt(pushed, "root", undefined, turnToken);
-          this.#promptOwners.set(input.prompt_id, { sessionId: input.session_id, token: turnToken, kind: "wrapper_input",
-            transcriptPath: input.transcript_path });
+          this.#promptOwners.set(input.prompt_id, { sessionId: input.session_id, token: turnToken, kind: "wrapper_input", transcriptPath: input.transcript_path });
           this.#options.onTurnStart?.({ turnToken, conversationIds: pushed.conversationIds, kind: "wrapper_input" });
           this.#options.onPromptAdmitted?.(turnToken);
           return;
@@ -3008,8 +3006,7 @@ export class AgentHost implements EngineAdapter {
     if (active !== null && !uniqueWrapper) this.#intervalAmbiguous = true;
     if (!rejectedPushedReceipt) {
       if (uniqueWrapper) {
-        this.#promptOwners.set(input.prompt_id, { sessionId: input.session_id, token: active!.turnToken, kind: "wrapper_input",
-            transcriptPath: input.transcript_path });
+        this.#promptOwners.set(input.prompt_id, { sessionId: input.session_id, token: active!.turnToken, kind: "wrapper_input", transcriptPath: input.transcript_path });
         this.#options.onPromptAdmitted?.(active!.turnToken);
         if (active?.questionId) {
           this.#options.answerSlot?.accepted(active.questionId);

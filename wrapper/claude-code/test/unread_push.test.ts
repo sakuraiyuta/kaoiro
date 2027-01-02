@@ -100,8 +100,7 @@ describe("a pushed instruction at the end of the CLI", () => {
     expect(await rig.end()).toEqual(expected === null ? [] : notice(expected));
   });
   it("does not take a row from before the push", async () => {
-    const rig = await open();
-    await rig.push(text => row(folded(text)));
+    const rig = await open(); await rig.push(text => row(folded(text)));
     expect(await rig.end()).toEqual(notice(ONE));
   });
   it.each([{ session_id: "other" }, { agent_id: "child" }])("looks in the transcript of the owner after the hook of %o", async other => {
@@ -119,8 +118,7 @@ describe("a pushed instruction at the end of the CLI", () => {
     expect(await rig.end()).toEqual([]);
   });
   it("does not count a push that no operator wrote", async () => {
-    const rig = await open();
-    await rig.push(undefined, false);
+    const rig = await open(); await rig.push(undefined, false);
     expect(await rig.end()).toEqual([]);
   });
 });
