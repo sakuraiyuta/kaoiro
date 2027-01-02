@@ -4554,23 +4554,24 @@ export class AgentHost implements EngineAdapter {
   }
 
   /** Reads the catalog and the usage limits before the first turn. A limits
-   *  read that brought no current window is repeated while the host is idle. */
+   *  read that brought no current window is repeated while the host is idle;
+   *  the catalog comes from the first read only. */
   async probeRateLimits(): Promise<void> {
-    this.#startupReads += 1;
+    const first = ++this.#startupReads === 1;
     let outcome: ProbeOutcome | undefined;
     try {
       outcome = await this.#runOwnedProbe(true);
       if (this.#closed) return;
       let stateChanged = false;
       if (
-        outcome.ok &&
+        first && outcome.ok &&
         outcome.models !== undefined &&
         this.#applyProbeCatalog(outcome.models, "startup_probe")
       ) {
         stateChanged = true;
       }
       if (
-        outcome.ok &&
+        first && outcome.ok &&
         outcome.commands !== undefined &&
         outcome.commands.length > 0 &&
         this.#applySlashCommands(outcome.commands, "startup_probe")

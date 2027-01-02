@@ -60,6 +60,16 @@ it("publishes the value of the second read without a turn, also when the log fai
   expect(queryFn).not.toHaveBeenCalled();
 });
 
+it("takes the catalog and the commands from the first read only", async () => {
+  const read = (name: string): ProbeOutcome => ({ ...gap("no_data"), commands: [name],
+    models: [{ value: name, display_name: name }] });
+  const f = rig([read("first"), read("later")]);
+  await f.host.probeRateLimits();
+  await vi.advanceTimersByTimeAsync(DAY);
+  expect(f.starts).toHaveLength(3);
+  expect(f.host.statusExtSnapshot()).toMatchObject({ models: [{ value: "first" }], slash_commands: ["first"] });
+});
+
 it.each([
   ["a true zero", () => week(0), 1, []],
   ["a current window", () => week(5, at(DAY * 9)), 1, []],
