@@ -244,7 +244,7 @@ section { padding-block: 104px; }
 }
 
 /* The bars fold into a menu before their words would wrap. */
-@media (max-width: 860px) {
+@media (max-width: 920px) {
   .top { position: relative; gap: 10px; padding-block: 10px; }
   .top .wide { display: none; }
   .top .button { margin-left: auto; }
@@ -452,3 +452,16 @@ h3.sub { margin: 36px 0 14px; font-size: 1.25rem; }
 @media (min-width: 641px) and (max-width: 860px) { .voice-name { flex-wrap: wrap; gap: 0 10px; } }
 /* .first-en: English sentences are longer than the Japanese ones. */
 [lang="en"] .page-head .lead { max-width: 48rem; }
+
+/* Getting started: the trial comes before the steps of the full version. */
+.trial-first { display: flex; align-items: center; gap: 28px; margin-top: 24px; padding: 24px 28px; border-radius: 8px; background: var(--paper); box-shadow: 0 0 0 1px var(--line); }
+.trial-first img { flex: none; width: 168px; height: 168px; object-fit: cover; border-radius: 8px; background: var(--wall); }
+.trial-first p { margin-top: 6px; }
+.trial-first .actions { margin-top: 16px; }
+.trial-first .actions span { color: var(--sub); font-size: 0.9375rem; }
+.trial-first + .lead { margin-top: 30px; }
+@media (max-width: 640px) {
+  .trial-first { align-items: flex-start; gap: 16px; padding: 18px; }
+  .trial-first img { width: 76px; height: 76px; }
+}
+@media (max-width: 359px) { .trial-first img { display: none; } }
