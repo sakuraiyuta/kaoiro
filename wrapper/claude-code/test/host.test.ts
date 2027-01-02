@@ -10768,13 +10768,13 @@ describe("reserved resume receipt", () => {
   });
 
   // Issue #1158: in production the CLI reads a note 1.1-2.4 s after yield.
-  it("admits a resume hook that arrives after the default two-second push budget", async () => {
+  it("admits a resume hook that arrives after an explicit two-second push budget", async () => {
     let now = 0;
     const r = await exercise(async function* ({ host, hook }) {
       now = 2_500; expect(host.tickPendingReceiptRootTimeout()).toBe(false);
       await hook("note"); expect(host.state).not.toBe("error");
       yield result("success");
-    }, { nowMs: () => now });
+    }, { nowMs: () => now, pendingReceiptRootTimeoutMs: 2_000 });
     expect(r.events.find(e => e.event === "resume_pending").idle_limit_ms).toBe(30_000);
     expect(r.events.find(e => e.event === "admitted_root")).toMatchObject({ prompt_id: "note" });
     expect(r.logs).not.toContain("resume_receipt_rejected");
@@ -10788,7 +10788,7 @@ describe("reserved resume receipt", () => {
       expect(host.state).toBe("error");
       await hook("late");
       await expect(host.send("blocked")).rejects.toThrow();
-    }, { nowMs: () => now });
+    }, { nowMs: () => now, pendingReceiptRootTimeoutMs: 2_000 });
     expect(r.events.find(e => e.event === "root_hook_timeout").reason).toBe("missing_hook");
     expect(r.logs.match(/resume_receipt_rejected/g)).toHaveLength(1);
     expect(r.events.some(e => e.event === "admitted_root")).toBe(false);
