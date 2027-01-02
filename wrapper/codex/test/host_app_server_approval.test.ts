@@ -62,7 +62,7 @@ function fixture(options: { approvals?: boolean; overrides?: Partial<CodexHostOp
     ...(options.approvals === false ? {} : {
       appServerApprovals: {
         decide: (tool, input, signal, opts) => broker.decide(tool, input, signal, opts),
-        deadlineMs: null, inactivityLimitMs: 1_800_000,
+        deadlineMs: null,
       },
     }),
     ...options.overrides,
@@ -107,7 +107,7 @@ describe("CodexHost app-server approvals", () => {
     const f = fixture();
     await pendingApproval(f);
     const pending = f.lastExt()!.pending_permission as { request_id: string; input: Record<string, unknown> };
-    expect(pending.input).toMatchObject({ command: "touch x", inactivity_limit_ms: 1_800_000 });
+    expect(pending.input).toMatchObject({ command: "touch x" });
     f.broker.resolve({ request_id: pending.request_id, allow: true });
     await vi.waitFor(() => expect(f.replies(7)).toEqual([{ id: 7, result: { decision: "accept" } }]));
     expect(f.lastExt()?.pending_permission).toBeUndefined();

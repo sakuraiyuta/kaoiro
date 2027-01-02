@@ -54,7 +54,7 @@ describe("approval axis opt-in composition", () => {
     ["config true over the retired variable 0", { KAOIRO_CODEX_APPROVAL_AXIS: "0" }, { approval_axis: true }],
   ] as const)("wires the shared broker for %s, with no deadline unless configured", async (_label, env, extra) => {
     const { hostOptions, sent, host } = await compose("app-server", env, extra);
-    expect(hostOptions.appServerApprovals).toMatchObject({ deadlineMs: null, inactivityLimitMs: 1_800_000 });
+    expect(hostOptions.appServerApprovals).toMatchObject({ deadlineMs: null });
     const decision = hostOptions.appServerApprovals.decide("codex:command_execution", { command: "ls" }, new AbortController().signal, { deadlineMs: null });
     expect(sent.filter(e => e.type === "permission_request").map(e => (e.payload as { tool_name: string }).tool_name)).toEqual(["codex:command_execution"]);
     expect(host.setPendingPermission).toHaveBeenLastCalledWith(expect.objectContaining({ tool_name: "codex:command_execution" }));
@@ -139,10 +139,13 @@ describe("approval axis through the default CLI composition", () => {
     } finally { await f.close(); }
   });
 
-  it("the production watchdog ends an unanswered request with no write and clears the dialog", async () => {
+  it("an interrupt, and not the production watchdog, ends an unanswered request with no write and clears the dialog", async () => {
     const { f, request } = await approvalTurn();
     try {
-      f.clock.advance(60_000);
+      f.clock.advance(180_000);
+      expect(f.interrupts()).toHaveLength(0);
+      expect(lastExt(f)?.pending_permission).toBeDefined();
+      void f.host.interrupt();
       await vi.waitFor(() => expect(f.interrupts()).toHaveLength(1));
       await vi.waitFor(() => expect(lastExt(f)?.pending_permission).toBeUndefined());
       f.wire.push("permission_decision", { request_id: request.request_id, allow: true });

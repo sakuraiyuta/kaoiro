@@ -30,8 +30,9 @@ Extended on 2026-12-17 with D6, the fixed form for the
 Revised on 2027-01-02
 ([issue #2265](https://github.com/sakuraiyuta/kaoiro/issues/2265)): the turn
 watchdog does not interrupt a turn while an approval or a question of that
-turn is open. Claude Code follows this now. Codex follows in its own change;
-until then D4 and D5 describe it.
+turn is open. In Codex only an approval holds it off, because Codex cuts
+off the tool call that asks a question
+([issue #2292](https://github.com/sakuraiyuta/kaoiro/issues/2292)).
 
 This ADR supersedes [ADR-0033](0033-permission-model-dual-axis.md) F3's
 "approval fixed to `never`" **for the app-server backend only**. F3 stays in
@@ -116,8 +117,9 @@ broker reports what settled a request (`operator`, `timeout`, `aborted`,
 `operator` and `timeout` lead to a write. An allow is `accept`; a deny and a
 deadline are `decline`. `decline` carries no message, so a deny message does
 not reach Codex. Approvals have no deadline unless `permission_timeout_ms` is
-configured (ADR-0022 F6); the turn watchdog stays active and ends an
-unanswered request with its turn.
+configured (ADR-0022 F6). While one is open the turn watchdog does not
+interrupt the turn; when the last one ends, the full limit starts again. The
+grace after an interrupt request never pauses.
 
 Measured on the 0.156.1 pin: command approvals carry an `availableDecisions`
 list that is not in the generated schema and omits `decline`, yet a `decline`
@@ -128,9 +130,8 @@ captured shape is pinned in a test together with the Codex pin.
 
 `acceptForSession`, exec-policy and network-policy amendments, `cancel`
 (the operator's interrupt covers it), `item/permissions/requestApproval`
-(answered `-32601`), elicitations, a launch-time Codex approval (D6 fixes one
-launch value and is not a selector) and a runner ceiling for it, and
-suspending the watchdog while an approval waits.
+(answered `-32601`), elicitations, and a launch-time Codex approval (D6 fixes
+one launch value and is not a selector) and a runner ceiling for it.
 
 ### D6 — The standalone trial (2026-12-17)
 
@@ -164,8 +165,9 @@ There is no runner or wrapper setting for it.
   events is covered by one decision list and one first-wins race; the tests
   compare every causal order of the event alphabet with an independent oracle
   and require the visited state-event cells to equal the table.
-- Negative: an unanswered request holds the turn until the operator answers,
-  the watchdog interrupts it, or a configured deadline declines it.
+- Negative: an unanswered request holds the turn until the operator answers
+  or interrupts, or a configured deadline declines it. An app-server that
+  hangs during the wait is noticed only after that.
 - Negative: a deny message is not delivered to the model.
 - Neutral: the exec backend is unchanged.
 
@@ -176,7 +178,7 @@ There is no runner or wrapper setting for it.
 | A second broker for approvals | Two brokers would fight over ADR-0022's single slot. |
 | Server-side engine knowledge instead of `values` | Keeps the server and dashboard engine-neutral only with `values`. |
 | An empty grant for `item/permissions/requestApproval` | Not measured; `-32601` fails closed (P5 measured `-32601` on a file change). |
-| Suspend the watchdog while an approval waits | Left open on 2026-09-30 as a separate decision for both engines, when Claude's `canUseTool` wait was not suspended either. Decided on 2027-01-02, see Status. |
+| Keep the watchdog running while an approval waits | The form until 2027-01-02, see Status. The engine sends nothing while it waits, so the limit could only end a legitimate wait. |
 | Map a deny to `cancel` because `availableDecisions` omits `decline` | `cancel` also interrupts the turn; `decline` was measured to be honoured. |
 
 ## Related

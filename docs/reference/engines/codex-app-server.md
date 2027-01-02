@@ -332,7 +332,7 @@ A direct child is identified only by the current parent turn's native spawn
 notification. Requests from grandchildren, children launched in earlier parent
 turns, or requests received before identification or after the parent ends are
 rejected. Child dialogs use `codex:subagent:command_execution` or
-`codex:subagent:file_change`, and omit the inactivity estimate. Child change
+`codex:subagent:file_change`. Child change
 snapshots have a separate allowance from the parent's snapshots.
 
 The reservation's facts only accumulate: `aborted` is set by the host before
@@ -390,8 +390,7 @@ The shared `PermissionBroker` shows a pending record in the single
 with `tool_name` `codex:command_execution` or `codex:file_change`, or
 `codex:subagent:command_execution` or `codex:subagent:file_change` for a
 direct child. The input is `{command, cwd, kind, reason?, command_actions?, network?, approval_id?}`
-or `{item_id, reason?, grant_root?, changes? | changes_unavailable}`. Parent
-requests may also include `inactivity_limit_ms`. `changes` comes from the latest
+or `{item_id, reason?, grant_root?, changes? | changes_unavailable}`. `changes` comes from the latest
 `fileChange` item snapshot keyed by `(threadId, turnId, itemId)` of the request itself: an item
 id is not assumed unique across turns, so a late item of another turn, before
 or after the start response, never supplies or overwrites it. The named parent
@@ -415,11 +414,9 @@ or completion, the router writes `decline` for each pending child request.
 `decline` carries no message. The experimental API capture on 0.180.0
 includes `availableDecisions` without `decline`. Codex honored the
 `decline` response. The wrapper uses the stable API.
-There is no deadline unless `permission_timeout_ms` is configured. The
-turn watchdog stays active, so an unanswered request ends with its turn at the
-configured general inactivity limit. The parent request dialog states that
-limit when supplied.
-See [watchdog progress and protected work](codex-app-server-events.md#watchdog-progress-and-protected-work).
+There is no deadline unless `permission_timeout_ms` is configured, and the
+turn watchdog does not count the time in which a request is open. See
+[watchdog progress and protected work](codex-app-server-events.md#watchdog-progress-and-protected-work).
 
 Not offered: `acceptForSession`, policy amendments, `cancel`,
 `item/permissions/requestApproval` (always `-32601`), and elicitations. The

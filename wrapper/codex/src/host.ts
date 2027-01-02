@@ -300,6 +300,8 @@ export interface CodexHostOptions {
   onTurnProgress?: (info: { turnToken: string; modelWaiting: boolean }) => void;
   /** Acknowledgement or broker transition without a progress projection. */
   onTurnWaitMode?: (info: { turnToken: string; modelWaiting: boolean }) => void;
+  /** An approval of the active turn is not open any more. */
+  onTurnWaitEnded?: (info: { turnToken: string }) => void;
   /** Called when watchdog grace expires. The active token is deliberately not
    * settled: its outcome remains owned by supervisor recovery. */
   onWatchdogFailStop?: (info: {
@@ -1253,7 +1255,18 @@ export class CodexHost implements EngineAdapter {
     } else if (this.#pendingPermission === null) return;
     this.#pendingPermission = pending;
     this.#appServerWaitChanged?.();
+    if (pending === null && this.#activeTurnToken !== null) {
+      this.#options.onTurnWaitEnded?.({ turnToken: this.#activeTurnToken });
+    }
     this.#emitState(this.#machine.state);
+  }
+
+  /** Whether this turn waits for an approval. The broker settles those of a
+   * turn when its scope ends, so an open one is its own. A question does not
+   * count: Codex cuts off the tool call that asks it and does not say so, and
+   * the question then stays open with nobody waiting (issue #2292). */
+  hasOpenWait(turnToken: string): boolean {
+    return this.#activeTurnToken === turnToken && this.#pendingPermission !== null;
   }
 
   /** A request can overtake the start of the tool that asks for it. The first
@@ -1289,13 +1302,10 @@ export class CodexHost implements EngineAdapter {
   get operatorSteerEnabled(): boolean { return this.#options.operatorSteer !== undefined; }
 
   /** What the approval axis acts on, or null when it is off. */
-  get approvalAxisSettings(): { deadlineMs: number | null; inactivityLimitMs: number | null } | null {
+  get approvalAxisSettings(): { deadlineMs: number | null } | null {
     const approvals = this.#options.appServerApprovals;
     if (!this.#approvalAxis || approvals === undefined) return null;
-    return {
-      deadlineMs: approvals.deadlineMs ?? null,
-      inactivityLimitMs: approvals.inactivityLimitMs ?? null,
-    };
+    return { deadlineMs: approvals.deadlineMs ?? null };
   }
 
   get #approvalAxis(): boolean {

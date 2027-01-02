@@ -8,13 +8,13 @@ const config = { agent_id: "default-test", persona: { id: "p", name: "P", sprite
 
 it.each([undefined, "app-server"] as const)("resolves raw Host options and static status independently (%s)", backend => {
   const options = { appendSystemPrompt: "", onState: () => {}, ...(backend === undefined ? {} : { backend }),
-    appServerApprovals: { decide: vi.fn(), deadlineMs: 123, inactivityLimitMs: 456 } };
+    appServerApprovals: { decide: vi.fn(), deadlineMs: 123 } };
   const host = new CodexHost(config, options);
   try {
     if (backend === undefined) expect(options).not.toHaveProperty("backend");
     else expect(options.backend).toBe(backend);
     expect(host.historyBackend).toBe(backend ?? "app-server");
-    expect(host.approvalAxisSettings).toEqual({ deadlineMs: 123, inactivityLimitMs: 456 });
+    expect(host.approvalAxisSettings).toEqual({ deadlineMs: 123 });
     expect(host.statusExtSnapshot().session_capabilities).toMatchObject({ supports_context_usage: true });
   } finally { host.close(); }
 });

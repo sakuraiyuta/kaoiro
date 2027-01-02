@@ -295,7 +295,7 @@ const text = async () => {
 // Fields that only name or explain a request. If there is nothing else, or a
 // wrapper marks its input as not shown, the action itself is not on the page.
 const notes = new RegExp("^(tool_call_id|item_id|approval_id|cwd|kind|reason|" +
-  "description|grant_root|inactivity_limit_ms)$");
+  "description|grant_root)$");
 const marks = /^(kaoiro_input|changes_unavailable)/;
 const shows = json => {
   try {

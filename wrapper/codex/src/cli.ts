@@ -546,6 +546,7 @@ export async function runCodexCli(
     failStopUnattributed: () => {
       host.failStopForWatchdogAttributionUnknown();
     },
+    hasOpenWait: (turnToken) => host.hasOpenWait(turnToken),
   });
 
   const onState = (envelope: Envelope): void => {
@@ -1127,7 +1128,6 @@ export async function runCodexCli(
         // No deadline unless configured (ADR-0022 F6); the bridge gate keeps
         // its own 300 s bound through the broker default.
         deadlineMs: config.permission_timeout_ms ?? null,
-        inactivityLimitMs: turnWatchdogSettings.inactivityMs,
       },
     } : {}),
     ...(standalone ? { standalone } : {}),
@@ -1197,6 +1197,7 @@ export async function runCodexCli(
         turnToken, inactivityLimit(modelWaiting), modelWaiting,
       );
     },
+    onTurnWaitEnded: ({ turnToken }) => turnWatchdog.waitEnded(turnToken),
     onInputHandedOff: ({ turnToken, handoff }) => {
       retrySidecarBind();
       deliveryStages.submitted(turnToken, handoff);
@@ -1421,7 +1422,6 @@ export async function runCodexCli(
       ["operator_steer", host.operatorSteerEnabled ? "on" : "off"],
       ["approval_axis", host.approvalAxisSettings === null ? "off" : "on"],
       ["approval_deadline_ms", host.approvalAxisSettings?.deadlineMs ?? null],
-      ["approval_inactivity_limit_ms", host.approvalAxisSettings?.inactivityLimitMs ?? null],
     ]),
   );
   for (const notice of pendingWorkNotices.splice(0)) {

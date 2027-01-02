@@ -100,7 +100,7 @@ describe("direct child approvals", () => {
     await h.finish();
   });
 
-  it("keeps large child file-change origin and excludes the inactivity estimate", async () => {
+  it("keeps large child file-change origin", async () => {
     const h = await setup();
     h.f.send({ method: "item/started", params: { threadId: "child", turnId: "ct",
       item: { type: "fileChange", id: "i1", changes: [{ path: "x", diff: "x".repeat(17000) }] } } });
@@ -108,7 +108,6 @@ describe("direct child approvals", () => {
     expect(h.slots.at(-1)).toMatchObject({ tool_name: "codex:subagent:file_change", truncated: true });
     expect(h.slots.at(-1)?.input).toBeUndefined();
     h.decide("req-1", false); childRequest(h, 2); await settle();
-    expect(h.slots.at(-1)?.input).not.toHaveProperty("inactivity_limit_ms");
     await h.finish();
   });
   it.each([{ approvals: false }, { policy: "never" as const }])(

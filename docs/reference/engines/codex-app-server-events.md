@@ -134,9 +134,17 @@ that moment; the Host does not wait for a thread before advertising them
 
 After the owned `turn/start` acknowledgement, model waits use the
 [Codex model-wait limit](../configuration/runner.md). An open protected item,
-an owned synchronous hook, or a pending operator dialog keeps the general
-inactivity limit in effect. When the last protected wait ends, a full
-model-wait interval starts.
+an owned synchronous hook, or an open question keeps the general inactivity
+limit in effect. When the last protected wait ends, a full model-wait interval
+starts.
+
+While an approval of the turn is open, no limit interrupts the turn. Its end,
+and not the response to `turn/start`, starts the limit that then applies anew.
+An interrupt closes the open approvals, so an app-server that hangs is noticed
+after it. The grace after an interrupt request never pauses. An open question
+holds nothing off: Codex cuts off the tool call that asks it, and the question
+then stays open with nobody waiting
+([issue #2292](https://github.com/sakuraiyuta/kaoiro/issues/2292)).
 
 Native items are matched by thread, turn, and item ID. The watchdog
 protects unknown types along with executing items. User and agent messages,

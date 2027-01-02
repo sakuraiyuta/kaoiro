@@ -532,7 +532,7 @@ describe("default composition (issue #469)", () => {
           expect(codex[2]).toBe(
             "turn_watchdog_inactivity_ms=90000 turn_watchdog_abort_grace_ms=3000 " +
               "permission_broker_timeout_ms=7000 operator_steer=on approval_axis=on " +
-              "approval_deadline_ms=7000 approval_inactivity_limit_ms=90000",
+              "approval_deadline_ms=7000",
           );
           // antigravity.epoch_idle_ms is accepted and ignored: set in the config
           // above, reported on neither Antigravity line.
