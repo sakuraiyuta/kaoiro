@@ -953,20 +953,28 @@ the next input back from the `task_notification` of a background Bash, Agent or
 Workflow until the turn of that notification has ended, or until the
 notification has joined the running turn.
 
-The wait always ends. While no root turn is live, it lasts at most 1 second
-until the next prompt hook arrives, and at most 12 seconds in all, however many
-hooks arrive. When either time runs out, the host hands the next input over as
-if nothing were pending. An input can therefore start up to 1 second late when
-no notification turn follows, for example after `TaskStop` or an interrupt. If
-reading the transcript takes longer than the 12 seconds, the host can still
-stop as described above.
+The wait always ends, by one of two clocks. When either runs out, the host
+hands the next input over as if nothing were pending.
+
+- 1 second for the next prompt hook. It runs while no root turn is live and no
+  arrived notification hook is still reading the transcript, and each new
+  completion starts it again.
+- 12 seconds for one unbroken stretch without a live root turn. Neither a hook
+  nor a new completion extends it, and reading the transcript has only what is
+  left of it. If the reading takes longer, the host can still stop as described
+  above.
+
+After a single completion that no notification turn follows, for example after
+`TaskStop` or an interrupt, the next input can therefore start up to 1 second
+late.
 
 The wait grants no reply right and does not change how a result finds its
 owner. A prompt hook that the CLI has aborted opens no interval when it returns
 late, because the CLI has already ended that turn. A resume note after a
 compaction keeps its [own rules](#reserved-resume-notes-after-compaction).
 
-The host does not wait for these completions, and the next input can go first:
+In these cases the next input can still go first; the host does not promise to
+hold it:
 
 - a task that the [registry](#native-continuation-ownership) cannot classify:
   one started after its history is full, or after native continuations became

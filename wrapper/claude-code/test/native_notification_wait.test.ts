@@ -293,7 +293,7 @@ describe("the reply right while an input waits", () => {
   it("refuses a send from an unproved notification turn and answers the waiting peer", async () => {
     vi.useRealTimers();
     const dir = await mkdtemp(join(tmpdir(), "kaoiro-2294-")), path = join(dir, "native.jsonl");
-    const inputs: string[] = [], sent: Envelope[] = [], sends: Array<Record<string, any>> = [], stops: unknown[] = [];
+    const inputs: string[] = [], starts: string[] = [], sent: Envelope[] = [], sends: Array<Record<string, any>> = [], stops: unknown[] = [];
     let host!: AgentHost, link!: Record<string, any>, index = 0, next = (): void => {}, queued = (): void => {}, finish = (): void => {};
     const bQueued = new Promise<void>(resolve => { queued = resolve; }), finished = new Promise<void>(resolve => { finish = resolve; });
     const queryFn = (({ prompt, options }: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => {
@@ -345,7 +345,9 @@ describe("the reply right while an input waits", () => {
           sendInterAgent: async (envelope: Envelope) => { sent.push(envelope); return { kind: "accepted", stamp: null }; } } as never;
       },
       createHost: (cfg, options) => {
-        host = new AgentHost(cfg, { ...options, queryFn, onAdmissionFailStop: info => { stops.push(info); options.onAdmissionFailStop?.(info); } });
+        host = new AgentHost(cfg, { ...options, queryFn,
+          onTurnStart: info => { starts.push(info.kind ?? "wrapper_input"); options.onTurnStart?.(info); },
+          onAdmissionFailStop: info => { stops.push(info); options.onAdmissionFailStop?.(info); } });
         host.probeRateLimits = async () => {};
         return host;
       },
@@ -359,6 +361,8 @@ describe("the reply right while an input waits", () => {
       await peer(1, "from-a"); await peer(2, "from-b"); queued();
       await finished;
     } finally { host?.close(); await running; await rm(dir, { recursive: true, force: true }); }
+    // The legacy matcher would open a turn for the notification.
+    expect(starts).toEqual(["wrapper_input", "wrapper_input"]);
     expect(sends.map(({ isError }) => isError === true)).toEqual([true, false]);
     expect(sends[0]!.content[0].text).toContain("unbound_tool_call");
     expect(sent.map(({ payload }) => (payload as any).conversation_id)).toEqual(["from-b"]);
