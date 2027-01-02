@@ -1575,7 +1575,12 @@ defmodule KaoiroServerWeb.AgentsChannel do
              agent_id,
              request_id,
              :spawn,
-             DateTime.utc_now() |> DateTime.to_iso8601()
+             DateTime.utc_now() |> DateTime.to_iso8601(),
+             session_origin:
+               if(Map.has_key?(spawn_payload, "resume_session_id"),
+                 do: "resumed",
+                 else: "new"
+               )
            ) do
       # Persist the identity so operator-driven restore keeps working after
       # a server restart when AgentStates is empty (ADR-0030 D2 / D3).

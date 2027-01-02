@@ -1485,9 +1485,11 @@ export interface DirectoryEntry {
   model?: string;
   effort?: string;
   context?: DirectoryContext;
-  /** ISO8601 UTC time the server observed the session start. */
+  /** ISO8601 UTC time of the server-observed activity boundary. */
   session_started_at?: string;
-  /** Reply round-trips counted in the current session. */
+  /** Origin of the server-observed activity boundary, when known. */
+  session_origin?: "new" | "resumed";
+  /** Live result envelopes since the observed activity boundary. */
   turns?: number;
   /** ISO8601 UTC time the server last accepted an envelope from this peer. */
   last_activity_at?: string;

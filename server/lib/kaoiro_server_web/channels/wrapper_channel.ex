@@ -874,11 +874,14 @@ defmodule KaoiroServerWeb.WrapperChannel do
     include_self? = match?(%{"include_self" => true}, payload)
 
     case read_directory_stores(fn ->
+           states = AgentStates.directory_snapshot(self_id, self())
+           activities = AgentActivity.snapshot()
+
            %{
-             activities: AgentActivity.snapshot(),
+             activities: activities,
              peer_index: ConversationStates.peer_index(),
              deliveries: DeliveryStates.wire_projection(),
-             states: AgentStates.directory_snapshot(self_id, self()),
+             states: states,
              parents: TaskStates.running_subagent_parents(),
              directory: AgentDirectory.all(),
              build_infos: WrapperBuildInfos.snapshot(),
@@ -2610,8 +2613,11 @@ defmodule KaoiroServerWeb.WrapperChannel do
       end
 
     case session_projection(id, envelope, activity) do
-      {:observed, started_at, turns} ->
-        entry |> Map.put("session_started_at", started_at) |> Map.put("turns", turns)
+      {:observed, started_at, turns, origin} ->
+        entry
+        |> Map.put("session_started_at", started_at)
+        |> Map.put("turns", turns)
+        |> maybe_put_directory_field("session_origin", origin)
 
       {:fallback, started_at} ->
         Map.put(entry, "session_started_at", started_at)
@@ -2621,18 +2627,36 @@ defmodule KaoiroServerWeb.WrapperChannel do
     end
   end
 
-  # G2: a casted record may briefly lag AgentStates. Never project
-  # session-specific values unless both stores name the same non-empty sid.
+  # G2: a casted record may briefly lag AgentStates. With a SID, project only
+  # when both stores agree. The matched pre-SID case is handled separately.
   defp session_projection(_id, %{"session_id" => sid}, %{
          session_id: sid,
          session_started_at: started_at,
          session_start_observed: true,
+         session_origin: origin,
          turns: turns,
          projection_suppressed: false
        })
        when is_binary(sid) and sid != "" and is_binary(started_at) and is_integer(turns) and
               turns >= 0,
-       do: {:observed, started_at, turns}
+       do: {:observed, started_at, turns, origin}
+
+  defp session_projection(_id, envelope, %{
+         awaiting_sid: true,
+         session_start_observed: true,
+         session_started_at: started_at,
+         session_origin: origin,
+         turns: turns,
+         projection_suppressed: false
+       })
+       when origin in ["new", "resumed"] and is_binary(started_at) and
+              is_integer(turns) and turns >= 0 do
+    sid = envelope["session_id"]
+
+    if envelope["state"] != "disconnected" and not (is_binary(sid) and sid != ""),
+      do: {:observed, started_at, turns, origin},
+      else: :omit
+  end
 
   # Suppression applies before every resolution branch, including the
   # SessionStarts restart fallback. Otherwise a same-sid legacy restore can
