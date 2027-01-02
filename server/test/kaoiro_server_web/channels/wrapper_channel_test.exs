@@ -937,6 +937,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
     assert %{
              owner: owner,
              session_start_observed: true,
+             session_origin: "new",
              session_started_at: started_at,
              projection_suppressed: false
            } = AgentActivity.get(agent_id)

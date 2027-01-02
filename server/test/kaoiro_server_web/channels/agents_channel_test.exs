@@ -6124,6 +6124,15 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       assert is_binary(payload["token"])
       # server_url is supplied by the runner, not the server (案A, ADR-0024).
       refute Map.has_key?(payload, "server_url")
+
+      assert :activated =
+               KaoiroServer.AgentActivity.activate_or_rebind(
+                 agent_id,
+                 self(),
+                 payload["request_id"]
+               )
+
+      assert %{session_origin: "new"} = KaoiroServer.AgentActivity.get(agent_id)
     end
 
     # issue #209 D22: `AgentDirectory.record/4` は spawn broadcast より前に
@@ -7795,6 +7804,15 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       assert payload["cwd"] == "/home/user/proj"
       assert payload["persona"] == @ao
       assert is_binary(payload["token"])
+
+      assert :activated =
+               KaoiroServer.AgentActivity.activate_or_rebind(
+                 agent_id,
+                 self(),
+                 payload["request_id"]
+               )
+
+      assert %{session_origin: "resumed"} = KaoiroServer.AgentActivity.get(agent_id)
     end
 
     test "operator の restore: host が pointer の engine を宣言しなければ engine_not_supported" do
@@ -8103,6 +8121,15 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
              } = PlannedDisconnects.get(agent_id)
 
       assert payload["request_id"] == transition_id
+
+      assert :activated =
+               KaoiroServer.AgentActivity.activate_or_rebind(
+                 agent_id,
+                 self(),
+                 payload["request_id"]
+               )
+
+      assert %{session_origin: "resumed"} = KaoiroServer.AgentActivity.get(agent_id)
       refute_broadcast "spawn", %{}
     end
 
@@ -8207,6 +8234,15 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       # cwd は SessionPointers を引き継ぐ
       assert payload["cwd"] == "/home/user/proj"
       assert payload["agent_id"] == agent_id
+
+      assert :activated =
+               KaoiroServer.AgentActivity.activate_or_rebind(
+                 agent_id,
+                 self(),
+                 payload["request_id"]
+               )
+
+      assert %{session_origin: "resumed"} = KaoiroServer.AgentActivity.get(agent_id)
       refute_broadcast "switch_session", %{}
     end
 

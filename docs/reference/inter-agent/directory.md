@@ -312,7 +312,7 @@ On every spawn, restore, or reset the server issues a transition correlator and
 matches the resulting wrapper connection at join (implementation details:
 [phase-27](../../plans/phase-27-list-agents-metadata.md) D3). For an uncorrelated
 connection—an old wrapper that returns no correlator, or a join belonging to a
-different transition—**omit** `session_started_at` and `turns` for that
+different transition—**omit** `session_started_at`, `session_origin` and `turns` for that
 connection.
 
 **This omission takes precedence over restoration from `SessionStarts`.** If
@@ -320,6 +320,9 @@ it were applied later, a legacy restore that reuses a session_id could expose
 the pre-restore start time and turn count. Without correlation those values
 cannot be asserted to describe the current session, so omission follows the
 spec-wide “omitted = unknown” rule.
+
+An observed session ID change without a matched transition also clears
+`session_origin`.
 
 `last_activity_at` and `conversation` are not session-bound and are not
 omitted here.
