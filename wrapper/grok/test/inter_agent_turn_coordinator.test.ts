@@ -74,17 +74,20 @@ describe("GrokInterAgentTurnCoordinator", () => {
       .toEqual([64, 1]);
   });
 
-  it("splits eight 3,500-byte server notices by bytes into [4, 4]", () => {
+  it("splits eight joinable 3,500-byte server notices by bytes into [4, 4]", () => {
     const h = harness();
-    const items = Array.from({ length: 8 }, (_, i) =>
-      item("server", `s${i + 1}`, `${i + 1}`.padEnd(3_500, "x")));
-    const one = sizeOf(items[0]!.envelope);
-    expect(4 * one).toBeLessThanOrEqual(MAX_COALESCED_BYTES);
-    expect(5 * one).toBeGreaterThan(MAX_COALESCED_BYTES);
+    const notice = (cid: string, body: string) => {
+      const entry = item("server", cid, body);
+      entry.envelope.payload.turn_number = 0;
+      return entry;
+    };
+    const body = "x".repeat(Math.floor(MAX_COALESCED_BYTES / 4) - sizeOf(notice("s", "").envelope) - 10);
+    const items = Array.from({ length: 8 }, (_, i) => notice(`s${i + 1}`, body));
+    expect(5 * sizeOf(items[0]!.envelope)).toBeGreaterThan(MAX_COALESCED_BYTES);
     const batches = h.coordinator.formBatches("server", items);
     expect(batches.map((batch) => batch.items.length)).toEqual([4, 4]);
-    expect(batches.flatMap(h.bodies).map((body) => body[0]))
-      .toEqual(["1", "2", "3", "4", "5", "6", "7", "8"]);
+    expect(batches[0]!.text).toContain("conversation_ids: s2, s3, s4]");
+    expect(batches.flatMap(h.bodies)).toEqual(items.map(() => body));
   });
 
   it("shows repeats of one server notice once in the turn text (issue #2304)", () => {

@@ -1912,6 +1912,23 @@ describe("formatInboundTurnText (issue #2304)", () => {
     expect(blocksOf(formatInboundTurnText(batch(sameTs)))).toBe(2);
   });
 
+  it("compares the text with only the conversation_id field emptied", () => {
+    const bodyNotice = (cid: string, body: string) => {
+      const envelope = inboundEnvelope(cid, "inform", undefined, "server");
+      Object.assign(envelope, { ts: "ts-9" });
+      Object.assign(envelope.payload, { turn_number: 0, body });
+      return envelope;
+    };
+    const named = [bodyNotice("c1", "Check conversation c1."), bodyNotice("c2", "Check conversation c2.")];
+    expect(blocksOf(formatInboundTurnText(batch(named)))).toBe(2);
+    // Equal bodies join even when one conversation_id equals a word in them.
+    const word = [
+      bodyNotice("reachable", "peer agent.x is reachable; resend if needed"),
+      bodyNotice("c2", "peer agent.x is reachable; resend if needed"),
+    ];
+    expect(formatInboundTurnText(batch(word))).toContain("these conversation_ids: c2]");
+  });
+
   it("leaves peer messages and unrepeated notices as formatInboundMessages writes them (d)", () => {
     const peers = [inboundEnvelope("cid-a", "request"), inboundEnvelope("cid-b", "request")];
     expect(formatInboundTurnText(batch(peers))).toBe(formatInboundMessages(batch(peers)));
@@ -1924,14 +1941,15 @@ describe("formatInboundTurnText (issue #2304)", () => {
     expect(formatInboundTurnText(batch(single))).toBe(
       formatInboundMessage(single[0]!, { mode: "reply-owed" }));
     expect(formatInboundTurnText([])).toBe("");
-    // Each condition alone keeps a repeat unjoined: the peer sender (agent_id)
-    // and a non-zero turn_number each block the group.
     const zeroPeers = [inboundEnvelope("cid-z1", "request"), inboundEnvelope("cid-z2", "request")];
     for (const envelope of zeroPeers) envelope.payload.turn_number = 0;
     expect(formatInboundTurnText(batch(zeroPeers))).toBe(formatInboundMessages(batch(zeroPeers)));
     const nonZero = [serverNotice("c-1", "agent.c", "ts-1"), serverNotice("c-2", "agent.c", "ts-1")];
     for (const envelope of nonZero) envelope.payload.turn_number = 2;
     expect(formatInboundTurnText(batch(nonZero))).toBe(formatInboundMessages(batch(nonZero)));
+    const missing = [serverNotice("c-1", "agent.c", "ts-1"), serverNotice("c-2", "agent.c", "ts-1")];
+    for (const envelope of missing) delete envelope.payload.turn_number;
+    expect(formatInboundTurnText(batch(missing))).toBe(formatInboundMessages(batch(missing)));
   });
 });
 

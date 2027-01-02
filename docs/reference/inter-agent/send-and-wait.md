@@ -107,14 +107,12 @@ its instruction order; see
   blocks are concatenated in arrival order, except repeated server notices
   (next item). The model can select the matching conversation from each block.
 - **Repeated server notices are shown once.** Server notices (`agent_id`
-  `server`, `turn_number` 0) that share a `ts` and whose blocks differ only in
-  the conversation_id form one group, even when other notices lie between
-  them. The group stands where its first notice stood. That notice keeps its
-  block, and one line after it names the other conversation_ids of the group
-  ([issue #2304](https://github.com/sakuraiyuta/kaoiro/issues/2304)). A group
-  never holds the same conversation_id twice; a repeat for one conversation
-  keeps its own block. The cap below still counts each notice's own block, so
-  the limits do not move.
+  `server`, `turn_number` 0) with the same `ts` whose blocks differ only in
+  the conversation_id form one group at the place of its first notice. That
+  notice keeps its block, and one line after it names the other
+  conversation_ids ([issue #2304](https://github.com/sakuraiyuta/kaoiro/issues/2304)).
+  A group never holds one conversation_id twice. The cap below still counts
+  each block, so the limits do not move.
 - **Cap count and total size.** A batch from a peer has at most
   **10 messages** (the same order as `MAX_ATTACHMENTS_PER_INSTRUCTION`). A
   batch from `server` (status and recovery notices) has at most **64 messages**

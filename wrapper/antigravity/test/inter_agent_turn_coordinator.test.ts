@@ -269,7 +269,6 @@ describe("server batch caps (issue #1005)", () => {
     drain(coordinator, "server", 2);
     expect(sizes).toEqual([1, 4, 4]);
     expect(texts[1]).toContain("[the same notice was also sent for these conversation_ids: server-2, server-3, server-4]");
-    // The text the engine receives comes from prepareInput, not from dispatch.
     const prepared = coordinator.prepareInput("turn-3");
     expect(prepared?.batch?.text).toContain("[the same notice was also sent for these conversation_ids: server-6, server-7, server-8]");
   });

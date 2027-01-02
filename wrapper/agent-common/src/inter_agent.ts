@@ -3606,11 +3606,9 @@ function workStampLines(payload: Partial<InterAgentMessagePayload>, mode: Inboun
   return lines;
 }
 
-/** Formats one or more inbound envelopes from the SAME peer as one block per
- *  envelope. A batch's SDK text comes from formatInboundTurnText(), which
- *  shows repeated server notices once; this function is the text when no
- *  notice repeats, and a lease recount uses it for the byte counts (issue #211 段階3,
- *  direction 2 — coalescing unit is same-peer). A single-item batch returns
+/** Formats one or more inbound envelopes from the SAME peer, one block each
+ *  (issue #211 段階3, direction 2 — coalescing unit is same-peer). A batch's
+ *  SDK text comes from formatInboundTurnText(). A single-item batch returns
  *  EXACTLY `formatInboundMessage()`'s own output, unchanged — the common,
  *  idle-wrapper case (busy-trigger flush with nothing else queued) must not
  *  see a different wire format than before this feature existed. Two or
@@ -3636,8 +3634,7 @@ export function formatInboundMessages(
 
 type InboundItem = { envelope: Envelope; mode: InboundReplyMode };
 
-/** Joins two or more formatted blocks under one preamble. `note` is appended
- *  inside the preamble's brackets, so an empty note keeps the plain preamble. */
+/** Joins formatted blocks under one preamble; an empty `note` keeps it plain. */
 function joinInboundBlocks(
   count: number,
   blocks: readonly string[],
@@ -3653,20 +3650,19 @@ function joinInboundBlocks(
   return [marker, preamble, firstBody, ...blocks.slice(1).map(block => `---\n\n${block}`)].join("\n\n");
 }
 
-/** The text one SDK turn receives for its items (issue #2304). Server notices
- *  of one change of state share a `ts`; those whose blocks differ only in the
- *  conversation_id show once, with the other conversation_ids in one line.
- *  The `ts` keeps a later change of state from joining an earlier one. The
- *  byte counts still sum each item's own block, so the limits do not move. */
+/** The text one SDK turn receives (issue #2304). Server notices that differ
+ *  only in the conversation_id show once per `ts`; byte counts are unchanged.
+ *  A clock correction that repeats a `ts` joins two changes (accepted limit). */
 export function formatInboundTurnText(items: readonly InboundItem[]): string {
   const groups = new Map<string, { block: string; cids: string[] }>();
   items.forEach(({ envelope, mode }, index) => {
     const block = formatInboundMessage(envelope, { mode });
     const payload = envelope.payload as Partial<InterAgentMessagePayload>;
     const cid = typeof payload.conversation_id === "string" ? payload.conversation_id : "";
-    const eligible = envelope.agent_id === "server" && (payload.turn_number ?? 0) === 0 &&
+    const eligible = envelope.agent_id === "server" && payload.turn_number === 0 &&
       typeof envelope.ts === "string" && cid !== "";
-    const key = eligible ? `${envelope.ts}\n${block.split(cid).join("<conversation_id>")}` : undefined;
+    const blank = { ...envelope, payload: { ...payload, conversation_id: "" } } as Envelope;
+    const key = eligible ? `${envelope.ts}\n${formatInboundMessage(blank, { mode })}` : undefined;
     const group = key === undefined ? undefined : groups.get(key);
     if (group !== undefined && !group.cids.includes(cid)) group.cids.push(cid);
     else groups.set(key !== undefined && group === undefined ? key : `#${index}`, { block, cids: [cid] });
