@@ -407,13 +407,27 @@ describe("issue #285 — permission decision after its turn ended", () => {
     await flush();
 
     expect(states).not.toContain("tool_running");
-    expect(states[states.length - 1]).toBe("waiting_permission");
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("waiting_permission emitted with no active turn");
+    expect(states[states.length - 1]).toBe("waiting_input");
+    expect(warnings).toEqual([]);
 
     streamOpen.resolve();
     host.close();
     await running;
+  });
+
+  it.each([["thinking", "text"], ["tool_running", "tool_use"]])("still warns about %s with no turn and no live wait", async (state, type) => {
+    const states: string[] = [], warnings: string[] = [];
+    const queryFn = ((args: QueryArgs) => Object.assign((async function* () {
+      await args.prompt[Symbol.asyncIterator]().next();
+      yield assistant([{ type: "text", text: "hi" }]);
+      yield result("success");
+      // No parent field at all: neither a child's frame nor a foreign root's.
+      yield assistant([{ type, id: "tu", text: "late" }]);
+    })(), { interrupt: async () => {} }) as unknown as Query) as unknown as QueryFn;
+    const host = new AgentHost(config, { onState: e => states.push(e.state), warn: m => warnings.push(m), queryFn });
+    await host.run("go");
+    expect(states.at(-1)).toBe(state);
+    expect(warnings.filter(m => m.includes(`${state} emitted with no active turn`))).toHaveLength(1);
   });
 
   it("still resumes tool_running for concurrent answers inside a live turn", async () => {

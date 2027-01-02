@@ -83,6 +83,7 @@ import {
   sdkMessageToCompactNotice,
   sdkMessageToModelFallback,
   sdkMessageToCost,
+  isChildFrame,
   sdkMessageToEvents,
   sdkMessageToInitMeta,
   sdkMessageToLogs,
@@ -1825,10 +1826,15 @@ export class AgentHost implements EngineAdapter {
     this.#queue.push(turn);
     // Optimistic `sending` state (#32): raised here, where the host knows the
     // instruction was accepted, rather than waiting for an SDK message that
-    // may not land until the model's first token. A context notice can still
-    // be taken back, so only its hand-over in #input() raises it.
-    if (turn.turnToken !== this.#contextNoticeToken) this.#apply({ kind: "user_send" });
+    // may not land until the model's first token.
+    if (this.#willReachSdk(turn)) this.#apply({ kind: "user_send" });
     this.#wake();
+  }
+
+  /** A context notice can still be taken back, so only its hand-over in
+   *  #input() raises `sending`. */
+  #willReachSdk(turn: QueuedTurn): boolean {
+    return turn.turnToken !== this.#contextNoticeToken;
   }
 
   /** Registers a new upload from `attach_open`; emits `attach_rejected`
@@ -2151,6 +2157,7 @@ export class AgentHost implements EngineAdapter {
   #noteModelFrame(message: SDKMessage, events: readonly AdapterEvent[]): void {
     const turn = this.#activeTurn;
     if (turn === null || turn.kind === "sdk_notification") return;
+    if (isChildFrame(message)) return;
     if (message.type === "stream_event" || events.some(event => event.kind === "assistant" || event.kind === "tool_result")) {
       turn.modelFrameSeen = true;
     }
@@ -3695,7 +3702,7 @@ export class AgentHost implements EngineAdapter {
         // following result message can surface it as error_code. Read
         // directly off `message` (not the adapter event) since this is a
         // host-local carry, not state-machine input.
-        if (message.type === "assistant" && message.error) {
+        if (message.type === "assistant" && message.error && !isChildFrame(message)) {
           this.#pendingAssistantErrorCode = message.error;
         }
         // State first, so a log envelope carries the state this message
@@ -3924,6 +3931,7 @@ export class AgentHost implements EngineAdapter {
   ): {
     abandoned: Promise<typeof ABANDONED_WAIT>;
     ownsActiveTurn: () => boolean;
+    unowned: boolean;
     /** Drops the authoritative pending record if it is still this wait's. */
     clearPending: () => void;
     release: () => void;
@@ -3956,13 +3964,13 @@ export class AgentHost implements EngineAdapter {
     else signal?.addEventListener("abort", onAbort, { once: true });
     return {
       abandoned,
+      unowned: owner === null && this.#everStartedTurn,
       // A wait with no owner cannot legitimately resume anything once this
       // host has started routing turns through #input(): there is no turn to
       // return to. Hosts driven without the input barrier keep the plain
-      // comparison so their unowned waits behave as before. Residual: such a
-      // wait still opens waiting_permission and stays there once answered.
-      // #assertTurnBackedState makes that visible; it is not settled harder
-      // because no measurement has yet shown the SDK can ask outside a turn.
+      // comparison so their unowned waits behave as before. A background
+      // subagent does ask while the parent is at rest (measured with CLI
+      // 2.1.358); #settleUnownedWait ends such a wait.
       ownsActiveTurn: () =>
         owner === null && this.#everStartedTurn
           ? false
@@ -4082,6 +4090,7 @@ export class AgentHost implements EngineAdapter {
         return { behavior: "deny", message: validation.message };
       }
     }
+    if (this.#refusesWait(signal)) return { behavior: "deny", message: ABANDONED_WAIT_MESSAGE };
     const decide = this.#options.decidePermission;
     // Kick off the decider FIRST so it (synchronously, in the broker
     // case) calls setPendingPermission before we transition the state
@@ -4103,8 +4112,8 @@ export class AgentHost implements EngineAdapter {
     // A decider that rejects after the wait was abandoned has no awaiter
     // left below; keep the rejection handled either way.
     void decisionPromise.catch(() => {});
-    this.#apply({ kind: "permission_request" });
     const wait = this.#beginTurnBoundWait("permission", signal);
+    this.#apply({ kind: "permission_request" });
     try {
       const decision = await Promise.race([decisionPromise, wait.abandoned]);
       if (decision === ABANDONED_WAIT) {
@@ -4139,6 +4148,7 @@ export class AgentHost implements EngineAdapter {
       // already ended emit it strands the agent in a busy state that no SDK
       // frame will ever leave.
       if (wait.ownsActiveTurn()) this.#apply({ kind: "permission_resolved" });
+      else if (wait.unowned) this.#settleUnownedWait();
     }
   }
 
@@ -4154,13 +4164,14 @@ export class AgentHost implements EngineAdapter {
     input: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<PermissionResult> {
+    if (this.#refusesWait(signal)) return { behavior: "deny", message: ABANDONED_WAIT_MESSAGE };
     const questions = Array.isArray(input.questions)
       ? (input.questions as Question[])
       : [];
     const decisionPromise = Promise.resolve(decide(questions));
     void decisionPromise.catch(() => {});
-    this.#apply({ kind: "question_request" });
     const wait = this.#beginTurnBoundWait("question", signal);
+    this.#apply({ kind: "question_request" });
     try {
       const decision = await Promise.race([decisionPromise, wait.abandoned]);
       if (decision === ABANDONED_WAIT) {
@@ -4180,6 +4191,7 @@ export class AgentHost implements EngineAdapter {
       wait.clearPending();
       // Same ownership rule as the permission path (issue #285).
       if (wait.ownsActiveTurn()) this.#apply({ kind: "question_resolved" });
+      else if (wait.unowned) this.#settleUnownedWait();
     }
   }
 
@@ -4189,11 +4201,41 @@ export class AgentHost implements EngineAdapter {
     // transitions must not overwrite the operator-visible sticky error,
     // including permission/question finally callbacks that also use #apply.
     if (this.#admissionFailStopped) return;
+    // The next root's init must not hide a request that is still open.
+    if (event.kind === "session_init" && this.#showsOpenWait(this.#machine.state)) return;
     const { next, emitted } = stepState(this.#machine, event);
     this.#machine = next;
     for (const state of emitted) {
       this.#emitState(state, peerResult && state === "waiting_input");
     }
+  }
+
+  /** A request that is already over opens no dialog and shows no wait. A turn
+   *  that still drains after close() may ask. */
+  #refusesWait(signal?: AbortSignal): boolean {
+    return signal?.aborted === true || this.#admissionFailStopped || (this.#closed && this.#activeTurn === null);
+  }
+
+  #showsOpenWait(state: KaoiroState): boolean {
+    return this.#turnBoundWaits.size > 0 && (state === "waiting_permission" || state === "waiting_question");
+  }
+
+  /** A wait that no turn owned has ended: a background subagent asked while
+   *  the parent was at rest (issue #2263). Publishes the record without it, and
+   *  leaves the wait state unless the parent's own frames already did. A
+   *  foreign interval is left to its own frames. */
+  #settleUnownedWait(): void {
+    if (this.#admissionFailStopped || this.#closed) return;
+    const { state } = this.#machine;
+    if (state === "waiting_permission" || state === "waiting_question") {
+      const left = [...this.#turnBoundWaits].at(-1);
+      if (left) this.#machine = { ...this.#machine, state: left.kind === "permission" ? "waiting_permission" : "waiting_question" };
+      else if (this.#foreignOccupancy === null) {
+        this.#machine = initialMachineState(this.#activeTurn !== null || this.#pendingPushedReceipt !== null ||
+          this.#queue.some(turn => this.#willReachSdk(turn)) ? "sending" : "waiting_input");
+      }
+    }
+    this.#emitState(this.#machine.state);
   }
 
   /** issue #285: a busy state with no SDK-active turn is unreachable by
@@ -4205,7 +4247,7 @@ export class AgentHost implements EngineAdapter {
    *  no owner for any state it emits. */
   #assertTurnBackedState(state: KaoiroState): void {
     if (this.#activeTurn !== null || this.#foreignOccupancy !== null || !this.#everStartedTurn) return;
-    if (!TURN_BACKED_STATES.has(state)) return;
+    if (!TURN_BACKED_STATES.has(state) || this.#showsOpenWait(state)) return;
     this.#warn(
       `[kaoiro] invariant: ${state} emitted with no active turn; ` +
         "no SDK frame can leave this state",
