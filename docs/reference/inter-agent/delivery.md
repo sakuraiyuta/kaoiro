@@ -565,9 +565,9 @@ ledger; it does not assert a Claude hook or completed model input.
 After the old result, a pushed fold or cut receipt holds the next queued root
 until its hook decides the receipt. A task-notification turn pauses the
 `pending_receipt_root_timeout_ms` clock (default 30,000 ms); the pause count is
-diagnostic. The limit is an upper bound: a hook normally decides within
-milliseconds, and later in a session with a very long transcript. If no hook
-arrives by the deadline, the receipt becomes
+diagnostic. The limit counts only the time the clock runs, so with a pause the
+whole wait can be longer. It is an upper bound: a hook normally decides well
+within a second. If no hook arrives by the deadline, the receipt becomes
 `unknown(root_hook_timeout)`, admission and tool-origin authority freeze,
 the wrapper enters `error`, and queued root input is cancelled without
 reaching the old `Query`. The pushed item F is `unknown` because its handoff
