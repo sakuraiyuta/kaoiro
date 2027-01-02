@@ -51,13 +51,9 @@ or a new wrapper, and review new adapters against it.
   engine's reference page.
 - A read that fails or is unavailable leaves the field absent. Never report
   zero or a guessed value, and never let the read delay startup or the first
-  turn. Codex alone waits, for the bounded end of a read that has already
-  started ([events reference](codex-app-server-events.md)).
-- A failed usage read leaves one log line from a closed set of words, without
-  account data. Only Claude Code
-  [repeats it before the first turn](claude-events.md#account-rate-limits-before-the-first-turn);
-  the other engines read again at their next ordinary opportunity
-  ([#2246](https://github.com/sakuraiyuta/kaoiro/issues/2246)).
+  turn. Claude Code
+  [repeats a failed usage read](claude-events.md#account-rate-limits-before-the-first-turn)
+  while it waits for the first input.
 - When an item cannot be reported at startup, the engine's reference page
   states why and when it is first reported (for example, context usage that
   the engine only reports during a turn).

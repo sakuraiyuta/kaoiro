@@ -100,9 +100,15 @@ is not over) is repeated 6 minutes after its process ended, and once more 20
 minutes after that, each up to 20% later so that agents started together
 spread. The waits do not depend on the reason. Nothing is read again after a
 current window, `rate_limits_available: false`, the first accepted input, the
-end of the host, or a probe that was not seen to end. Each failure writes one
-line to stderr with `no_data`, `no_window`, `timeout`, `error` or the reason of
-the failed probe.
+end of the host, or a probe that was not seen to end. A later read replaces each
+window that it returns as a whole: a field it leaves out is unknown then, not
+the value of the earlier read.
+
+Only these startup reads are logged, and only when they failed before the first
+accepted input and the end of the host: one line to stderr with `no_data`,
+`no_window`, `timeout`, `error` or the reason of the failed probe, or
+`not offered` for `rate_limits_available: false`. A read that ends later writes
+nothing.
 
 Measured with SDK 0.3.358 and CLI 2.1.358
 ([#2246](https://github.com/sakuraiyuta/kaoiro/issues/2246)): when the vendor's
@@ -146,8 +152,9 @@ Each `model_scoped` row becomes the window `seven_day_<name>`:
    is not published again for the wrapper lifetime. A changed name shape thus
    hides the window and never shows a wrong value.
 3. **Value.** The last observed value per key. A row with a new `resets_at`
-   and no usable `utilization` drops the old utilization. A malformed row is
-   skipped and its siblings are applied.
+   and no usable `utilization` drops the old utilization. A startup probe row
+   replaces the whole window. A malformed row is skipped and its siblings are
+   applied.
 4. **Removal.** Only an explicitly empty native `model_scoped` array (the
    endpoint listed no per-model window) removes the scoped windows. An absent
    array, a reply that lists other models only, or a non-empty array with no

@@ -79,14 +79,11 @@ describe("muse host", () => {
       const now = Date.now.bind(Date);
       vi.spyOn(Date, "now").mockImplementation(() => now() + 60_001);
       writeFileSync(allowance, "{");
-      const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
       await host.send("next");
       await vi.waitFor(() => expect(host.statusSnapshot().rate_limits)
         .toBeUndefined(), { timeout: 5_000 });
       expect(envelopes.at(-1)?.type).toBe("state_change");
       expect(envelopes.at(-1)?.ext).not.toHaveProperty("rate_limits");
-      await vi.waitFor(() => expect(stderr.mock.calls.join(""))
-        .toContain("muse: usage read failed (shape)\n"));
     },
   );
 

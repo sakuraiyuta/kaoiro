@@ -40,8 +40,6 @@ export interface AppServerHostRuntimeOptions {
   createSession?: (options: AppServerSessionOptions) => Promise<AppServerHostSession>;
   onContext?: (event: AppServerContextEvent) => void;
   onRateLimits?: (snapshot: AppServerRateLimits) => void;
-  /** Once per opened session, when its own read of the limits has ended. */
-  onRateLimitsRead?: (snapshot: AppServerRateLimits) => void;
 }
 export interface AppServerRuntimeAttempt {
   bridgeApproval: ApprovalPolicy | null;
@@ -148,10 +146,7 @@ export class AppServerHostRuntime {
         }
         if (this.#options.recovery?.accept(threadId, this.#options.resumeThreadId) === false) throw this.#options.recovery.failure;
       }
-      if (this.#session.rateLimits !== undefined) {
-        this.#forwardRateLimits(this.#session.rateLimits);
-        if (!this.#closed) this.#options.onRateLimitsRead?.(this.#session.rateLimits);
-      }
+      if (this.#session.rateLimits !== undefined) this.#forwardRateLimits(this.#session.rateLimits);
       const initial = this.#session.initialSettings;
       this.#baseline = initial && { ...initial, effortIntent: this.#options.effortIntent };
       return threadId;

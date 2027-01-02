@@ -4639,7 +4639,9 @@ export class AgentHost implements EngineAdapter {
       if (native) this.#nativeWindows.add(window);
 
       const previous = this.#rateLimits.get(window);
-      const next = { ...previous, ...value };
+      // Only native sources update a window in parts. A startup read stands
+      // alone: an earlier one may have read another period.
+      const next = { ...(native ? previous : undefined), ...value };
       if (
         previous?.status === next.status &&
         previous?.utilization === next.utilization &&
@@ -4660,7 +4662,8 @@ export class AgentHost implements EngineAdapter {
    *    spelling, from either source or twice in one reply, hides the key for
    *    the wrapper lifetime, so a changed name never shows a wrong value.
    *  - Value: the last observed one. A new reset without a usable
-   *    utilization drops the old utilization.
+   *    utilization drops the old utilization. A probe row replaces the whole
+   *    window.
    *  - Removal: only an explicitly empty native array, which lists no
    *    per-model window at all. An absent or non-empty array removes nothing.
    *  - Precedence: a probe row applies only to a key no native row has set,
@@ -4713,7 +4716,7 @@ export class AgentHost implements EngineAdapter {
       const previous = this.#rateLimits.get(key);
       const resetChanged =
         value.resets_at !== undefined && previous?.resets_at !== value.resets_at;
-      const next = { ...(resetChanged ? {} : previous), ...value };
+      const next = { ...(native && !resetChanged ? previous : {}), ...value };
       if (
         previous?.utilization === next.utilization &&
         previous?.resets_at === next.resets_at

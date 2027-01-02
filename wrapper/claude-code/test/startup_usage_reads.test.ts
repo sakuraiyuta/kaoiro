@@ -31,21 +31,19 @@ afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 const failed: ProbeOutcome = { ok: false, elapsed_ms: 1, retired: true,
   reason: "cli_error", detail: "MARKER", models: [] };
 it.each([
-  [[gap("timeout"), gap("no_data"), gap("timeout")], ["timeout", "no_data", "timeout"]],
-  [[gap("no_data"), failed, gap("error")], ["no_data", "cli_error", "error"]],
-  [[gap("no_window"), ended, gap("no_data")], ["no_window", "invalid_output", "no_data"]],
-])("three reads in all, 6 and 20 minutes apart, whatever fails (%#)", async (outcomes, words) => {
+  [0, [6, 20], [gap("timeout"), gap("no_data"), gap("timeout")], ["timeout", "no_data", "timeout"]],
+  [0.5, [6.6, 22], [gap("no_data"), failed, gap("error")], ["no_data", "cli_error", "error"]],
+  [1, [7.2, 24], [gap("no_window"), ended, gap("no_data")], ["no_window", "invalid_output", "no_data"]],
+])("three reads in all, 6 and 20 minutes apart, whatever fails (random %s)", async (random, gaps, outcomes, words) => {
+  vi.spyOn(Math, "random").mockReturnValue(random);
   const f = rig(outcomes as ProbeOutcome[]);
   await f.host.probeRateLimits();
   await vi.advanceTimersByTimeAsync(DAY);
-  expect(f.starts).toHaveLength(3);
-  const [first, second] = f.gaps() as [number, number];
-  expect(first).toBeGreaterThanOrEqual(6); expect(first).toBeLessThanOrEqual(7.2);
-  expect(second).toBeGreaterThanOrEqual(20); expect(second).toBeLessThanOrEqual(24);
+  expect(f.gaps()).toEqual(gaps);
   expect(f.limits()).toBeUndefined();
   expect(f.lines).toEqual([
-    `claude-code: startup usage read failed (${words[0]}), 1 of 3, next in ${first.toFixed(1)} min`,
-    `claude-code: startup usage read failed (${words[1]}), 2 of 3, next in ${second.toFixed(1)} min`,
+    `claude-code: startup usage read failed (${words[0]}), 1 of 3, next in ${gaps[0]!.toFixed(1)} min`,
+    `claude-code: startup usage read failed (${words[1]}), 2 of 3, next in ${gaps[1]!.toFixed(1)} min`,
     `claude-code: startup usage read failed (${words[2]}), 3 of 3, none before the first turn`]);
 });
 
@@ -85,6 +83,27 @@ it.each([
   expect(f.starts).toHaveLength(starts);
   expect(f.lines.length).toBe(lines.length * starts);
   for (const line of lines) expect(f.lines[0]).toContain(line);
+});
+
+it.each(["five_hour", "seven_day", "seven_day_fable"])("%s is taken from one read, never from two", async (key) => {
+  const read = (utilization: number | null, resets_at: string | null) => ({ ...ended,
+    rate_limits: key !== "seven_day_fable" ? { [key]: { utilization, resets_at } }
+      : { model_scoped: [{ display_name: "Fable", utilization, resets_at }] } }) as ProbeOutcome;
+  const reset = at(DAY), resets_at = Math.floor(Date.parse(reset) / 1000);
+  const old = read(80, at(-MIN)), last = read(7, at(DAY * 9));
+  for (const [second, shown, starts] of [
+    [read(null, reset), { resets_at }, 3],
+    [read(0, null), { utilization: 0 }, 2],
+    [read(0, reset), { utilization: 0, resets_at }, 2],
+  ] as const) {
+    const f = rig([old, second, last]);
+    await f.host.probeRateLimits();
+    await vi.advanceTimersByTimeAsync(8 * MIN);
+    expect(f.limits()).toEqual({ [key]: shown });
+    await vi.advanceTimersByTimeAsync(30 * MIN);
+    expect(f.starts).toHaveLength(starts);
+    if (starts === 3) expect(f.limits()).toMatchObject({ [key]: { utilization: 0.07 } });
+  }
 });
 
 type Rig = ReturnType<typeof rig>;

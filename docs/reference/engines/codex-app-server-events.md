@@ -1,7 +1,7 @@
 ---
 title: "Codex app-server events and telemetry"
 status: implemented
-last_updated: 2027-01-02
+last_updated: 2026-12-25
 ---
 
 # Codex app-server events and telemetry
@@ -98,13 +98,6 @@ also skips it. The probe opens no thread. The Host aborts and awaits it before
 creating the app-server session for a turn, so two app-server children never
 initialize one `CODEX_HOME` together. An aborted or unavailable probe leaves
 `rate_limits` absent until a native read supplies them.
-
-A resume for which the server asks the history again opens the app-server
-session before any input, and opening it reads the limits. An ended window of
-the rollout therefore stays visible only if that read fails or names no Codex
-window, or if no history is asked, as after a crash restart. Where the probe or
-this read ends without a Codex window, the Host logs
-`codex: usage read failed (error|no_window)`; an aborted probe logs nothing.
 
 Accepted `account/rateLimits/updated` notifications also forward the detached
 telemetry snapshot from `AppServerTransport` through `AppServerSession` and

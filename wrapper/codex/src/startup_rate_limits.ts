@@ -14,12 +14,6 @@ export function codexAccountRateLimits(
   ]>);
 }
 
-/** Why a completed account read shows no Codex window (diagnostics only). */
-export function codexUsageGap(account: AppServerRateLimits): "error" | "no_window" | undefined {
-  if (account.readStatus === "unavailable") return "error";
-  return codexAccountRateLimits(account).size === 0 ? "no_window" : undefined;
-}
-
 export async function readStartupRateLimits(
   signal?: AbortSignal,
   engineExecutable?: string,
@@ -32,9 +26,7 @@ export async function readStartupRateLimits(
   const abort = () => { void transport.close(); };
   signal?.addEventListener("abort", abort, { once: true });
   try {
-    const account = await transport.readRateLimits();
-    if (codexUsageGap(account) === "error") throw new Error("account usage unavailable");
-    return codexAccountRateLimits(account);
+    return codexAccountRateLimits(await transport.readRateLimits());
   } finally {
     signal?.removeEventListener("abort", abort);
     await transport.close();
