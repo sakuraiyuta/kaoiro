@@ -19,12 +19,16 @@ const question = { questions: [{ question: "q", header: "h", multiSelect: false,
 const requestIds = (f: Fixture, kind: string) =>
   f.envelopes(`${kind}_request`).map(e => (e.payload as { request_id: string }).request_id);
 
-/** S1/E1 a command starts/ends, R the model reasons, P1/Q an approval or a
+/** A the response to turn/start arrives, N its turn/started.
+ * S1/E1 a command starts/ends, R the model reasons, P1/Q an approval or a
  * question opens, a1/aQ its answer, x1 the app-server withdraws it, i an
  * instruction arrives, T the turn ends. Words joined with & arrive at once. */
 function act(f: Fixture, word: string): void {
   const n = word.slice(1);
   switch (word[0]) {
+    case "A": return f.send({ id: f.turns().at(-1)!.id, result: { turn: { id: turn.turnId } } }) as never;
+    case "N": return f.send({ method: "turn/started",
+      params: { threadId: "thread", turn: { id: turn.turnId } } }) as never;
     case "S": return f.send(item("started", `exec-${n}`)) as never;
     case "E": return f.send(item("completed", `exec-${n}`)) as never;
     case "R": return f.send(item("started", "r", "reasoning")) as never;
@@ -35,7 +39,7 @@ function act(f: Fixture, word: string): void {
       params: { threadId: "thread", requestId: 40 + Number(n) } }) as never;
     case "Q": return void f.tool("ask_user_question", question).catch(() => {});
     case "i": return void f.host.send("more");
-    case "T": return f.terminal(n === "!" ? "interrupted" : "completed") as never;
+    case "T": return f.terminal(n === "!" ? "interrupted" : "completed", turn.turnId) as never;
     case "a": return n === "Q"
       ? f.wire.push("question_response", { request_id: requestIds(f, "question")[0], answers: { q: "a" } })
       : f.permissionDecision(requestIds(f, "permission")[Number(n) - 1]!, true);
@@ -43,8 +47,9 @@ function act(f: Fixture, word: string): void {
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 30));
 
-async function started(): Promise<Fixture> {
-  const f = await cliAppFixture(true, "app-server", "legacy", { approvalAxis: true });
+async function started(turnStart: () => "reply" | "hold" = () => "reply"): Promise<Fixture> {
+  turn.turnId = "turn-1";
+  const f = await cliAppFixture(true, "app-server", "legacy", { approvalAxis: true, turnStart });
   const requested = { sandbox: "workspace-write", network_access: false, approval: "on-request" };
   f.wire.push("permission_sync", { version: "0", next: { revision: 1, requested },
     control: { revision: 1, requested, status: "pending",
@@ -52,6 +57,21 @@ async function started(): Promise<Fixture> {
   await f.inbound(1, "first");
   await vi.waitFor(() => expect(f.turns()).toHaveLength(1));
   await settle();
+  return f;
+}
+/** The first turn ends while an instruction is in the queue. That one starts the
+ * second turn, of which nothing but the request has passed yet. */
+async function startedFromQueue(): Promise<Fixture> {
+  let starts = 0;
+  const f = await started(() => ++starts === 2 ? "hold" : "reply");
+  void f.host.send("queued");
+  f.wire.push("set_permission", { version: "0", revision: 2,
+    sandbox: "workspace-write", network_access: false, approval: "on-request" });
+  await f.drain();
+  await settle();
+  act(f, "T");
+  await vi.waitFor(() => expect(f.turns()).toHaveLength(2));
+  turn.turnId = "turn-2";
   return f;
 }
 /** The published states with the request that `ext` shows, repeats left out. */
@@ -93,13 +113,21 @@ it.each([
     "waiting_permission P1 > tool_running > done > waiting_input"],
   ["an interrupted turn, then a late answer", "P1 S1 T! a1",
     "waiting_permission P1 > tool_running > error > waiting_input"],
-])("%s", async (_name, steps, expected) => {
-  const f = await started();
+  ["from the queue, seen to start (control)", "A&N P1 i a1", "thinking > waiting_permission P1 > tool_running"],
+  ["from the queue, an approval before any output", "A P1 i a1", "waiting_permission P1 > tool_running"],
+  ["from the queue, an approval held until the response", "N&S1&P1&A i a1",
+    "waiting_permission P1 > tool_running"],
+  ["from the queue, a question before any output", "A Q i aQ", "waiting_question Q > tool_running"],
+  ["from the queue, a question before the response", "Q N&S1&A i aQ", "waiting_question Q > tool_running"],
+  ["from the queue, the end of the turn, then a late answer", "A P1 T a1",
+    "waiting_permission P1 > tool_running > done > waiting_input"],
+])("%s", async (name, steps, expected) => {
+  const f = await (name.startsWith("from the queue") ? startedFromQueue() : started());
   try {
     const from = f.envelopes("state_change").length;
     for (const step of steps.split(" ")) {
       for (const word of step.split("&")) act(f, word);
-      if (step[0] === "T") await vi.waitFor(() => expect(f.finalized).toHaveLength(1));
+      if (step[0] === "T") await vi.waitFor(() => expect(f.finalized).toHaveLength(f.turns().length));
       await settle();
     }
     expect(published(f, from).join(" > ")).toBe(expected);
