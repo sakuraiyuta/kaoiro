@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { open, stat } from "node:fs/promises";
+import { open, stat, type FileHandle } from "node:fs/promises";
 
 export type NativeRow = Record<string, unknown>;
 export interface NativeAnchor {
@@ -11,8 +11,25 @@ export interface NativeAnchor {
 }
 export class NativeEvidenceError extends Error {}
 const digest = (value: Uint8Array | string): string => createHash("sha256").update(value).digest("hex");
+const CHUNK = 1 << 20;
 
-/** One live file epoch. A failed epoch is never repaired by later good bytes. */
+/** Where an opener row lies in the committed bytes. */
+interface Opener { uuid: string; digest: string; offset: number; length: number; count: number }
+
+/** Reads exactly `size` bytes. One read may return fewer without being at the end. */
+async function readFully(handle: FileHandle, position: number, size: number): Promise<Buffer> {
+  const bytes = Buffer.allocUnsafe(size);
+  for (let filled = 0; filled < size;) {
+    const { bytesRead } = await handle.read(bytes, filled, size - filled, position + filled);
+    if (bytesRead === 0) throw Error("truncated");
+    filled += bytesRead;
+  }
+  return bytes;
+}
+
+/** One live file epoch. A failed epoch is never repaired by later good bytes.
+ *  Every read hashes the whole committed prefix again but parses only the
+ *  rows after it: an unchanged prefix gives the same rows. */
 export class NativeTranscriptReader {
   readonly path: string;
   readonly sessionId: string;
@@ -21,6 +38,9 @@ export class NativeTranscriptReader {
   #hash = digest("");
   #failed = false;
   #serial: Promise<unknown> = Promise.resolve();
+  readonly #openers = new Map<string, Opener>();
+  readonly #uuids = new Set<string>();
+  readonly #repeated = new Set<string>();
   constructor(path: string, sessionId: string) { this.path = path; this.sessionId = sessionId; }
   get failed(): boolean { return this.#failed; }
   invalidate(): void { this.#failed = true; }
@@ -30,7 +50,21 @@ export class NativeTranscriptReader {
     this.#serial = pending.catch(() => {});
     return pending;
   }
-  async #read(): Promise<Array<{ row: NativeRow; digest: string }>> {
+
+  #index(line: Buffer, offset: number): void {
+    const row: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(line));
+    if (!row || typeof row !== "object" || Array.isArray(row)) throw Error("invalid row");
+    const { type, uuid, promptId, sessionId, isSidechain, turnPosition } = row as NativeRow;
+    if (typeof uuid === "string") (this.#uuids.has(uuid) ? this.#repeated : this.#uuids).add(uuid);
+    if (type !== "user" || sessionId !== this.sessionId || typeof promptId !== "string" || isSidechain !== false ||
+        (turnPosition as { promptIndex?: unknown } | undefined)?.promptIndex !== 0) return;
+    const known = this.#openers.get(promptId);
+    if (known) known.count++;
+    else this.#openers.set(promptId, { uuid: typeof uuid === "string" ? uuid : "", digest: digest(line), offset, length: line.length, count: 1 });
+  }
+
+  /** Checks the epoch, takes in the complete new rows, then runs `use` on the same open file. */
+  async #read<T>(use: (handle: FileHandle) => Promise<T> | T): Promise<T | undefined> {
     if (this.#failed) throw new NativeEvidenceError("native transcript epoch invalid");
     try {
       const handle = await open(this.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -39,52 +73,68 @@ export class NativeTranscriptReader {
         if (!before.isFile()) throw Error("not regular");
         const identity = `${before.dev}:${before.ino}`;
         if (this.#identity !== undefined && this.#identity !== identity) throw Error("replaced");
-        const bytes = await handle.readFile();
+        const hash = createHash("sha256"), committed = this.#length;
+        let position = 0, length = committed, rest: Buffer[] = [];
+        const next = async (end: number): Promise<Buffer> => {
+          const bytes = await readFully(handle, position, Math.min(CHUNK, end - position));
+          position += bytes.length;
+          return bytes;
+        };
+        while (position < committed) hash.update(await next(committed));
+        if (hash.copy().digest("hex") !== this.#hash) throw Error("committed prefix changed");
+        while (position < before.size) {
+          const bytes = await next(before.size);
+          let start = 0;
+          for (let end = bytes.indexOf(10); end >= 0; end = bytes.indexOf(10, start)) {
+            rest.push(bytes.subarray(start, end));
+            const line = rest.length === 1 ? rest[0]! : Buffer.concat(rest);
+            rest = []; start = end + 1;
+            this.#index(line, length);
+            hash.update(line).update("\n");
+            length += line.length + 1;
+          }
+          if (start < bytes.length) rest.push(bytes.subarray(start));
+        }
+        const result = await use(handle);
         const after = await stat(this.path);
         if (!after.isFile() || `${after.dev}:${after.ino}` !== identity) throw Error("path changed");
-        if (bytes.length < this.#length || digest(bytes.subarray(0, this.#length)) !== this.#hash) throw Error("committed prefix changed");
-        const complete = bytes.subarray(0, bytes.lastIndexOf(10) + 1);
-        const text = new TextDecoder("utf-8", { fatal: true }).decode(complete);
-        const rows = text === "" ? [] : text.slice(0, -1).split("\n").map(line => {
-          const row: unknown = JSON.parse(line);
-          if (!row || typeof row !== "object" || Array.isArray(row)) throw Error("invalid row");
-          return { row: row as NativeRow, digest: digest(line) };
-        });
         this.#identity = identity;
-        this.#length = complete.length;
-        this.#hash = digest(complete);
-        return rows;
+        this.#length = length;
+        this.#hash = hash.digest("hex");
+        return result;
       } finally { await handle.close(); }
     } catch (error) {
-      if (this.#identity === undefined && (error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      if (this.#identity === undefined && (error as NodeJS.ErrnoException).code === "ENOENT") {
+        // Nothing is committed yet, so the rows of a file that went away again do not count.
+        this.#openers.clear(); this.#uuids.clear(); this.#repeated.clear();
+        return undefined;
+      }
       this.#failed = true;
+      if (error instanceof NativeEvidenceError) throw error;
       throw new NativeEvidenceError("native transcript identity or committed evidence changed");
     }
   }
 
   capture(promptId: string): Promise<NativeAnchor | undefined> {
-    return this.#enqueue(async () => {
-      const rows = await this.#read();
-      const matching = rows.filter(({ row }) => row.type === "user" && row.sessionId === this.sessionId &&
-        row.promptId === promptId && row.isSidechain === false &&
-        (row.turnPosition as { promptIndex?: unknown } | undefined)?.promptIndex === 0);
-      if (matching.length > 1) { this.invalidate(); throw new NativeEvidenceError("conflicting native opener"); }
-      const selected = matching[0];
-      if (!selected) return undefined;
-      if (typeof selected.row.uuid !== "string" || !selected.row.uuid) {
-        this.invalidate(); throw new NativeEvidenceError("native opener identity missing");
-      }
-      return Object.freeze({ uuid: selected.row.uuid, promptId, digest: selected.digest,
-        row: structuredClone(selected.row) });
-    });
+    return this.#enqueue(() => this.#read(async handle => {
+      const opener = this.#openers.get(promptId);
+      if (!opener) return undefined;
+      if (opener.count > 1) throw new NativeEvidenceError("conflicting native opener");
+      if (!opener.uuid) throw new NativeEvidenceError("native opener identity missing");
+      const line = await readFully(handle, opener.offset, opener.length);
+      if (digest(line) !== opener.digest) throw Error("opener changed");
+      return Object.freeze({ uuid: opener.uuid, promptId, digest: opener.digest,
+        row: JSON.parse(new TextDecoder().decode(line)) as NativeRow });
+    }));
   }
   validate(anchor: NativeAnchor): Promise<void> {
     return this.#enqueue(async () => {
-      const rows = await this.#read();
-      const matches = rows.filter(({ row }) => row.uuid === anchor.uuid);
-      if (matches.length !== 1 || matches[0]!.digest !== anchor.digest) {
-        this.invalidate(); throw new NativeEvidenceError("native opener anchor lost");
-      }
+      let found = false;
+      await this.#read(() => {
+        const opener = this.#openers.get(anchor.promptId);
+        found = opener?.uuid === anchor.uuid && opener.digest === anchor.digest && !this.#repeated.has(anchor.uuid);
+      });
+      if (!found) { this.invalidate(); throw new NativeEvidenceError("native opener anchor lost"); }
     });
   }
 }
