@@ -964,9 +964,9 @@ hands the next input over as if nothing were pending.
   left of it. If the reading takes longer, the host can still stop as described
   above.
 
-After a single completion that no notification turn follows, for example after
-`TaskStop` or an interrupt, the next input can therefore start up to 1 second
-late.
+After a single completion, if no prompt hook arrives for it and no root turn is
+live, for example after `TaskStop` or an interrupt, the next input can therefore
+start up to 1 second late.
 
 The wait grants no reply right and does not change how a result finds its
 owner. A prompt hook that the CLI has aborted opens no interval when it returns
