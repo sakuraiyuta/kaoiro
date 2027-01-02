@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2027-01-02
+last_updated: 2027-01-03
 ---
 
 # 8. Talk to an agent
@@ -58,7 +58,7 @@ to another agent. The text comes after `"body"`.
 
 After answering, choose **Close**. If you are unsure, choose **Deny**.
 With some engines this also ends the answer. Send another message to go on.
-With some engines the work stops if you leave the request unanswered for
+With Antigravity the work stops if you leave the request unanswered for
 about 30 minutes.
 
 The engine decides when to ask. It may go ahead without asking.
@@ -67,6 +67,13 @@ Muse Code may ask several times. Read each request before answering.
 `Two` can ask as well. Close the conversation to see **Waiting for you**
 on the main page. With one request, it says **Waiting for you (1)**.
 Choose **Look at it**, answer the request and close it. Open `One` again.
+
+### If an agent asks you a question
+
+An agent can also ask what you would like. Choose **Answer the question**.
+Some engines wait only a few minutes: about three with Antigravity, and about
+five with Grok and Muse Code. Then the question closes. If you were too late,
+send your answer as a message.
 
 ## 4. Read the answer
 
