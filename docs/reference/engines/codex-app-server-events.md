@@ -133,20 +133,17 @@ that moment; the Host does not wait for a thread before advertising them
 ## Watchdog progress and protected work
 
 After the owned `turn/start` acknowledgement, model waits use the
-[Codex model-wait limit](../configuration/runner.md). An open protected item,
-an owned synchronous hook, or an open question keeps the general inactivity
+[Codex model-wait limit](../configuration/runner.md). An open protected item
+or an owned synchronous hook keeps the general inactivity
 limit in effect. When the last protected wait ends, a full model-wait interval
 starts.
 
-While an approval of the turn is open, no limit interrupts the turn. When the
+While an approval or a question of the turn is open, no limit interrupts the turn. When the
 last one ends, the limit that then applies starts anew. The response to
 `turn/start` alone does not start the same limit anew. Where it switches to a
 shorter model-wait limit, that one counts from there. An interrupt closes the
-open approvals, so an app-server that hangs is noticed after it. The grace after
-an interrupt request never pauses. An open question holds nothing off: Codex
-cuts off the tool call that asks it, and the question then stays open with
-nobody waiting
-([issue #2292](https://github.com/sakuraiyuta/kaoiro/issues/2292)).
+open requests, so an app-server that hangs is noticed after it. The grace after
+an interrupt request never pauses.
 
 Native items are matched by thread, turn, and item ID. The watchdog
 protects unknown types along with executing items. User and agent messages,

@@ -219,7 +219,7 @@ it.each([false, true])("protects an operator question (open tool=%s)", async (
     });
     await question;
     if (toolOpen) {
-      expect(f.clock.nextDelay).toBe(LONG - SHORT - 1);
+      await delay(f, LONG);
       item(f, "completed", "question-tool", "mcpToolCall");
     }
     await delay(f, SHORT);

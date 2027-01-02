@@ -277,23 +277,22 @@ model-wait field was set explicitly (`config`) or omitted (`default`).
 Other engines use their general inactivity limit throughout the active turn.
 
 Time in which the turn itself waits for the operator, with an approval or a
-question open, does not count in Claude Code, Grok and Muse. When the last
-open one ends, the full limit starts again. In Codex this holds for approvals
-([ADR-0064](../../adr/0064-codex-app-server-approval-requests.md)). A question
-counts there: Codex cuts off the tool call that asks it, long before the
-default limit ([issue #2292](https://github.com/sakuraiyuta/kaoiro/issues/2292)). Antigravity
+question open, does not count in Claude Code, Codex, Grok and Muse. When the last
+open one ends, the full limit starts again. Antigravity
 still counts both: once such a turn has been silent for the general inactivity limit, the
 watchdog requests its interruption, and the open request ends with the turn. On any
 engine another deadline can come first: one of the request itself
 (`permission_timeout_ms` below, or that of a
-[session reset](../inter-agent/session-tools.md#request_session_reset-phase-28-c2)),
-or in Codex the timeout of the
-[bridge tool that asks](../engines/codex-app-server-session.md).
+[session reset](../inter-agent/session-tools.md#request_session_reset-phase-28-c2)).
 Where the wait does not count, an engine that hangs during it is noticed only
 after somebody answers, interrupts or terminates the agent, and so is a tool
 that hangs beside it. In Claude Code an interrupt request makes the time of
 the waits that are open at that moment count again, because a hung engine
 never ends them ([issue #2265](https://github.com/sakuraiyuta/kaoiro/issues/2265)).
+A hung Codex process, or a hung bridge between it and the wrapper, also cannot
+say that it gave up on a question. The question then stays open, and an answer
+can be confirmed without reaching the model. Interrupt the turn to close it,
+and have the agent ask again.
 
 Losing the connection to the server does not by itself cancel an open request,
 but its deadlines and the limits above go on. If it is still open when the
@@ -313,8 +312,9 @@ permission requests of Claude Code, Antigravity, Grok and Muse and Codex
 app-server approvals wait without a deadline of their own, though the turn
 watchdog of Antigravity can end one as described above; the Codex bridge gate waits at
 most 300 s; Grok and Muse session-reset approvals keep their own cap. Questions
-to the operator also have no deadline of their own, but Codex cuts off the
-bridge tool call that asks one at its tool timeout.
+to the operator also have no deadline of their own. Codex wants a limit for the
+[tool call that asks](../engines/codex-app-server-session.md#the-question-tool):
+kaoiro sets seven days.
 
 `antigravity.tool_timeout_ms` is the absolute bound on one Antigravity tool
 step. Without it, no step ends for its length alone, and the inactivity

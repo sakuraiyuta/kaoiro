@@ -44,7 +44,7 @@ export function appServerHostFixture(overrides: Partial<CodexHostOptions> = {}, 
       });
     }
     if (request.method === "account/rateLimits/read") send({ id: request.id, error: { code: -32600, message: "no account" } });
-    if (request.method === "config/read") void (holdConfig ?? Promise.resolve()).then(() => reply(request, { config: { model_reasoning_effort: "low" } }));
+    if (request.method === "config/read") void (holdConfig ?? Promise.resolve()).then(() => reply(request, { config: { model_reasoning_effort: "low", mcp_servers: { kaoiro: { enabled: true }, kaoiro__ask: { enabled: true } } } }));
     if (request.method === "thread/read") void (holdHistory ?? Promise.resolve()).then(() => reply(request, invalidHistory ? {} : {
       thread: { id: threadId, turns: [{ id: "past", items: [{ id: "answer", type: "agentMessage", text: "PAST" }] }] },
     }));

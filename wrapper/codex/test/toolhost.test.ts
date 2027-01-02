@@ -2,7 +2,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { createConnection, type Socket } from "node:net";
 import { describe, expect, it, vi } from "vitest";
 import { expectPanelSchema, sheetLink } from "../../agent-common/test/state_sheet_contract.js";
-import { stateSheetTools, type ToolDescriptor } from "@kaoiro/agent-common";
+import { operatorApprovalGated, PermissionBroker, requestSessionResetDescriptor, stateSheetTools, type ToolDescriptor } from "@kaoiro/agent-common";
 import { ToolHost } from "../src/toolhost.js";
 
 const ECHO: ToolDescriptor = {
@@ -17,6 +17,7 @@ const ECHO: ToolDescriptor = {
 async function request(
   socketPath: string,
   payload: Record<string, unknown>,
+  cancelled?: Promise<unknown>,
 ): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     const socket = createConnection(socketPath);
@@ -33,8 +34,15 @@ async function request(
     socket.on("error", reject);
     socket.on("connect", () => {
       socket.write(`${JSON.stringify(payload)}\n`);
+      void cancelled?.then(() => socket.write(`${JSON.stringify({ id: payload.id, method: "cancel" })}\n`));
     });
   });
+}
+/** Codex gives up on a call when the test says so (issue #2292). */
+function cancellation() {
+  let cancel!: () => void;
+  const cancelled = new Promise<void>(resolve => { cancel = resolve; });
+  return { cancel, cancelled };
 }
 
 describe("ToolHost", () => {
@@ -257,11 +265,11 @@ it.each([
   } finally { host.close(); }
 });
 
-it("answers the receipt of a real accepted send whose turn ended at the socket", async () => {
+it.each(["turn", "call"])("answers the receipt of a real accepted send whose %s ended at the socket", async ended => {
   const { InterAgentTool } = await import("@kaoiro/agent-common");
   const persona = { id: "p", name: "P", sprite_set: "p" };
   const returned = vi.fn();
-  const turn = new AbortController();
+  const turn = new AbortController(), { cancel, cancelled } = cancellation();
   const tool = new InterAgentTool({
     config: { agent_id: "self", persona, display_name: "P", server_url: "ws://localhost" },
     getState: () => "thinking", send: () => {}, replyBasisMode: () => "v1", returnInput: returned,
@@ -281,13 +289,14 @@ it("answers the receipt of a real accepted send whose turn ended at the socket",
   send.handler = async (input, context) => {
     const result = await handler(input, context);
     handedOver = result.content[0]!.text;
-    turn.abort();
+    if (ended === "turn") turn.abort(); else cancel();
+    await vi.waitFor(() => expect(context!.signal!.aborted).toBe(true));
     return result;
   };
   const host = await ToolHost.listen(descriptors, { turnSignal: () => turn.signal, resolveOrigin: async () => ({ token: "T" }) });
   try {
     const answer = await request(host.socketPath, { id: 1, method: "call_tool", name: "send_to_agent",
-      input: { to: "peer", conversation_id: "c", kind: "query", body: "hello", wait_for_response: true, timeout_ms: 5000 } });
+      input: { to: "peer", conversation_id: "c", kind: "query", body: "hello", wait_for_response: true, timeout_ms: 5000 } }, cancelled);
     expect(JSON.parse(handedOver)).toMatchObject({ reply: { payload: { turn_number: 2 } }, reply_authorization: { in_reply_to: 2 } });
     const { content } = answer.result as { content: { text: string }[] };
     expect(content).toHaveLength(1);
@@ -299,11 +308,11 @@ it("answers the receipt of a real accepted send whose turn ended at the socket",
 });
 
 // issue #1401
-it("answers the receipt at once when the turn ends during a reply wait", async () => {
+it.each(["turn", "call"])("answers the receipt at once when the %s ends during a reply wait", async ended => {
   const { InterAgentTool } = await import("@kaoiro/agent-common");
   const persona = { id: "p", name: "P", sprite_set: "p" };
   const sink = vi.fn(async () => ({ kind: "accepted" as const, stamp: null }));
-  const turn = new AbortController();
+  const turn = new AbortController(), { cancel, cancelled } = cancellation();
   const tool = new InterAgentTool({
     config: { agent_id: "self", persona, display_name: "P", server_url: "ws://localhost" },
     getState: () => "thinking", send: () => {}, replyBasisMode: () => "v1", sendInterAgent: sink,
@@ -312,13 +321,42 @@ it("answers the receipt at once when the turn ends during a reply wait", async (
   const host = await ToolHost.listen(tool.descriptors(), { turnSignal: () => turn.signal, resolveOrigin: async () => ({ token: "T" }) });
   try {
     const answer = request(host.socketPath, { id: 1, method: "call_tool", name: "send_to_agent",
-      input: { to: "peer", conversation_id: "c", kind: "query", body: "hello", wait_for_response: true, timeout_ms: 300_000 } });
+      input: { to: "peer", conversation_id: "c", kind: "query", body: "hello", wait_for_response: true, timeout_ms: 300_000 } }, cancelled);
     await vi.waitFor(() => expect(sink).toHaveBeenCalledOnce());
-    turn.abort();
+    if (ended === "turn") turn.abort(); else cancel();
     const { content } = (await answer).result as { content: { text: string }[] };
     expect(content).toHaveLength(1);
     expect(JSON.parse(content[0]!.text)).toEqual({
       sent: { to: "peer", conversation_id: "c", turn_number: 1 }, reply_withheld: true, guidance: expect.stringContaining("do not resend it"),
     });
+    // The reply that comes now is an ordinary input.
+    await expect(tool.receiveInbound({
+      version: "0", agent_id: "peer", persona, display_name: "P", ts: "2026-12-06T00:00:00Z", type: "inter_agent_message", state: "thinking",
+      payload: { to: "self", conversation_id: "c", turn_number: 2, kind: "response", body: "late", meta: { done: false, propose_next: "" } }, ext: {},
+    })).resolves.toMatchObject({ consumed: false, inject: true });
   } finally { host.close(); tool.endReplyInput("T"); }
+});
+
+it("reserves no session reset when the allow comes after Codex gave up on the call, in a turn that goes on", async () => {
+  const reserve = vi.fn(), send = vi.fn(), turn = new AbortController(), { cancel, cancelled } = cancellation();
+  const broker = new PermissionBroker({ send, config: {
+    agent_id: "a", persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", server_url: "ws://localhost",
+  } });
+  const host = await ToolHost.listen([operatorApprovalGated(requestSessionResetDescriptor({ reserve }), {
+    decide: (name, input, signal) => broker.decide(name, input, signal),
+  })], { turnSignal: () => turn.signal });
+  const reset = (mode: string, end?: Promise<void>) => request(host.socketPath, { id: 1, method: "call_tool", name: "request_session_reset", input: { mode } }, end);
+  const allow = (n: number) => broker.resolve({ request_id: send.mock.calls[n]![0].payload.request_id, allow: true });
+  try {
+    const given = reset("new", cancelled);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    cancel();
+    expect(JSON.stringify(await given)).toContain("not approved");
+    allow(0);
+    const next = reset("clear");
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    allow(1);
+    await next;
+    expect(reserve.mock.calls).toEqual([["clear", undefined]]);
+  } finally { host.close(); broker.close(); }
 });

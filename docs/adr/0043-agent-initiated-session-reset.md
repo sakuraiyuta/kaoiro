@@ -231,8 +231,8 @@ generalize embedded compact summaries to new/clear.
     operator round-trip. The sandbox / network / native-approval axes and
     the effective policy of issue #305 / #340 are untouched.
   - The wait is bounded at 300 s (`CODEX_APPROVAL_TIMEOUT_MS`) and a timeout
-    denies: codex cancels a bridge tool call at `tool_timeout_sec` (310 s)
-    without telling the bridge, so a wait that outlived it could be
+    denies: codex cancels a bridge tool call at `tool_timeout_sec` (310 s),
+    which can cross the answer, so a wait that outlived it could be
     answered "allow" for a call the model has already seen fail. A call
     abandoned by its turn — interrupt, a stream that ends without a
     terminal, a rejected run, watchdog stop, host close — is denied the

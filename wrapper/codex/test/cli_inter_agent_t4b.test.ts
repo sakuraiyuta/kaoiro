@@ -45,7 +45,7 @@ it.each([{ spend: false, cid: "X", late: false, peer: "peer" }, { spend: true, c
     switch (request.method) {
       case "initialize": reply({ userAgent: "fixture/0.159.3" }); break;
       case "thread/start": reply({ thread: { id: "thread" }, model: config.model, reasoningEffort: "low" }); break;
-      case "config/read": reply({ config: { model_reasoning_effort: "low" } }); break;
+      case "config/read": reply({ config: { model_reasoning_effort: "low", mcp_servers: { kaoiro: { enabled: true }, kaoiro__ask: { enabled: true } } } }); break;
       case "account/rateLimits/read": notify({ id: request.id, error: { code: -32600, message: "fixture has no account" } }); break;
       case "turn/start":
         turn += 1; reply({ turn: { id: `turn-${turn}` } });

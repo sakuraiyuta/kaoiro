@@ -87,7 +87,7 @@ export async function cliAppFixture(permissionSync = false, backend: "app-server
       else if (Object.hasOwn(fixtureOptions, "rateLimitRead")) reply(request, fixtureOptions.rateLimitRead);
       else send({ id: request.id, error: { code: -32600, message: "no account" } });
     }
-    if (request.method === "config/read") reply(request, { config: { model_reasoning_effort: "medium" } });
+    if (request.method === "config/read") reply(request, { config: { model_reasoning_effort: "medium", mcp_servers: { kaoiro: { enabled: true }, kaoiro__ask: { enabled: true } } } });
     const turnStart = request.method === "turn/start" ? (fixtureOptions.turnStart?.() ?? "reply") : "reply";
     if (request.method === "turn/start" && turnStart === "exit") exit();
     else if (request.method === "turn/start" && turnStart === "reject") send({ id: request.id, error: { code: -32600, message: "rejected" } });

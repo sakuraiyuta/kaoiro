@@ -5,7 +5,7 @@ import { PassThrough, Writable } from "node:stream";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { access, rm, stat } from "node:fs/promises";
 import { dirname } from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { selfCommand } from "@kaoiro/wrapper-core";
 import { AppServerSession } from "../src/app_server_session.js";
 import { ToolHost } from "../src/toolhost.js";
@@ -26,7 +26,7 @@ afterEach(async () => {
   }
   vi.restoreAllMocks();
 });
-function childFixture(closeDelayMs = 0, openDelayMs = 0) {
+function childFixture(closeDelayMs = 0, openDelayMs = 0, servers?: unknown) {
   const child = new EventEmitter() as ChildProcessWithoutNullStreams;
   const stdout = new PassThrough(), stderr = new PassThrough();
   const sent: Array<{ method: string; params: Record<string, unknown> }> = [];
@@ -35,9 +35,10 @@ function childFixture(closeDelayMs = 0, openDelayMs = 0) {
   const stdin = new Writable({ write(chunk: Buffer, _encoding, cb) {
     const request = JSON.parse(chunk.toString()); sent.push(request);
     if (request.id !== undefined && !ignored.has(request.method)) {
-      const reply = () => stdout.write(JSON.stringify(fail ? { id: request.id, error: { code: -1, message: "fixture failure" } } : {
+      const reply = () => stdout.write(JSON.stringify(fail || (request.method === "config/read" && servers === undefined) ? { id: request.id, error: { code: -1, message: "fixture failure" } } : {
         id: request.id, result: request.method === "initialize" ? { userAgent: "kaoiro/test" }
           : request.method === "account/rateLimits/read" ? { rateLimits: { limitId: "codex", primary: { usedPercent: 25, windowDurationMins: 300 } } }
+          : request.method === "config/read" ? { config: { mcp_servers: servers } }
           : request.method === "turn/start" ? { turn: { id: "turn" } } : { thread: { id: "thread" } },
       }) + "\n");
       if (openDelayMs && (request.method === "thread/start" || request.method === "thread/resume")) setTimeout(reply, openDelayMs);
@@ -110,7 +111,11 @@ it.each([undefined, false, true])("sets the bridge with sub-agents=%s", async in
   });
   if (internalSubagents === false) expect(config).toHaveProperty("agents.enabled", false);
   else expect(config).not.toHaveProperty("agents");
+  // Without the question there is one server, and no config to read for it.
+  expect(Object.keys(config.mcp_servers)).toEqual(["kaoiro"]);
+  expect(fixture.sent.some(r => r.method === "config/read")).toBe(false);
   const bridge = config.mcp_servers.kaoiro;
+  expect(bridge.env.KAOIRO_BRIDGE_ASKS).toBe("0");
   const [command, ...args] = [
     ...selfCommand(), "wrapper", "codex", "bridge",
   ];
@@ -131,6 +136,43 @@ it.each([undefined, false, true])("sets the bridge with sub-agents=%s", async in
   await expect(access(dirname(host.socketPath))).rejects.toThrow();
   await expect(session.startThread()).rejects.toThrow("closed");
   await expect(session.startTurn({ threadId: "thread", hostTurnToken: "x", input: "hello" })).rejects.toThrow("closed");
+});
+
+describe("the question tool (issue #2292)", () => {
+  const open = async (action: string, servers: unknown) => {
+    const fixture = childFixture(0, 0, servers);
+    const session = await AppServerSession.create({
+      thread: { cwd: "/tmp" }, tools: [tool, { ...tool, name: "ask_user_question" }], turnSignal: () => null,
+      bridgeStderrPath: "/tmp/bridge.stderr.log", transport: { spawnChild: () => fixture.child },
+    }); sessions.push(session);
+    return { sent: fixture.sent, opened: action === "start" ? session.startThread() : session.resumeThread("thread") };
+  };
+
+  it.each(["start", "resume"])("thread/%s offers it by a server of its own, with the user's choice", async action => {
+    const { sent, opened } = await open(action, {
+      kaoiro: { enabled: true, tools: { ask_user_question: { approval_mode: "prompt" } } }, kaoiro__ask: { enabled: true },
+    });
+    await opened;
+    expect(sent.map(r => r.method).filter(m => /^(config|thread)\//.test(m))).toEqual(["config/read", `thread/${action}`]);
+    expect(sent.find(r => r.method === "config/read")!.params).toEqual({ cwd: "/tmp", includeLayers: false });
+    const { mcp_servers: servers, features } = sent.find(r => r.method === `thread/${action}`)!.params.config as
+      { mcp_servers: Record<string, { env: Record<string, string> }>; features: unknown };
+    expect(features).toEqual({ goals: false });
+    const [command, ...args] = [...selfCommand(), "wrapper", "codex", "bridge"];
+    const common = { command, args, required: true, startup_timeout_sec: 30, default_tools_approval_mode: "approve" };
+    const env = { KAOIRO_BRIDGE_SOCKET: servers.kaoiro!.env.KAOIRO_BRIDGE_SOCKET, KAOIRO_BRIDGE_STDERR_PATH: "/tmp/bridge.stderr.log" };
+    expect(servers).toEqual({
+      kaoiro: { ...common, env: { ...env, KAOIRO_BRIDGE_ASKS: "0" }, tool_timeout_sec: BRIDGE_TOOL_TIMEOUT_SEC },
+      kaoiro__ask: { ...common, env: { ...env, KAOIRO_BRIDGE_ASKS: "1" }, tool_timeout_sec: 604_800,
+        omit_tools_from: ["code_mode", "deferred"], tools: { ask_user_question: { approval_mode: "prompt" } } },
+    });
+  });
+
+  it.each(["start", "resume"].flatMap(action => [[action, undefined], [action, {}]]))("thread/%s does not open when the config cannot be read (%j)", async (action, servers) => {
+    const { sent, opened } = await open(action as string, servers);
+    await expect(opened).rejects.toThrow("Could not read the Codex config");
+    expect(sent.some(r => r.method.startsWith("thread/"))).toBe(false);
+  });
 });
 
 it("omits MCP for no descriptors and fences concurrent setup and premature turns", async () => {
