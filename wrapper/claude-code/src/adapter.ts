@@ -314,8 +314,12 @@ function toolResultLogs(content: unknown): LogEntry[] {
  */
 export function sdkMessageToLogs(message: SDKMessage): LogEntry[] {
   switch (message.type) {
-    case "assistant":
-      return message.error ? [] : assistantLogs(message.message.content);
+    case "assistant": {
+      if (message.error) return [];
+      const entries = assistantLogs(message.message.content);
+      // What a subagent says or thinks is not its parent's reply (issue #2269).
+      return isChildFrame(message) ? entries.filter((entry) => entry.kind !== "assistant") : entries;
+    }
     case "user":
       return toolResultLogs(message.message.content);
     default:

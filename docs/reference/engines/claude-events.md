@@ -73,9 +73,13 @@ Empty blocks and `redacted_thinking` blocks are not logged
 - With Claude Code's `showThinkingSummaries` setting, reasoning summaries have
   the same shape and are logged too. Turning the setting off later does not
   hide summaries already in a transcript.
-- The rule does not look at `parent_tool_use_id`. The wrapper does not set
-  `forwardSubagentText`, and SDK 0.3.354 then forwards no subagent text or
-  thinking.
+- Text and thinking of a subagent are not logged as lines of its parent. The
+  wrapper does not set `forwardSubagentText`, but SDK 0.3.358 still delivers
+  the last text and thinking of a background subagent, with a
+  `parent_tool_use_id`. The wrapper drops them
+  ([issue #2269](https://github.com/sakuraiyuta/kaoiro/issues/2269)): the
+  result reaches the parent, which answers in its own words. The tool calls and
+  tool results of a subagent are still logged.
 
 ### Account rate limits before the first turn
 

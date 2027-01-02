@@ -144,6 +144,16 @@ describe("sdkMessageToEvents", () => {
 });
 
 describe("sdkMessageToLogs", () => {
+  it.each([["toolu_parent", false], [null, true], [undefined, true]] as const)(
+    "logs text and thinking only without a parent tool call, and tool lines always: %s (issue #2269)", (parent, own) => {
+      const from = (message: unknown) => sdkMessageToLogs(msg({ ...(message as object), parent_tool_use_id: parent }));
+      const call = { type: "tool_use", id: "t1", name: "Bash", input: { command: "x" } };
+      expect(from(assistant([{ type: "thinking", thinking: "note" }, call, { type: "text", text: "done" }])).map((entry) => entry.kind))
+        .toEqual(own ? ["assistant", "tool_use", "assistant"] : ["tool_use"]);
+      expect(from({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "ok" }] } }).map((entry) => entry.kind))
+        .toEqual(["tool_result"]);
+    });
+
   it.each([
     ["空", { type: "thinking", thinking: "", signature: "s" }],
     ["空白だけ", { type: "thinking", thinking: " \n" }],
