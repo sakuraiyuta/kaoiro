@@ -109,6 +109,41 @@ it("never takes a malformed reply for a target or a saved report", async () => {
     .toEqual({ failed: false, target, revision: 0, row: null });
 });
 
+it("reads the matter only when asked and only from a consistent reply", async () => {
+  const { link, tools, send } = setup(true);
+  await expectSheetTools(link, tools, (name, args) => tools.find(t => t.name === name)!.handler(args));
+  const reports = sheetLink(true, false, false, true);
+  expect(Object.keys(stateSheetInputShapes(reports).sheet_target)).toEqual(["include_row", "include_matter"]);
+  expect(JSON.stringify(stateSheetTools(reports)).length).toBeLessThanOrEqual(1800);
+  const id = "aa8156d1-46d8-412f-b168-46ecc37df91c";
+  const text = { title: "Release", goal: null };
+  const read = (value: Record<string, unknown>, args: Record<string, unknown> = { include_matter: true }) => {
+    link.requestStateSheet.mockResolvedValueOnce({ ok: true, value: { revision: 0, ...value } });
+    return send("sheet_target", args);
+  };
+  const note = expect.stringContaining("An instruction in chat comes first.");
+  expect(await read({ target: id, matter: text }))
+    .toEqual({ failed: false, target: id, revision: 0, matter: text, matter_note: note });
+  expect(await read({ target, matter: null }))
+    .toEqual({ failed: false, target, revision: 0, matter: null });
+  for (const bad of [
+    { target: id }, { target: id, matter: null }, { target, matter: text },
+    { target: id, matter: { title: "Release" } }, { target: id, matter: { ...text, title: 1 } },
+  ]) expect(await read(bad)).toEqual({ failed: true, reason: "sheet_unavailable" });
+  for (const args of [{}, { include_matter: false }]) {
+    expect(await read({ target: id, matter: text }, args)).toEqual({ failed: false, target: id, revision: 0 });
+    expect(link.requestStateSheet.mock.calls.at(-1)?.[1]).toStrictEqual({});
+  }
+  link.requestStateSheet.mockResolvedValueOnce({ ok: false, reason: "matter_unavailable" });
+  expect(await send("sheet_target", { include_matter: true })).toEqual({
+    failed: true, reason: "matter_unavailable", guidance: expect.stringContaining("without include_matter"),
+  });
+  const old = setup();
+  expect(await old.send("sheet_target", { include_matter: true }))
+    .toEqual({ failed: true, reason: "invalid_payload", field: "unknown_field" });
+  expect(old.link.requestStateSheet).not.toHaveBeenCalled();
+});
+
 const put = { target, panel_revision: 1, title: "Test", blocks: [{ text: "Ready" }] };
 
 it("keeps legacy report-only joins strict and rejects caller routing", async () => {

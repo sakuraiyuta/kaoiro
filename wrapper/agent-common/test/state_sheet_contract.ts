@@ -12,10 +12,12 @@ const panel = {
   ],
 };
 const row = { revision: 2, reached: "Built", course: [] };
+const matter = { title: "Release", goal: "Ship on Friday" };
 
 /** Stands in for a link whose initial join did or did not negotiate sheets. */
-export const sheetLink = (supported: boolean, panels = supported, v2 = false) => ({
+export const sheetLink = (supported: boolean, panels = supported, v2 = false, matters = v2) => ({
   assignmentsAvailable: () => v2,
+  sheetMatterAvailable: () => matters,
   panelsAvailable: () => panels,
   stateSheetAvailable: () => supported,
   requestStateSheet: vi.fn<ServerLink["requestStateSheet"]>(async (event, payload) => ({
@@ -23,7 +25,8 @@ export const sheetLink = (supported: boolean, panels = supported, v2 = false) =>
     value: event === "report_state" ? { version: "0", revision: 3 }
       : event === "put_panel" ? { version: "0", panel_revision: 8, drawn: false }
       : { version: "0", target, revision: 2, ...(payload?.include_row ? { row } : {}),
-        ...(payload?.include_panel ? { panel, panel_revision: 5, drawn: true } : {}) },
+        ...(payload?.include_panel ? { panel, panel_revision: 5, drawn: true } : {}),
+        ...(payload?.include_matter ? { matter } : {}) },
   })),
 });
 
@@ -38,7 +41,7 @@ export function expectPanelSchema(tools: readonly ListedTool[]) {
  *  omitted course or next action has a meaning of its own. */
 export async function expectSheetTools(
   link: ReturnType<typeof sheetLink>,
-  tools: readonly ListedTool[],
+  tools: readonly (ListedTool & { description?: string | undefined })[],
   call: (name: string, args: Record<string, unknown>) => Promise<ToolResult>,
 ): Promise<void> {
   expectPanelSchema(tools);
@@ -80,6 +83,18 @@ export async function expectSheetTools(
   expect(link.requestStateSheet.mock.calls.at(-1)?.[1]).toEqual({
     target, panel_revision: 8, panel_content: bad,
   });
+
+  const read = tools.find(t => t.name === "sheet_target");
+  if (!link.sheetMatterAvailable()) {
+    expect(JSON.stringify(read)).not.toContain("matter");
+    return;
+  }
+  expect(read).toHaveProperty("inputSchema.properties.include_matter");
+  expect(read!.description).toMatch(/not an instruction.*Chat comes first.*never copy/);
+  expect(await send("sheet_target", { include_matter: true })).toEqual({
+    target, revision: 2, matter, matter_note: expect.stringContaining("not an instruction"),
+  });
+  expect(link.requestStateSheet.mock.calls.at(-1)?.[1]).toStrictEqual({ include_matter: true });
 }
 
 /** Check the published MCP schema and the values after the SDK parses them. */

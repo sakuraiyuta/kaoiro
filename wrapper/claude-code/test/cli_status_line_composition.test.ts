@@ -91,6 +91,7 @@ async function compose(
       expect(options.stateSheet).toBe("v1");
       expect(options.panels).toBe("v1");
       expect(options.panelCatalog).toBe("v2");
+      expect(options.sheetMatter).toBe("v1");
       instruction = () => options.onInstruction?.("queued", ["file"]);
       notice = () => options.onOperatorQuestionWaiting?.();
       rejoin = () => options.onHydration?.(null);

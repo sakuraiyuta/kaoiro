@@ -368,6 +368,7 @@ export interface ServerLinkOptions {
   stateSheet?: "v1";
   panels?: "v1";
   panelCatalog?: "v2";
+  sheetMatter?: "v1";
   deliveryPolicy?: DeliveryPolicyController;
   interAgentReplyBasis?: "v1";
   noticeAttribution?: "v1";
@@ -1762,6 +1763,7 @@ export class ServerLink {
   #operatorQuestions = false;
   #operatorQuestionExchanges = false;
   #stateSheet = false;
+  #sheetMatter = false;
   #panels = false;
   #assignments = false;
   #sheetActive = false;
@@ -1830,6 +1832,7 @@ export class ServerLink {
         : {}),
       ...(options.panels ? { panels: options.panels } : {}),
       ...(options.panelCatalog ? { panel_catalog: options.panelCatalog } : {}),
+      ...(options.sheetMatter ? { sheet_matter: options.sheetMatter } : {}),
       ...(options.stateSheet ? { state_sheet: options.stateSheet } : {}),
       persona_id: options.personaId,
       ...(this.#deliveryPolicy === undefined ? {} : { delivery_policy: "v1" }),
@@ -2146,6 +2149,7 @@ export class ServerLink {
       this.#workControlSupported = false;
       this.#operatorQuestions = false;
       this.#stateSheet = false;
+      this.#sheetMatter = false;
       this.#assignments = false;
       this.#actionMarkerSupported = false;
       this.#statusLineSupported = false;
@@ -2219,6 +2223,9 @@ export class ServerLink {
           isObject(reply) && reply.panels === "v1";
         this.#assignments = this.#panels && joinParams.panel_catalog === "v2" &&
           isObject(reply) && reply.panel_catalog === "v2";
+        this.#sheetMatter = this.#stateSheet && joinParams.sheet_matter === "v1" &&
+          isObject(reply) && reply.sheet_matter === "v1";
+        if (firstJoin && !this.#sheetMatter) delete joinParams.sheet_matter;
         if (firstJoin && !this.#assignments) delete joinParams.panel_catalog;
         if (firstJoin && !this.#panels) delete joinParams.panels;
         // Phoenix reuses these params on rejoin. A session started without
@@ -3310,6 +3317,10 @@ export class ServerLink {
     return this.#panels && this.stateSheetAvailable();
   }
 
+  sheetMatterAvailable(): boolean {
+    return this.#sheetMatter && this.stateSheetAvailable();
+  }
+
   assignmentsAvailable(): boolean {
     return this.#assignments && this.panelsAvailable();
   }
@@ -3342,6 +3353,9 @@ export class ServerLink {
     const noCatalog: StateSheetReply = { ok: false, reason: "panel_unavailable" };
     if (catalogMissing()) return Promise.resolve(noCatalog);
     if (!available()) return Promise.resolve(unavailable);
+    if (Object.hasOwn(payload, "include_matter") && !this.sheetMatterAvailable()) {
+      return Promise.resolve({ ok: false, reason: "matter_unavailable" });
+    }
     if (this.#sheetWaiting.length >= 4) {
       return Promise.resolve({ ok: false, reason: "sheet_busy" });
     }

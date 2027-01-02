@@ -249,6 +249,7 @@ it("adds the state sheet tools only on negotiation and asks for no approval", as
     expect(options.stateSheet).toBe("v1");
     expect(options.panels).toBe("v1");
     expect(options.panelCatalog).toBe("v2");
+    expect(options.sheetMatter).toBe("v1");
     expect(descriptors.map(d => d.name).filter(name => !legacy.includes(name)))
       .toEqual(SHEET_TOOLS);
     await expectSheetTools(link, descriptors, (name, args) =>
