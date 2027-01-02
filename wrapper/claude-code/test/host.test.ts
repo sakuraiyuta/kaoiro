@@ -10832,9 +10832,19 @@ describe("a context notice at the end of its epoch", () => {
   const uses = (used: number) => async function* (s: Scene) { s.used = used; yield result("success"); await settle(); };
 
   it.each([["compaction", compacted], ["reset", cleared]].flatMap(([name, end]) =>
-    ["in the queue", "before the queue", "in the queue without a record"].map(where => [where, name, end] as const)))(
+    ["in the queue", "before the queue", "after a lost record", "after a lost record without a text",
+      "after a lost record and a lost diagnostic"].map(where => [where, name, end] as const)))(
     "waiting %s, goes with a %s; other input stays and the new epoch gives one notice", async (where, _name, end) => {
-      let free = () => {}, lose = where.endsWith("record");
+      let free = () => {};
+      const lost = !where.includes("record") ? [] : [where.endsWith("text") ? Object.create(null) : new Error("lost")];
+      const said: string[] = [], rejected: unknown[] = [], onRejected = (reason: unknown) => { rejected.push(reason); };
+      process.on("unhandledRejection", onRejected);
+      const stderr = vi.spyOn(process.stderr, "write").mockImplementation(text => {
+        if (!String(text).includes("threshold notice")) return true;
+        said.push(String(text));
+        if (where.endsWith("diagnostic")) throw new Error("EPIPE");
+        return true;
+      });
       const given = await scene([
         async function* (s) {
           await s.say("a", "peer"); await s.say("b", "peer");
@@ -10848,14 +10858,19 @@ describe("a context notice at the end of its epoch", () => {
           yield result("success"); await settle();
         },
         ...[250_000, 610_000, 620_000, 630_000].map(uses),
-      ], { onSessionLifecycle: kind => {
-        if (kind === "threshold_notice" && lose) { lose = false; throw new Error("not recorded"); }
-      } });
+      ], { onSessionLifecycle: kind => { if (kind === "threshold_notice" && lost.length > 0) throw lost.pop(); },
+      }).finally(() => { process.off("unhandledRejection", onRejected); stderr.mockRestore(); });
+      expect(rejected).toEqual([]);
+      expect(said).toEqual(/record$|diagnostic$/.test(where) ? ["context threshold notice not recorded: Error: lost\n"] : []);
       expect(given).toEqual(["work", "a", "b", "d", "c", "Work notice", "usage: 610000"]);
     });
-  it("stays when a compaction starts and fails", async () => {
+  it.each([false, true])("stays when a compaction starts and fails (first refused by the queue: %s)", async refused => {
     const status = (fields: object) => msg({ type: "system", subtype: "status", status: null, ...fields });
-    expect(await scene([async function* (s) { await s.say("/compact"); yield* uses(597_127)(s); }, async function* () {
+    expect(await scene([async function* (s) {
+      await s.say("/compact");
+      if (refused) vi.spyOn(s.host, "send").mockRejectedValueOnce(new Error("full"));
+      yield* uses(597_127)(s);
+    }, async function* () {
       yield status({ status: "compacting" }); yield status({ compact_result: "failed" });
       yield result("success"); await settle();
     }])).toEqual(["work", "/compact", "usage: 597127"]);

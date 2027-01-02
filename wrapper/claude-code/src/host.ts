@@ -1173,7 +1173,7 @@ export class AgentHost implements EngineAdapter {
    *  whole dedup: one notice per epoch, never a per-turn nag (P3). */
   #contextNoticeSent = false;
   /** Queue token of the last threshold notice, so that the end of its epoch
-   *  can take it out while it still waits behind other input (issue #2258). */
+   *  can take it out while it still waits in the queue (issue #2258). */
   #contextNoticeToken = "";
   /** Settling gate for a context epoch that has just opened (phase-28 BR
    *  MF1 / MF1-R). Non-null means a compaction or reset happened and
@@ -5359,6 +5359,7 @@ export class AgentHost implements EngineAdapter {
         this.#config.context_work_budget_percent,
       ),
     );
+    let queued = false;
     void this.#enqueueInjection(async () => {
       // The chain may have held us across a compaction the agent already
       // acted on. Injecting now would deliver the old epoch's warning into
@@ -5366,28 +5367,26 @@ export class AgentHost implements EngineAdapter {
       if (this.#closed || generation !== this.#contextGeneration) return;
       this.#contextNoticeToken = randomUUID();
       await this.send(text, undefined, undefined, this.#contextNoticeToken);
+      queued = true;
       // ふじ Stage B round 1 must-fix B4 (2026-08-31): emit AFTER the
       // guards and the actual `send()`, not before queueing — see
       // #maybeFireResumeReservation's identical fix for the false-
       // positive this closes (a record with no injection delivered).
-      try {
-        this.#emitSessionLifecycle("threshold_notice");
-      } catch (err) {
-        // The notice is queued all the same. Re-arming below would queue a
-        // second one, and the token would no longer name this one.
-        writeRedactedStderr(`context threshold notice not recorded: ${String(err)}\n`);
-      }
+      this.#emitSessionLifecycle("threshold_notice");
     }).catch((err: unknown) => {
       // Closed or full queue. Re-arm rather than burning the epoch's one
       // notice on a send that never reached the model — but only while the
       // epoch that claimed the budget is still current. A late rejection
-      // from a previous epoch must not unset the flag the new epoch owns.
-      if (generation === this.#contextGeneration) {
+      // from a previous epoch must not unset the flag the new epoch owns. Nor
+      // after a failed record: a second notice would take over the token.
+      if (!queued && generation === this.#contextGeneration) {
         this.#contextNoticeSent = false;
       }
-      writeRedactedStderr(
-        `context threshold notice not queued: ${String(err)}\n`,
-      );
+      try {
+        writeRedactedStderr(
+          `context threshold notice not ${queued ? "recorded" : "queued"}: ${String(err)}\n`,
+        );
+      } catch { /* A diagnostic must not reject with nobody to handle it. */ }
     });
   }
 
