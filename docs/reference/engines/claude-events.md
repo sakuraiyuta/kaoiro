@@ -944,7 +944,8 @@ expiration closes the approval dialog normally and reports
 `receive_held_input` shares this resolver but is automatically allowed by the
 default tool policy. The legacy native-continuations-off path
 does not use this shared acquisition deadline.
-The reader pins the file identity and complete committed byte prefix. Appends
+The reader pins the file identity and complete committed byte prefix. Every
+read hashes that whole prefix again, but parses only the rows after it. Appends
 are allowed; replacement, deletion, truncation, malformed complete rows or prior
 byte changes invalidate the epoch. The actual send awaits this check again,
 then checks the live origin synchronously before dispatch.
