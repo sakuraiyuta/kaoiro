@@ -103,7 +103,8 @@ function answering(): Partial<AgentHostOptions> {
   }, () => {}, () => false);
   answerSlot.notice();
   return { answerSlot, deferQueryUntilFirstInput: true,
-    queryFn: () => { throw new Error("no turn in this test"); } };
+    // Never ends: the end of a stream would stop the reads by itself.
+    queryFn: () => (async function* () { await new Promise(() => {}); })() as never };
 }
 
 it.each(ends.flatMap(([name, end]) => [false, true].map((late) => [name, late, end] as const)))(
