@@ -162,6 +162,15 @@ function foldedInstructionText({ attachment, timestamp }: JsonlLine): string | n
   return !Number.isNaN(time) && new Date(time).toISOString() === timestamp ? prompt : null;
 }
 
+/** The receipt id of the pushed instruction that a transcript row shows as given
+ *  to the model, or null. A queue row or a quotation shows none. */
+export function deliveredFoldId(row: string): string | null {
+  const line = JSON.parse(row) as JsonlLine;
+  const text = line.type === "attachment" ? foldedInstructionText(line)
+    : line.type === "user" ? userInstructionText(line.message?.content) : null;
+  return text === null ? null : parseOperatorFoldText(text)?.foldId ?? null;
+}
+
 /** The display line of an instruction, without the header of a pushed one.
  *  Null when `foldIds` holds that push already: each is shown once. */
 function instructionPayloads(text: string, foldIds: Set<string>): LogPayload[] {
