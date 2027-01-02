@@ -28,8 +28,10 @@ async function readFully(handle: FileHandle, position: number, size: number): Pr
 }
 
 /** One live file epoch. A failed epoch is never repaired by later good bytes.
- *  Every read hashes the whole committed prefix again but parses only the
- *  rows after it: an unchanged prefix gives the same rows. */
+ *  Every read hashes the whole committed prefix again and adds only newly
+ *  completed rows to the index: an unchanged prefix gives the same rows.
+ *  Before it returns an opener, capture rereads that row, verifies its hash
+ *  and parses it again. */
 export class NativeTranscriptReader {
   readonly path: string;
   readonly sessionId: string;
