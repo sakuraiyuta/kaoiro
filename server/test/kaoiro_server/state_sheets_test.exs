@@ -1161,6 +1161,114 @@ defmodule KaoiroServer.StateSheetsTest do
     refute File.exists?(dir)
   end
 
+  # Stands in for the matter owner. The step runs after the real owner answered
+  # a call and before the sheet owner gets that answer.
+  defp matters_proxy(parent, step) do
+    receive do
+      {:"$gen_call", from, message} ->
+        reply = GenServer.call(Matters, message)
+        send(parent, {:asked, elem(message, 0)})
+
+        case step.(elem(message, 0)) do
+          :silent -> :ok
+          {:reply, other} -> GenServer.reply(from, other)
+          _ -> GenServer.reply(from, reply)
+        end
+
+        matters_proxy(parent, step)
+    end
+  end
+
+  defp read_through(dir, b, step) do
+    parent = self()
+    proxy = start_supervised!({Task, fn -> matters_proxy(parent, step) end})
+    server = start(dir, matters: proxy)
+    result = StateSheets.agent(b, {:with_matter, :target}, server)
+    stop_supervised!(StateSheets)
+    stop_supervised!(Task)
+    {result, asked()}
+  end
+
+  defp asked do
+    receive do
+      {:asked, name} -> [name | asked()]
+    after
+      0 -> []
+    end
+  end
+
+  defp edit(id, fields) do
+    {:ok, _} = Matters.request("update_matter", Map.put(fields, "matter_id", id))
+  end
+
+  test "a matter read returns only the open matter of the caller's room", %{b: b} do
+    {:ok, %{room_id: room}} = Rooms.create("Second")
+    other = open(room)
+    edit(other, %{"title" => "Other", "goal" => "Elsewhere"})
+    read = &StateSheets.agent(b, {:with_matter, &1})
+    assert read.(:target) == {:ok, %{target: @gap, revision: 0, matter: nil}}
+
+    id = open()
+    empty = %{"title" => "test", "goal" => nil}
+    assert read.(:target) == {:ok, %{target: id, revision: 0, matter: empty}}
+    edit(id, %{"goal" => "Ship it"})
+    found = %{"title" => "test", "goal" => "Ship it"}
+    assert {:ok, %{target: ^id, row: nil, matter: ^found}} = read.(:own)
+    assert {:ok, %{target: ^id, panel: nil, matter: ^found}} = read.(@with_panel)
+    assert StateSheets.agent(b, :target) == {:ok, %{target: id, revision: 0}}
+
+    close_matter(id)
+    assert {:ok, %{target: "none:closed:" <> ^id, matter: nil}} = read.(:target)
+    {:ok, _} = Rooms.change({:move, @author, room})
+    assert {:ok, %{target: ^other, matter: %{"title" => "Other"}}} = read.(:target)
+  end
+
+  test "a matter read compares its text with the target it started from", %{dir: dir, b: b} do
+    {:ok, %{room_id: room}} = Rooms.create("Second")
+    open(room)
+    id = open()
+    first = fn change -> fn name -> if name == :sheet_target, do: change.() end end
+
+    assert {{:ok, %{target: ^id, matter: %{"title" => "Edited"}}}, _} =
+             read_through(dir, b, first.(fn -> edit(id, %{"title" => "Edited"}) end))
+
+    move = fn -> {:ok, _} = Rooms.change({:move, @author, room}) end
+    assert {{:error, :stale_target}, _} = read_through(dir, b, first.(move))
+    {:ok, _} = Rooms.change({:move, @author, "lobby"})
+
+    reopen = fn ->
+      close_matter(id)
+      open()
+    end
+
+    assert {{:error, :stale_target}, _} = read_through(dir, b, first.(reopen))
+  end
+
+  test "nothing asks the matter owner again after the last check", %{dir: dir, b: b} do
+    {:ok, %{room_id: room}} = Rooms.create("Second")
+    id = open()
+
+    # A move this late is the gap that the docs describe. A further call would widen it.
+    late = fn name ->
+      if name == :sheet_matter, do: {:ok, _} = Rooms.change({:move, @author, room})
+    end
+
+    assert {{:ok, %{target: ^id, matter: %{"title" => "test"}}}, [:sheet_target, :sheet_matter]} =
+             read_through(dir, b, late)
+  end
+
+  test "a matter owner that does not answer never looks like no matter", %{dir: dir, b: b} do
+    open()
+
+    for {answer, reason} <- [
+          {:silent, :check_expired},
+          {{:reply, {:error, :matters_unavailable}}, :sheet_unavailable}
+        ] do
+      step = fn name -> if name == :sheet_matter, do: answer end
+      assert {{:error, ^reason}, _} = read_through(dir, b, step)
+    end
+  end
+
   test "restart reloads rows, repeated deaths stop only the temporary branch", %{dir: dir, b: b} do
     previous = Logger.level()
     on_exit(fn -> Logger.configure(level: previous) end)

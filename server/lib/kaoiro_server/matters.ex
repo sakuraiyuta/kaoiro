@@ -29,6 +29,13 @@ defmodule KaoiroServer.Matters do
     :exit, _ -> {:error, :matters_unavailable}
   end
 
+  @doc "The sheet key and the open matter of a room, read in one call."
+  def sheet_matter(room, server \\ __MODULE__) do
+    GenServer.call(server, {:sheet_matter, room}, 500)
+  catch
+    :exit, _ -> {:error, :matters_unavailable}
+  end
+
   @doc """
   The open matter of a room as a question keeps it. The loader takes titles
   that cannot be entered today. Those are null here, so that the copy stays
@@ -182,6 +189,12 @@ defmodule KaoiroServer.Matters do
   def handle_call({:sheet_target, {:room, room}}, _, {data, _} = state) do
     target = KaoiroServer.StateSheetRules.target(data, room)
     {:reply, {:ok, {room, target}}, state}
+  end
+
+  def handle_call({:sheet_matter, room}, _, {data, _} = state) do
+    target = KaoiroServer.StateSheetRules.target(data, room)
+    row = Enum.find(data.open, &(&1["room_id"] == room))
+    {:reply, {:ok, {room, target}, row && Map.take(row, ~w(title goal))}, state}
   end
 
   def handle_call({:open_in, room}, _, {data, _} = state),

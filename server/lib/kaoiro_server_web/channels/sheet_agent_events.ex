@@ -35,7 +35,18 @@ defmodule KaoiroServerWeb.SheetAgentEvents do
         reject(socket, :panel_unavailable)
 
       true ->
-        case parse(kind, Map.delete(payload, "version")) do
+        params = Map.delete(payload, "version")
+        # Without the capability the key stays in and is refused as unknown.
+        {matter, rest} =
+          if kind == :read and socket.assigns.sheet_matter,
+            do: Map.pop(params, "include_matter", false),
+            else: {false, params}
+
+        case if(is_boolean(matter), do: parse(kind, rest), else: {:error, "include_matter"}) do
+          {:ok, command} when matter ->
+            command = negotiate(command, socket.assigns.catalog_v2)
+            enqueue(socket, owner, kind, {:with_matter, command})
+
           {:ok, command} ->
             enqueue(socket, owner, kind, negotiate(command, socket.assigns.catalog_v2))
 
