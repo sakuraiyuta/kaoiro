@@ -1240,6 +1240,9 @@ function directoryEntryFrom(value: unknown, ownId: string): DirectoryEntry | nul
   if (context !== undefined) entry.context = context;
   const startedAt = directoryTimestamp(v.session_started_at);
   if (startedAt !== undefined) entry.session_started_at = startedAt;
+  if (v.session_origin === "new" || v.session_origin === "resumed") {
+    entry.session_origin = v.session_origin;
+  }
   // A non-negative integer; absent means "the server never observed this
   // session start", which is NOT the same as zero round-trips.
   const turns = nonNegativeInteger(v.turns);

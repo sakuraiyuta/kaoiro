@@ -7710,6 +7710,186 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       entry = Enum.find(agents, &(&1["agent_id"] == peer_id))
       refute Map.has_key?(entry, "session_started_at")
       refute Map.has_key?(entry, "turns")
+      refute Map.has_key?(entry, "session_origin")
+    end
+
+    test "projects a matched origin before and after a session ID arrives" do
+      peer_id = "test.dir-origin-peer"
+      peer_socket = join_wrapper(peer_id)
+      self_socket = join_wrapper("test.dir-origin-self")
+
+      assert_reply push(peer_socket, "envelope", envelope(peer_id, "idle")), :ok
+      :sys.get_state(AgentActivity)
+
+      assert :ok =
+               AgentActivity.begin_transition(peer_id, "origin", :spawn, "2026-07-28T00:00:00Z")
+
+      assert :activated =
+               AgentActivity.activate_or_rebind(peer_id, peer_socket.channel_pid, "origin")
+
+      ref = push(self_socket, "directory_request", %{})
+      assert_reply ref, :ok, %{"agents" => agents}
+      entry = Enum.find(agents, &(&1["agent_id"] == peer_id))
+
+      assert %{
+               "session_origin" => "new",
+               "turns" => 0,
+               "session_started_at" => "2026-07-28T00:00:00Z"
+             } = entry
+
+      for {field, invalid, valid} <- [
+            {:session_start_observed, false, true},
+            {:session_origin, "unknown", "new"},
+            {:session_started_at, nil, "2026-07-28T00:00:00Z"},
+            {:turns, "invalid", 0},
+            {:turns, -1, 0}
+          ] do
+        :sys.replace_state(AgentActivity, fn state ->
+          put_in(state, [:entries, peer_id, field], invalid)
+        end)
+
+        ref = push(self_socket, "directory_request", %{})
+        assert_reply ref, :ok, %{"agents" => agents}
+        entry = Enum.find(agents, &(&1["agent_id"] == peer_id))
+        refute Map.has_key?(entry, "session_origin")
+        refute Map.has_key?(entry, "turns")
+
+        :sys.replace_state(AgentActivity, fn state ->
+          put_in(state, [:entries, peer_id, field], valid)
+        end)
+      end
+
+      :sys.replace_state(AgentActivity, fn state ->
+        put_in(state, [:entries, peer_id, :projection_suppressed], true)
+      end)
+
+      ref = push(self_socket, "directory_request", %{})
+      assert_reply ref, :ok, %{"agents" => agents}
+      entry = Enum.find(agents, &(&1["agent_id"] == peer_id))
+      refute Map.has_key?(entry, "session_origin")
+      refute Map.has_key?(entry, "turns")
+
+      :sys.replace_state(AgentActivity, fn state ->
+        put_in(state, [:entries, peer_id, :projection_suppressed], false)
+      end)
+
+      assert_reply push(
+                     peer_socket,
+                     "envelope",
+                     Map.put(envelope(peer_id, "idle"), "type", "result")
+                   ),
+                   :ok
+
+      :sys.get_state(AgentActivity)
+      ref = push(self_socket, "directory_request", %{})
+      assert_reply ref, :ok, %{"agents" => agents}
+
+      assert %{"session_origin" => "new", "turns" => 1} =
+               Enum.find(agents, &(&1["agent_id"] == peer_id))
+
+      assert :ok =
+               AgentStates.put(envelope(peer_id, "disconnected"),
+                 owner: peer_socket.channel_pid
+               )
+
+      ref = push(self_socket, "directory_request", %{})
+      assert_reply ref, :ok, %{"agents" => agents}
+      entry = Enum.find(agents, &(&1["agent_id"] == peer_id))
+      refute Map.has_key?(entry, "session_origin")
+      refute Map.has_key?(entry, "turns")
+
+      # A SID in the state store cannot be combined with the activity while
+      # its cast is still pending.
+      assert :ok =
+               AgentStates.put(Map.put(envelope(peer_id, "idle"), "session_id", "sid"),
+                 owner: peer_socket.channel_pid
+               )
+
+      ref = push(self_socket, "directory_request", %{})
+      assert_reply ref, :ok, %{"agents" => agents}
+      entry = Enum.find(agents, &(&1["agent_id"] == peer_id))
+      refute Map.has_key?(entry, "session_origin")
+      refute Map.has_key?(entry, "turns")
+
+      AgentActivity.record_envelope(
+        Map.put(envelope(peer_id, "idle"), "session_id", "sid"),
+        peer_socket.channel_pid,
+        "2026-07-28T00:00:01Z"
+      )
+
+      :sys.get_state(AgentActivity)
+      assert :ok = AgentStates.put(envelope(peer_id, "idle"), owner: peer_socket.channel_pid)
+      ref = push(self_socket, "directory_request", %{})
+      assert_reply ref, :ok, %{"agents" => agents}
+      entry = Enum.find(agents, &(&1["agent_id"] == peer_id))
+      refute Map.has_key?(entry, "session_origin")
+      refute Map.has_key?(entry, "turns")
+
+      assert_reply push(
+                     peer_socket,
+                     "envelope",
+                     Map.put(envelope(peer_id, "idle"), "session_id", "sid")
+                   ),
+                   :ok
+
+      assert_reply push(
+                     peer_socket,
+                     "envelope",
+                     envelope(peer_id, "idle")
+                     |> Map.put("session_id", "sid")
+                     |> Map.put("type", "result")
+                   ),
+                   :ok
+
+      :sys.get_state(AgentActivity)
+      ref = push(self_socket, "directory_request", %{})
+      assert_reply ref, :ok, %{"agents" => agents}
+
+      assert %{"session_origin" => "new", "turns" => 2} =
+               Enum.find(agents, &(&1["agent_id"] == peer_id))
+
+      assert :rebound = AgentActivity.activate_or_rebind(peer_id, peer_socket.channel_pid, nil)
+      ref = push(self_socket, "directory_request", %{})
+      assert_reply ref, :ok, %{"agents" => agents}
+      entry = Enum.find(agents, &(&1["agent_id"] == peer_id))
+      refute Map.has_key?(entry, "session_origin")
+      assert entry["turns"] == 2
+    end
+
+    test "unmatched rebind with no session ID omits all session fields until adoption" do
+      peer_id = "test.dir-origin-rebind-peer"
+      peer = join_wrapper(peer_id)
+      reader = join_wrapper("test.dir-origin-rebind-self")
+      :ok = AgentActivity.begin_transition(peer_id, "restore", :restore, "2026-07-28T00:00:00Z")
+      :activated = AgentActivity.activate_or_rebind(peer_id, peer.channel_pid, "restore")
+      assert_reply push(peer, "envelope", envelope(peer_id, "idle")), :ok
+      :sys.get_state(AgentActivity)
+
+      ref = push(reader, "directory_request", %{})
+      assert_reply ref, :ok, %{"agents" => agents}
+
+      assert %{"session_origin" => "resumed", "turns" => 0} =
+               Enum.find(agents, &(&1["agent_id"] == peer_id))
+
+      assert :rebound = AgentActivity.activate_or_rebind(peer_id, peer.channel_pid, nil)
+      ref = push(reader, "directory_request", %{})
+      assert_reply ref, :ok, %{"agents" => agents}
+      entry = Enum.find(agents, &(&1["agent_id"] == peer_id))
+      for key <- ~w(session_origin session_started_at turns), do: refute(Map.has_key?(entry, key))
+
+      assert_reply push(
+                     peer,
+                     "envelope",
+                     Map.put(envelope(peer_id, "idle"), "session_id", "sid")
+                   ),
+                   :ok
+
+      :sys.get_state(AgentActivity)
+      ref = push(reader, "directory_request", %{})
+      assert_reply ref, :ok, %{"agents" => agents}
+      entry = Enum.find(agents, &(&1["agent_id"] == peer_id))
+      assert entry["turns"] == 0
+      refute Map.has_key?(entry, "session_origin")
     end
 
     test "observed Activity は session_started_at・turns・last_activity_at を directory に投影する" do
@@ -7800,6 +7980,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       entry = Enum.find(agents, &(&1["agent_id"] == peer_id))
       refute Map.has_key?(entry, "session_started_at")
       refute Map.has_key?(entry, "turns")
+      refute Map.has_key?(entry, "session_origin")
       assert is_binary(entry["last_activity_at"])
       assert entry["conversation"] == %{"active" => true, "peers" => [self_id]}
     end
@@ -8062,7 +8243,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       entry = Enum.find(agents, &(&1["agent_id"] == peer_id))
 
       for key <-
-            ~w(engine model effort context rate_limits session_started_at turns last_activity_at) do
+            ~w(engine model effort context rate_limits session_started_at session_origin turns last_activity_at) do
         refute Map.has_key?(entry, key)
       end
     end

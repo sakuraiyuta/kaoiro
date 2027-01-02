@@ -7432,6 +7432,11 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
           } = launch
         )
 
+        assert :activated =
+                 KaoiroServer.AgentActivity.activate_or_rebind(id, self(), launch["request_id"])
+
+        assert %{session_origin: "resumed"} = KaoiroServer.AgentActivity.get(id)
+
         refute Map.has_key?(launch, "resume_snapshot")
         assert %{session_id: nil, snapshot: snapshot} = SessionPointers.get(id)
         assert snapshot["sandbox"] == sandbox

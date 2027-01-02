@@ -40,7 +40,8 @@ defmodule KaoiroServer.AgentActivity do
       when is_binary(agent_id) and is_binary(transition_id) and
              kind in [:spawn, :reset, :restore] and is_binary(started_at) do
     server = Keyword.get(opts, :server, __MODULE__)
-    GenServer.call(server, {:begin_transition, agent_id, transition_id, kind, started_at})
+    origin = Keyword.get(opts, :session_origin, if(kind == :restore, do: "resumed", else: "new"))
+    GenServer.call(server, {:begin_transition, agent_id, transition_id, kind, started_at, origin})
   end
 
   @doc """
@@ -124,7 +125,7 @@ defmodule KaoiroServer.AgentActivity do
   end
 
   @impl true
-  def handle_call({:begin_transition, agent_id, id, kind, started_at}, _from, state) do
+  def handle_call({:begin_transition, agent_id, id, kind, started_at, origin}, _from, state) do
     state = discard_pending(state, agent_id)
     ref = Process.send_after(self(), {:pending_ttl, agent_id, id}, state.pending_ttl_ms)
 
@@ -132,6 +133,7 @@ defmodule KaoiroServer.AgentActivity do
       id: id,
       started_at: started_at,
       kind: kind,
+      session_origin: origin,
       created_at: started_at,
       timer_ref: ref
     }
@@ -217,6 +219,7 @@ defmodule KaoiroServer.AgentActivity do
       session_id: sid,
       session_started_at: if(observed?, do: started_at, else: nil),
       session_start_observed: observed?,
+      session_origin: nil,
       awaiting_sid: false,
       turns: 0,
       last_activity_at: nil,
@@ -271,6 +274,7 @@ defmodule KaoiroServer.AgentActivity do
       session_id: nil,
       session_started_at: pending.started_at,
       session_start_observed: true,
+      session_origin: pending.session_origin,
       awaiting_sid: true,
       turns: 0,
       last_activity_at: nil,
@@ -294,6 +298,7 @@ defmodule KaoiroServer.AgentActivity do
         put_entry(state, agent_id, %{
           entry
           | owner: owner,
+            session_origin: nil,
             projection_suppressed: entry.projection_suppressed or suppress?
         })
     end

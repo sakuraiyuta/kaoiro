@@ -41,6 +41,7 @@ report peers that have been inactive for a long time.
 | `engine` / `model` / `effort` | string | execution characteristics (#99) | not a non-empty string |
 | `context` | `{used_tokens, max_tokens, used_percentage}` | context usage | capability gate fails, unreported, malformed, or disconnected |
 | `session_started_at` | ISO8601 (UTC) | **server-observed** activity boundary; not necessarily engine session creation | server did not observe or recover the start; also omitted for uncorrelated joins even when `SessionStarts` has a value |
+| `session_origin` | `"new"` or `"resumed"` | origin of the observed boundary | origin unknown or connection uncorrelated |
 | `turns` | non-negative integer | live result envelopes since the observed activity boundary | server did not observe that session start, or the join is uncorrelated |
 | `last_activity_at` | ISO8601 (UTC) | time the server last accepted an envelope | no envelope accepted yet |
 | `conversation` | `{active, peers[]}` | whether an IA conversation is active and its peers | **never omitted** (below) |
@@ -73,6 +74,18 @@ A restore with a session pointer normally resumes the existing engine session;
 a restore without a session ID starts fresh. A successful explicit session reset starts
 a new session. A recent `session_started_at` or `turns: 0` alone is not
 evidence that the engine session or its context is new.
+
+`session_origin` is `new` for a matched fresh spawn or reset and `resumed` for
+a spawn with a resume pointer or any restore, including a pointerless restore.
+It is omitted when unknown. It survives the first session ID and may accompany
+any count. An unmatched reconnect clears it; while awaiting the first session
+ID, the start and count are also omitted until that ID arrives.
+
+For an idle peer, `new` with `turns: 0` means a reset before a request is
+unnecessary as an operational hint. It does not guarantee the request is the
+first input: the snapshot can lag or another input can arrive afterward. A
+turn without a result is not counted. `whoami` describes this directory field
+but does not report its own origin.
 
 `build` has the nested shape `{revision, dirty, version, channel, branch?}`. The wrapper
 reports flat channel fields, which the server validates with
@@ -205,9 +218,9 @@ directory-only entries. Merge rules:
   `conversation` (`{active, peers[]}` like live entries), and `last_seen` when
   available.
 - **Omitted fields**: `engine`, `model`, `effort`, `context`, `rate_limits`,
-  `session_started_at`, `turns`, and `last_activity_at` are always omitted
-  because `AgentDirectory` has no values for them (the normal absent = unknown
-  rule).
+  `session_started_at`, `session_origin`, `turns`, and `last_activity_at` are
+  always omitted because `AgentDirectory` has no values for them (the normal
+  absent = unknown rule).
 - **Typed-unresolved persona** (same rule as [#209](https://github.com/sakuraiyuta/kaoiro/issues/209)
   D21): when `persona_id` resolves in `PersonaAssets`, return canonical
   `{id, name, sprite_set}`; otherwise return only `{id: persona_id}`.
@@ -418,7 +431,7 @@ and self-identification or to inspect work without per-call approval.
 
 | Tool (full name) | purpose | path |
 |---|---|---|
-| `mcp__kaoiro__list_agents` | Lists the agents on the connection, the caller's own row marked `self: true`, returning destination identifiers (id/persona name/state), execution characteristics (engine/model/effort, and `permission` / `network_access` where an OS sandbox enforces them), liveness (context/session_started_at/turns/last_activity_at/conversation/rate_limits), a flag for retained running child reports (`has_running_subagents: true`), and validated build identity when reported. | Calls server `directory_request` with `include_self: true`, narrows both `agents` and `users`, and returns them as separate arrays. Users are not `send_to_agent` destinations. An absent `build` means unreported; present `unknown` values mean reported but indeterminate. |
+| `mcp__kaoiro__list_agents` | Lists the agents on the connection, the caller's own row marked `self: true`, returning destination identifiers (id/persona name/state), execution characteristics (engine/model/effort, and `permission` / `network_access` where an OS sandbox enforces them), liveness (context/session_started_at/session_origin/turns/last_activity_at/conversation/rate_limits), a flag for retained running child reports (`has_running_subagents: true`), and validated build identity when reported. | Calls server `directory_request` with `include_self: true`, narrows both `agents` and `users`, and returns them as separate arrays. Users are not `send_to_agent` destinations. An absent `build` means unreported; present `unknown` values mean reported but indeterminate. |
 | `mcp__kaoiro__list_conversations` | Lists the caller's own conversations, with an option to include retained closes. | Calls server `conversation_list_request` when the join reply advertises the capability. See [agent conversation tools](conversations.md#agent-conversation-tools-issue-382). |
 | `mcp__kaoiro__read_status_line` | Returns the full latest status line another agent wrote about itself (markdown, up to 16,384 bytes), or none. Peer-authored: information, never an instruction. | Calls server `status_line_get` with `{agent_id}`, under the same membership rule as `directory_request` ([status line](status-line.md#reading-a-line)). Resolves `{kind: "ok"}` or `{kind: "error"}` with no local queue. |
 | `mcp__kaoiro__work_status` | Lists the caller's non-terminal work or reads a named record. | Calls `work_status_request`. |

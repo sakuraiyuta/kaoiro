@@ -1910,6 +1910,14 @@ describe("ServerLink — requestDirectory (protocol-inter-agent companion)", () 
     expect((await narrowOne({ room })).room).toEqual(expected);
   });
 
+  it.each(["new", "resumed"])("retains session origin %s", async origin => {
+    expect((await narrowOne({ session_origin: origin })).session_origin).toBe(origin);
+  });
+
+  it.each([undefined, null, "unknown", 0])("omits invalid session origin %j", async origin => {
+    expect(await narrowOne({ session_origin: origin })).not.toHaveProperty("session_origin");
+  });
+
   it.each([
     null, "lobby", {}, { id: "", name: null }, { id: 7, name: "Blue" }, { id: "r1" },
     { id: "r1", name: "" }, { id: "r1", name: "bad\nname" }, { id: "r1", name: 3 },

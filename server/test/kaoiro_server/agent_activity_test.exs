@@ -78,10 +78,46 @@ defmodule KaoiroServer.AgentActivityTest do
     AgentActivity.record_envelope(env("a", "result", "lazy-sid"), self(), ts(2), server: store)
     :sys.get_state(store)
 
-    assert %{session_id: "lazy-sid", awaiting_sid: false, turns: 1, session_started_at: started} =
+    assert %{
+             session_id: "lazy-sid",
+             awaiting_sid: false,
+             turns: 1,
+             session_origin: "resumed",
+             session_started_at: started
+           } =
              AgentActivity.get("a", store)
 
     assert started == ts(1)
+  end
+
+  test "spawn origin is independent of failure cleanup kind", %{store: store} do
+    :ok =
+      AgentActivity.begin_transition("a", "p", :spawn, ts(1),
+        server: store,
+        session_origin: "resumed"
+      )
+
+    assert :activated = AgentActivity.activate_or_rebind("a", self(), "p", server: store)
+    assert %{session_origin: "resumed", awaiting_sid: true} = AgentActivity.get("a", store)
+    assert :rebound = AgentActivity.activate_or_rebind("a", self(), nil, server: store)
+    assert %{session_origin: nil} = AgentActivity.get("a", store)
+  end
+
+  test "only matching transitions grant their origin", %{store: store} do
+    for {kind, expected} <- [spawn: "new", reset: "new", restore: "resumed"] do
+      id = Atom.to_string(kind)
+      :ok = AgentActivity.begin_transition(id, "first", kind, ts(1), server: store)
+      assert :rebound = AgentActivity.activate_or_rebind(id, self(), "other", server: store)
+      assert %{session_origin: nil} = AgentActivity.get(id, store)
+      assert :activated = AgentActivity.activate_or_rebind(id, self(), "first", server: store)
+      assert %{session_origin: ^expected} = AgentActivity.get(id, store)
+
+      AgentActivity.record_envelope(env(id, "result", "sid"), self(), ts(2), server: store)
+      AgentActivity.record_envelope(env(id, "result", "later"), self(), ts(3), server: store)
+
+      assert %{session_origin: nil, session_id: "later", turns: 1} =
+               AgentActivity.get(id, store)
+    end
   end
 
   test "pending_ids exposes a positive transition without transaction metadata" do
