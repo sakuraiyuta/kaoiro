@@ -5,6 +5,7 @@ import { ContinuationRegistry } from "./continuation_registry.js";
 import { ContinuationProofs } from "./continuation_proof.js";
 import { parseContinuationBlocks, shortenNativeSummary } from "./continuation_markers.js";
 import { peerReportToken } from "./native_peer_opener.js";
+import { machineInputUuid } from "./machine_input.js";
 import { MAX_COALESCED_BYTES, MAX_COALESCED_MESSAGES, ToolOrigins, withAgentMarker } from "@kaoiro/agent-common";
 import { DeliveryPolicyController } from "@kaoiro/wrapper-core";
 // Agent host — runs a query() session, derives state from its message stream,
@@ -1570,6 +1571,7 @@ export class AgentHost implements EngineAdapter {
     ticketValues?: readonly string[];
     conversationIds: readonly string[];
     operatorInput?: boolean;
+    machineInput?: boolean;
     cutReservation?: YieldCutReservation;
   }): { kind: "pushed"; policyRevision?: number } | { kind: "declined"; reason: "local_policy_disabled" | "ineligible" } {
     if (!this.canPushLiveInput(options.kind === "cut"
@@ -1596,6 +1598,7 @@ export class AgentHost implements EngineAdapter {
       parent_tool_use_id: null,
       message: { role: "user", content: text },
       ...(options.kind === "cut" ? { priority: "now" as const } : {}),
+      ...(options.machineInput ? { uuid: machineInputUuid() } : {}),
     };
     const receipt: PushedReceipt = {
       foldId,
@@ -1717,13 +1720,15 @@ export class AgentHost implements EngineAdapter {
    *  into this one turn. `turnToken` is the opaque generation identity that
    *  owns that correlation in the CLI; ordinary callers omit it and the host
    *  creates one. Queue entry, token, and CIDs stay indivisible through the
-   *  result barrier (issue #236). */
+   *  result barrier (issue #236). `machineInput` marks a text that the wrapper
+   *  wrote itself, so that a restore does not show it as an instruction. */
   async send(
     text: string,
     attachmentIds?: string[],
     interAgentConversationIds?: readonly string[],
     turnToken: string = randomUUID(),
     inputPolicy?: { source: "operator" | "peer" | "synthetic"; urgent?: boolean; envelopes?: readonly Envelope[] },
+    machineInput = false,
   ): Promise<void> {
     this.#assertCanQueue();
 
@@ -1814,6 +1819,7 @@ export class AgentHost implements EngineAdapter {
         // The SDK's MessageParam accepts string | content blocks; the cast
         // narrows our local ContentBlock union to the SDK's wider shape.
         message: { role: "user", content: content as never },
+        ...(machineInput ? { uuid: machineInputUuid() } : {}),
       },
       turnToken,
       conversationIds: interAgentConversationIds ?? [],
@@ -5346,7 +5352,7 @@ export class AgentHost implements EngineAdapter {
         return;
       }
       this.#enqueueTurn({ turnToken: randomUUID(), conversationIds: [], inputSource: "synthetic", resumeId,
-        message: { type: "user", session_id: "", parent_tool_use_id: null, priority: "later",
+        message: { type: "user", session_id: "", parent_tool_use_id: null, priority: "later", uuid: machineInputUuid(),
           message: { role: "user", content: text.replace("\n\n", `\n${resumeId}\n\n`) } } });
       this.#emitSessionLifecycle("resume_fired");
     }).catch((err: unknown) => {
@@ -5417,7 +5423,7 @@ export class AgentHost implements EngineAdapter {
       // the new one, which is exactly what the operator just fixed.
       if (this.#closed || generation !== this.#contextGeneration) return;
       this.#contextNoticeToken = randomUUID();
-      await this.send(text, undefined, undefined, this.#contextNoticeToken);
+      await this.send(text, undefined, undefined, this.#contextNoticeToken, undefined, true);
       queued = true;
       // ふじ Stage B round 1 must-fix B4 (2026-08-31): emit AFTER the
       // guards and the actual `send()`, not before queueing — see

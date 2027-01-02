@@ -109,6 +109,14 @@ replay, the wrapper reads the session transcript directly, maps `user`/`assistan
 The direct read is required because the SDK does not re-yield prior history into the
 `query()` stream on resume.
 
+A Claude Code replay shows as an instruction only text that an operator wrote. It omits the
+text of a row that the CLI wrote (a task or Monitor notification, a compaction summary,
+command output) and of an input that the wrapper wrote or a peer sent. The wrapper marks
+its own inputs and a peer message pushed into a running turn with a fixed start of the
+row's `uuid`. The mark only selects what a replay displays: it proves no sender, and another
+SDK client that uses the same start loses that line from the replay. A row of unknown origin,
+such as a notice from before the mark existed, is still shown.
+
 #### Projection hydration and restart resilience ([ADR-0051](../../adr/0051-history-restart-resilience.md))
 
 - **Hydration verdict**: The wrapper channel **join response** contains

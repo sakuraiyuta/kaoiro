@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { sdkMessageToLogs } from "./adapter.js";
+import { hasMachineInputMark } from "./machine_input.js";
 import {
   clipText,
   isFormattedInterAgentMessage,
@@ -89,6 +90,10 @@ export function sessionSidecarPath(
 interface JsonlLine {
   type?: unknown;
   isMeta?: unknown;
+  uuid?: unknown;
+  promptId?: unknown;
+  promptSource?: unknown;
+  isCompactSummary?: unknown;
   timestamp?: unknown;
   message?: { role?: unknown; content?: unknown };
 }
@@ -111,6 +116,36 @@ function userInstructionText(content: unknown): string | null {
   return joined.trim() === "" ? null : joined;
 }
 
+/** The promptId of the caveat that the CLI writes before the rows of a command,
+ *  or null for any other row. */
+function commandCaveatPromptId(line: JsonlLine): string | null {
+  if (line.type !== "user" || line.isMeta !== true) return null;
+  if (typeof line.promptId !== "string" || line.promptId === "") return null;
+  return userInstructionText(line.message?.content)?.startsWith("<local-command-caveat>")
+    ? line.promptId : null;
+}
+
+/** Whether a user row holds text that no operator wrote. A running session
+ *  shows no `user` line for it, so a replay does not either. Needs positive
+ *  evidence besides the text: a row of unknown origin stays an instruction.
+ *  `commandPrompts` holds the promptIds of the caveats before this row. */
+function isMachineInput(
+  line: JsonlLine,
+  text: string,
+  commandPrompts: ReadonlySet<unknown>,
+): boolean {
+  // The envelope is the display SoT of a peer message (#102).
+  if (isFormattedInterAgentMessage(text)) return true;
+  if (line.isCompactSummary === true) return true;
+  // Written by the CLI: a task or Monitor notification.
+  if (line.promptSource === "system") return true;
+  if (line.promptSource === "sdk") return hasMachineInputMark(line.uuid);
+  // A command row names no source. Its output is the CLI's; the command itself
+  // is the wrapper's only with the mark.
+  return line.promptSource === undefined && commandPrompts.has(line.promptId) &&
+    (text.startsWith("<local-command-") || hasMachineInputMark(line.uuid));
+}
+
 /** Maps one parsed JSONL line to its display LogPayloads: assistant speech /
  *  tool calls and user tool_results reuse the live adapter; a user
  *  instruction adds the `user` echo (#31) the live path emits outside the
@@ -121,6 +156,7 @@ function userInstructionText(content: unknown): string | null {
 function lineToPayloads(
   line: JsonlLine,
   toolNames: Map<string, string>,
+  commandPrompts: ReadonlySet<unknown>,
 ): LogPayload[] {
   const type = line.type;
   if (type !== "user" && type !== "assistant") return [];
@@ -131,10 +167,7 @@ function lineToPayloads(
   const payloads: LogPayload[] = [];
   if (type === "user") {
     const text = userInstructionText(line.message?.content);
-    // The structured inter_agent_message envelope is the display SoT. The
-    // SDK also persists its injected framing as a user turn; replaying that
-    // text would duplicate the restored IA bubble as an operator log (#102).
-    if (text !== null && !isFormattedInterAgentMessage(text)) {
+    if (text !== null && !isMachineInput(line, text, commandPrompts)) {
       const { text: clipped, truncated } = clipText(text);
       payloads.push(
         truncated
@@ -167,6 +200,7 @@ export function reconstructHistory(
 ): Envelope[] {
   const envelopes: Envelope[] = [];
   const toolNames = new Map<string, string>();
+  const commandPrompts = new Set<unknown>();
   for (const raw of jsonlText.split("\n")) {
     if (raw.trim() === "") continue;
     let line: JsonlLine;
@@ -175,8 +209,10 @@ export function reconstructHistory(
     } catch {
       continue;
     }
+    const caveat = commandCaveatPromptId(line);
+    if (caveat !== null) commandPrompts.add(caveat);
     const ts = typeof line.timestamp === "string" ? line.timestamp : now();
-    for (const payload of lineToPayloads(line, toolNames)) {
+    for (const payload of lineToPayloads(line, toolNames, commandPrompts)) {
       const envelope = makeLog(config, HISTORY_STATE, ts, payload);
       envelope.session_id = sessionId;
       envelopes.push(envelope);

@@ -20,6 +20,7 @@ import {
   initialStatusExt,
   receiptRootClockPaused,
 } from "../src/host.js";
+import { hasMachineInputMark } from "../src/machine_input.js";
 import type {
   AgentHostOptions,
   SessionLifecycleKind,
@@ -1017,8 +1018,8 @@ describe("AgentHost — query injection", () => {
     }) => AsyncGenerator<SDKMessage, void>,
     beforeUsage?: () => Promise<void>,
     beforeInjection?: () => Promise<void>,
-  ): { queryFn: QueryFn; injected: string[] } {
-    const injected: string[] = [];
+  ): { queryFn: QueryFn; injected: string[]; uuids: unknown[] } {
+    const injected: string[] = [], uuids: unknown[] = [];
     const refreshes = signalQueue();
     const injections = signalQueue();
     let call = 0;
@@ -1032,7 +1033,7 @@ describe("AgentHost — query injection", () => {
             if (content.startsWith("[kaoiro] Context")) {
               await beforeInjection?.();
             }
-            injected.push(content);
+            injected.push(content); uuids.push(turn.uuid);
             if (content.startsWith("[kaoiro] Context")) injections.signal();
           }
         }
@@ -1054,7 +1055,7 @@ describe("AgentHost — query injection", () => {
         },
       );
     });
-    return { queryFn, injected };
+    return { queryFn, injected, uuids };
   }
 
   it("context refresh の latch は getter の settle 前に開かない (#210)", async () => {
@@ -1182,7 +1183,7 @@ describe("AgentHost — query injection", () => {
   });
 
   it("TC-1: used_percentage=60 で context notice を1回送る", async () => {
-    const { queryFn, injected } = contextQueryFn(
+    const { queryFn, injected, uuids } = contextQueryFn(
       [{ totalTokens: 120000, maxTokens: 200000, percentage: 60 }],
       async function* (sync) {
         yield result("success", { result: "ok" });
@@ -1201,6 +1202,7 @@ describe("AgentHost — query injection", () => {
     expect(
       injected.filter((t) => t.startsWith("[kaoiro] Context")),
     ).toHaveLength(1);
+    expect(uuids.map(hasMachineInputMark)).toEqual([true]);
   });
 
   it("TC-2: used_percentage=59 では context notice を送らない", async () => {

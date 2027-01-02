@@ -352,6 +352,10 @@ export async function runClaudeCli(
     }
     return queued;
   };
+  /** For a text that the wrapper wrote itself. Its row in the transcript gets
+   *  a mark, and a restore does not show it as an instruction. */
+  const sendMachineInput = (text: string): Promise<void> =>
+    enqueueInstruction(() => host.send(text, undefined, undefined, undefined, undefined, true));
 
   /**
    * issue #236: a CID is payload for peer_error fan-out, never the identity
@@ -619,7 +623,7 @@ export async function runClaudeCli(
       if (!link) return Promise.reject(new Error("server link unavailable"));
       return link.requestSessionReset(mode, reason);
     },
-    notify: (text) => enqueueInstruction(() => host.send(text)),
+    notify: (text) => sendMachineInput(text),
     log: emitSystemLog,
   });
 
@@ -838,6 +842,7 @@ export async function runClaudeCli(
         envelopes,
         ticketValues: ticketLease.authorizations.map(auth => auth.reply_ticket),
         conversationIds: batch.conversationIds,
+        machineInput: true,
       });
       if (accepted.kind === "declined") {
         ticketLease.discard();
@@ -1040,6 +1045,7 @@ export async function runClaudeCli(
         text: foldId => cutText(foldId, preclaimBatch.text),
         envelopes,
         conversationIds: prepared.batch.conversationIds,
+        machineInput: true,
       });
       if (pushed.kind === "declined") {
         yieldClaimInFlight = false;
@@ -1083,7 +1089,7 @@ export async function runClaudeCli(
     onWorkNotice: notice => {
       const text = `Work notice: ${JSON.stringify(notice)}`;
       if (typeof host === "undefined") pendingWorkNotices.push(text);
-      else void enqueueInstruction(() => host.send(text));
+      else void sendMachineInput(text);
     },
     // issue #677: a director's peer reset result no tool call was waiting
     // for (wait=false, or one that outlived the 70 s wait). Same hand-off as
@@ -1091,7 +1097,7 @@ export async function runClaudeCli(
     onPeerSessionResetResult: notice => {
       const text = peerSessionResetRootInput(notice);
       if (typeof host === "undefined") pendingWorkNotices.push(text);
-      else void enqueueInstruction(() => host.send(text));
+      else void sendMachineInput(text);
     },
     ...(config.transition_id === undefined
       ? {}
@@ -1697,7 +1703,7 @@ export async function runClaudeCli(
               // attachments. Awaiting the queued promise lets the tool report
               // a closed or full queue instead of claiming a reservation it
               // never made.
-              send: (text) => enqueueInstruction(() => host.send(text)),
+              send: (text) => sendMachineInput(text),
               // ADR-0055 phase-33 Stage A: `host` is not constructed yet at
               // this point (same deferred-closure reason `send` above uses
               // `enqueueInstruction`, not `host.send`, directly) — this
@@ -1752,7 +1758,7 @@ export async function runClaudeCli(
     ]),
   );
   for (const notice of pendingWorkNotices.splice(0)) {
-    void enqueueInstruction(() => host.send(notice));
+    void sendMachineInput(notice);
   }
 
   // Apply the after_join set_permission_mode that arrived before host was

@@ -20,8 +20,8 @@ const config: WrapperConfig = {
   server_url: "ws://localhost:4000/wrapper",
 };
 
-async function compose() {
-  const sends: string[] = [];
+async function compose(beforeHost: (linkOptions: Record<string, any>) => void = () => {}) {
+  const sends: string[] = [], machine: unknown[] = [];
   const requests: { request: unknown; options: unknown }[] = [];
   let linkOptions!: Record<string, any>;
   let hostOptions!: Record<string, any>;
@@ -34,6 +34,7 @@ async function compose() {
       requests.push({ request, options });
       return { outcome: "accepted", requestId: "rs-1" };
     },
+    requestSessionReset: async () => ({ outcome: "accepted", requestId: "own-1" }),
   };
   const host = { canPushLiveInput: () => false, canFoldLiveInput: () => false,
     state: "idle",
@@ -41,7 +42,7 @@ async function compose() {
     run: async () => {},
     close: () => {},
     probeRateLimits: async () => {},
-    send: async (text: string) => { sends.push(text); },
+    send: async (...args: unknown[]) => { sends.push(args[0] as string); machine.push(args[5]); },
     activeInterAgentTurnToken: () => "turn-1",
     toolOrigins: { resolveBound: () => undefined },
     pendingReceiptRootTimeoutMs: 0,
@@ -53,6 +54,7 @@ async function compose() {
     loadConfig: () => ({ ...config }),
     createServerLink: (_url, _agentId, options) => {
       linkOptions = options as unknown as Record<string, any>;
+      beforeHost(linkOptions);
       queueMicrotask(() => options.onPersonaPrompt?.("system prompt"));
       return link as never;
     },
@@ -61,7 +63,7 @@ async function compose() {
       return host as never;
     },
   });
-  return { sends, requests, linkOptions, hostOptions };
+  return { sends, machine, requests, linkOptions, hostOptions };
 }
 
 async function callTool(
@@ -110,7 +112,7 @@ describe("Claude CLI request_peer_session_reset (issue #677)", () => {
   });
 
   it("hands a result nobody waited for to the model as a root input", async () => {
-    const { linkOptions, sends } = await compose();
+    const { linkOptions, sends, machine } = await compose();
     linkOptions.onPeerSessionResetResult({
       requestId: "rs-1", agentId: "peer.1", mode: "new", workId: "wrk_1",
       ok: true, toSessionId: "sess-2",
@@ -118,5 +120,22 @@ describe("Claude CLI request_peer_session_reset (issue #677)", () => {
     await vi.waitFor(() => expect(sends).toHaveLength(1));
     expect(sends[0]).toContain("Peer session reset completed: ");
     expect(sends[0]).toContain("\"work_id\":\"wrk_1\"");
+    expect(machine).toEqual([true]);
+  });
+
+  it("marks every notice of the wrapper, and no operator instruction (issue #2281)", async () => {
+    const notice = (reason: string) => ({ version: "0", work: { work_id: "W" }, op: "cancel", reason });
+    const { hostOptions, linkOptions, sends, machine } = await compose(link => link.onWorkNotice(notice("early")));
+    await vi.waitFor(() => expect(sends).toHaveLength(1));
+    linkOptions.onWorkNotice(notice("late"));
+    linkOptions.onInstruction("by the operator");
+    await callTool(hostOptions, "request_session_reset", { mode: "new", reason: "probe" });
+    hostOptions.onTurnEnd({ turnToken: "turn-1" });
+    await vi.waitFor(() => {
+      linkOptions.onSessionResetFailed({ requestId: "own-1", reason: "probe" });
+      expect(sends).toHaveLength(4);
+    });
+    expect(sends[3]).toContain("[kaoiro] The session reset you ");
+    expect(machine).toEqual([true, true, undefined, true]);
   });
 });

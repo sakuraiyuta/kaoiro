@@ -4,6 +4,7 @@ import { reconstructHistory, readSessionHistory, sessionSidecarPath
 } from "../src/history.js";
 import { isFormattedInterAgentMessage } from "@kaoiro/agent-common";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
+import { hasMachineInputMark, machineInputUuid } from "../src/machine_input.js";
 import { InterAgentTurnCoordinator } from "../src/inter_agent_turn_coordinator.js";
 
 const config: WrapperConfig = {
@@ -188,6 +189,78 @@ describe("reconstructHistory — JSONL transcript -> log envelopes", () => {
       { kind: "tool_result", output: "kept", tool_use_id: "tuIA" },
       { kind: "user", text: "ordinary instruction" },
     ]);
+  });
+
+  describe("rows that no operator wrote (issue #2281)", () => {
+    const row = (content: unknown, fields: Record<string, unknown> = {}) =>
+      line({ type: "user", message: { role: "user", content }, ...fields });
+    const caveat = (promptId: unknown, fields: Record<string, unknown> = {}) =>
+      row("<local-command-caveat>Caveat: x</local-command-caveat>", { isMeta: true, promptId, ...fields });
+    const shown = (...lines: string[]) => reconstruct(lines).map(e => e.payload.text);
+    const plain = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const output = "<local-command-stdout>Compacted </local-command-stdout>";
+    const compact = "<command-name>/compact</command-name>";
+
+    it("makes a valid v4 UUID with the mark, and a new one each time", () => {
+      const made = Array.from({ length: 50 }, machineInputUuid);
+      expect(new Set(made).size).toBe(50);
+      for (const uuid of made) expect(uuid).toMatch(/^6b616f69-726f-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      expect([plain, "6b616f69-d9cb-469f-a165-70867728950e", undefined].map(hasMachineInputMark)).toEqual([false, false, false]);
+    });
+
+    it("skips what the CLI and the wrapper wrote", () => {
+      expect(shown(
+        row("<task-notification>x</task-notification>", { promptSource: "system" }),
+        row("This session is being continued", { isCompactSummary: true }),
+        row("[kaoiro] notice", { promptSource: "sdk", uuid: machineInputUuid() }),
+        caveat("p1"),
+        row(compact, { promptId: "p1", uuid: machineInputUuid() }),
+        row(output, { promptId: "p1", uuid: plain }),
+      )).toEqual([]);
+    });
+
+    it("keeps an instruction that starts like machine input", () => {
+      const texts = ["<task-notification>x", output, "[kaoiro] notice", "This session is being continued", compact];
+      expect(shown(caveat("p1"), ...texts.map(text => row(text, { promptSource: "sdk", promptId: "p1", uuid: plain }))))
+        .toEqual(texts);
+    });
+
+    it("keeps rows of unknown origin", () => {
+      const marked = machineInputUuid();
+      expect(shown(
+        row("[kaoiro] old notice"),
+        row("other source", { promptSource: "typed", uuid: marked }),
+        row("no source", { uuid: marked }),
+        caveat("p1"), row(compact, { promptId: "p1", uuid: plain }),
+      )).toEqual(["[kaoiro] old notice", "other source", "no source", compact]);
+    });
+
+    it("links a command only to a caveat before it with the same promptId", () => {
+      const reminder = row("<system-reminder>x", { isMeta: true, promptId: "p4" });
+      expect(shown(
+        row(output), caveat(undefined), row(output), caveat(""), row(output, { promptId: "" }),
+        caveat("p1"), row(output, { promptId: "p2" }), caveat("p2"),
+        reminder, row(output, { promptId: "p4" }),
+        caveat("p5", { type: "assistant" }), row(output, { promptId: "p5" }),
+        caveat("p6", { isMeta: false }), row(output, { promptId: "p6" }),
+      ).filter(text => text === output)).toHaveLength(7);
+    });
+
+    it("finds the caveat of a command beyond the retained lines", () => {
+      const filler = Array.from({ length: 205 }, (_, i) => row(`m${i}`, { promptSource: "sdk" }));
+      const texts = shown(caveat("p1"), ...filler, row(output, { promptId: "p1" }));
+      expect(texts).toHaveLength(200);
+      expect(texts.at(-1)).toBe("m204");
+    });
+
+    it("keeps the tool_result and an image instruction", () => {
+      const result = { type: "tool_result", tool_use_id: "t", content: "done" };
+      const logs = reconstruct([
+        row([{ type: "text", text: "notice" }, result], { promptSource: "sdk", uuid: machineInputUuid() }),
+        row([{ type: "image" }, { type: "text", text: "see this" }], { promptSource: "sdk", uuid: plain }),
+      ]);
+      expect(logs.map(e => e.payload.kind)).toEqual(["tool_result", "user"]);
+    });
   });
 
   it("drops empty/whitespace user instructions", () => {
