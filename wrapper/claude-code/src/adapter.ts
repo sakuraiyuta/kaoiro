@@ -186,6 +186,8 @@ function resultSubtype(message: SDKResultMessage): ResultSubtype {
  * coarse-state effect (status, retry, hooks, replays, …) map to no event.
  */
 export function sdkMessageToEvents(message: SDKMessage): AdapterEvent[] {
+  // A subagent's frame is not the parent's activity (issue #887).
+  if (isChildFrame(message)) return [];
   switch (message.type) {
     case "system":
       // SDKSystemMessage(init) only; other system subtypes carry no state.
@@ -220,6 +222,12 @@ export function sdkMessageToEvents(message: SDKMessage): AdapterEvent[] {
     default:
       return [];
   }
+}
+
+/** A model frame of a subagent. The SDK marks it with the parent's tool call. */
+export function isChildFrame(message: SDKMessage): boolean {
+  return (message.type === "assistant" || message.type === "user" || message.type === "stream_event") &&
+    (message.parent_tool_use_id ?? null) !== null;
 }
 
 /** Flattens a tool_result block's content to text. Non-text parts (e.g.
