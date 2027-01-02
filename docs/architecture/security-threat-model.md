@@ -1,7 +1,7 @@
 ---
 title: Security threat model
 status: accepted
-last_updated: 2026-12-29
+last_updated: 2027-01-02
 ---
 
 # Security threat model
@@ -124,7 +124,11 @@ records threats and mitigations before full operation or external release
 
 [Matter records](../reference/inter-agent/matters.md) can retain sensitive
 goals long after a room disappears. Restrict requests and both snapshot
-routes to operators and admins. Keep the volume, staging files and backups
+routes to operators and admins. Agents can
+[read the open matter](../reference/inter-agent/matters.md#what-agents-can-read)
+of their room. That text cannot be taken back from session or provider.
+The `title` and `goal` filters do not cover the tool result in a logged
+conversation at debug level. Keep the volume, staging files and backups
 private. Phoenix filters title and goal parameters. The owner's
 `format_status/1` redacts the state, message and exit reason and clears
 the debug log. It cannot redact stack traces. If a bug crashes the owner

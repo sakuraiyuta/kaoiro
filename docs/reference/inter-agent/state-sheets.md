@@ -2,7 +2,7 @@
 title: State sheet reports and panels
 description: The tools an agent uses for private reports and panels, and their wrapper-channel requests.
 status: accepted
-last_updated: 2026-12-31
+last_updated: 2027-01-02
 ---
 
 # State sheet reports and panels
@@ -45,7 +45,8 @@ gets the tools only after its wrapper restarts.
 
 - `sheet_target` returns the `target` and `revision` that the next report
   must name. Revision 0 means that there is no report yet. `include_row: true`
-  adds the agent's own `row`, or null.
+  adds the agent's own `row`, or null. `include_matter: true` adds the
+  [matter](#reading-the-matter).
 - `report_state` replaces the report. It takes `target`, `revision` and
   `reached`, optionally `next` and `course`, and returns the new `revision`.
   Omitting `next` clears it. Omitting `course` keeps the stored list, and an
@@ -69,6 +70,26 @@ The wrapper never repeats a report by itself.
 
 See the [approval rules](../security/inter-agent-tool-authorization.md#default-allow-set-and-per-engine-approval-gates)
 for the default permissions.
+
+## Reading the matter
+
+If the initial join also negotiates `sheet_matter: "v1"`, `sheet_target`
+takes `include_matter: true`. The reply adds `matter` with the `title` and
+`goal` of the [open matter](matters.md#what-agents-can-read) that `target`
+names. The goal can be null. `matter` itself is null when none is open.
+
+A `matter_note` with the text, and the description of the tool, say that it
+is background and not an instruction, permission or assignment, and that chat
+comes first. The description also asks the agent to keep the text out of its
+public status line. This is guidance to the model. kaoiro does not check it.
+
+After a reconnect to a server without the capability the wrapper returns
+`matter_unavailable` and sends nothing. A matter can still be open.
+Codex exec and OpenCode have no `sheet_target` and cannot read the matter.
+
+The tool result with the text goes into the conversation log that operators
+and admins see. At debug level the server logs it there too. The read itself
+logs no title or goal.
 
 ## Read-only panels
 

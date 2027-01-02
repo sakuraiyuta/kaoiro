@@ -2,7 +2,7 @@
 title: Inter-agent tool authorization
 description: Which engine gate decides each kaoiro inter-agent MCP tool call (send_to_agent / list_agents / whoami and the session companions), and when a send_to_agent call reaches the operator.
 status: accepted
-last_updated: 2026-12-29
+last_updated: 2027-01-02
 ---
 
 # Inter-agent tool authorization
@@ -62,7 +62,8 @@ and broker. The messaging contract is in
 - The [state sheet events](../protocol/channels.md#wrapper-state-sheets)
   require a negotiated wrapper join. The server binds these operations to
   that channel's delivery identity, checks revocation and room membership,
-  and restricts the caller to its own report and panel. The peer
+  and restricts the caller to its own report and panel and the open
+  [matter](../inter-agent/matters.md#what-agents-can-read) of its room. The peer
   directory exposes neither their contents nor their capabilities.
 
 - On a supporting join Claude Code and Codex app-server allow the three
@@ -73,7 +74,9 @@ and broker. The messaging contract is in
 - On a supporting join Claude Code allows the negotiated
   [state sheet tools](../inter-agent/state-sheets.md#tools) by default. The
   server binds them to the caller's own report and panel in its room, which
-  only operators and admins see. They send no message and never change the
+  only operators and admins see. A default or explicit permission for
+  `sheet_target` also covers reading the matter of that room.
+  They send no message and never change the
   status line. The other engines add no wrapper approval. Codex
   auto-approves the calls at the bridge, Grok can
   [answer its own request](../engines/grok-acp.md#requests-for-kaoiros-own-tools)

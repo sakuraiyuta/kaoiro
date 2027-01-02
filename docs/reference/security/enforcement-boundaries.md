@@ -1,7 +1,7 @@
 ---
 title: Security enforcement boundaries
 status: accepted
-last_updated: 2026-12-29
+last_updated: 2027-01-02
 ---
 
 # Security enforcement boundaries
@@ -126,11 +126,16 @@ Related security topics: [Security boundaries](../../architecture/security-bound
 
 ### Matter records
 
-Only operators and admins may read or change [matters](../inter-agent/matters.md).
+Only operators and admins may list or change [matters](../inter-agent/matters.md).
 The channel resolves the live role for requests. Both baseline and
 intercepted live pushes check the joined role, with disconnect on
 revocation. Viewers receive no capability, contents or availability.
-Room membership grants no access. Matter data never affects routing.
+Matter data never affects routing.
+
+An agent may read the title and goal of the open matter in its own room on a
+join that negotiated `sheet_matter: "v1"`. The server takes the room from its
+own membership record and checks the binding, revocation and room again
+before the reply. Requests cannot name a room or matter.
 
 ### Rooms
 

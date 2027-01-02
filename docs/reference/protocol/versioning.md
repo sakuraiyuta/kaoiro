@@ -1,7 +1,7 @@
 ---
 title: Protocol versioning policy
 status: accepted
-last_updated: 2026-12-30
+last_updated: 2027-01-02
 description: The flat outer-version stamping policy and the staged completion inventory for every wrapper/server/client/runner route.
 ---
 
@@ -109,7 +109,8 @@ The [wrapper sheet events](channels.md#wrapper-state-sheets) `sheet_target`,
 `report_state` and `put_panel` use the same flat version and best-effort receiver
 check. Each join negotiates `state_sheet: "v1"` and optionally `panels: "v1"`.
 With both, a wrapper can also negotiate `panel_catalog: "v2"` for
-[assignments](panels-v2.md). This leaves the outer version at `"0"`.
+[assignments](panels-v2.md). `sheet_matter: "v1"` needs only
+`state_sheet: "v1"`. This leaves the outer version at `"0"`.
 Client declarations of `panels.v2` are independent of this negotiation.
 
 The [operator question events](../inter-agent/operator-questions.md#wrapper-channel)

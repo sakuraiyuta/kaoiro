@@ -2,7 +2,7 @@
 title: Operator questions
 description: Questions an agent can leave with the operator and how a client answers them.
 status: accepted
-last_updated: 2026-12-29
+last_updated: 2027-01-02
 ---
 
 # Operator questions
@@ -155,8 +155,8 @@ show the questions of a matter, select the retained rows by `matter.id`.
 
 Room and matter are read one after the other before the question is
 saved. A matter can close in between, or open in a room that the agent has
-just left. Agents get no `matter` in any reply, because they get no
-[record of matters](../../adr/0090-room-matters.md).
+just left. Agents get no `matter` in any reply to these tools. They can
+[read the open matter](matters.md#what-agents-can-read) of their room instead.
 
 ### Invisible text
 
