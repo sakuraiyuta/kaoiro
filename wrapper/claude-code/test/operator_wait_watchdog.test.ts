@@ -163,7 +163,7 @@ function expectFreshCount(f: Fixture): void {
 
 describe("an open wait of the turn", () => {
   let f: Fixture;
-  afterEach(() => f.close());
+  afterEach(() => { vi.useRealTimers(); return f.close(); });
 
   it.each<[string, string, (f: Fixture, abort: AbortController) => void]>([
     ["an allow", "Bash", (f) => f.decide()],
@@ -186,11 +186,17 @@ describe("an open wait of the turn", () => {
   });
 
   it("holds the limit off until permission_timeout_ms", async () => {
+    // The timer of the broker, which is not the one of the watchdog.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     f = fixture({ timeoutMs: 50 });
     await f.turn();
     const ended = await f.open();
     f.advance(3 * LIMIT + 7);
+    vi.advanceTimersByTime(49);
+    await settle();
+    expect(f.reportWaitEnded).not.toHaveBeenCalled();
     expect(f.log).toEqual([]);
+    vi.advanceTimersByTime(1);
     expect(await ended()).toMatchObject({ behavior: "deny" });
     expectFreshCount(f);
   });
